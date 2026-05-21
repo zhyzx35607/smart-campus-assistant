@@ -98,7 +98,7 @@ const KNOWLEDGE_BASE: Record<string, Array<{ question: string[], answer: string,
   library: [
     {
       question: ['图书馆', '闭馆', '开馆', '借书'],
-      answer: '图书馆服务指南：\n\n【开放时间】\n· 周一至周五：7:30-22:30\n· 周六周日：8:30-22:00\n· 节假日：另行通知（关注图书馆官网）\n\n【借阅规则】\n· 本科生最多借10册，借期30天\n· 研究生最多借20册，借期60天\n· 可续借1次（15天），可在微信公众号或官网操作\n\n【电子资源】\n· 数据库：CNKI、万方、Web of Science等80余个\n· 校外访问：通过WebVPN（vpn.zucc.edu.cn）登录\n\n【座位预约】\n通过"浙大城市学院图书馆"公众号预约，每日21:00释放次日座位。\n\n📚 自习区：1-5层均有，3层为静音自习区',
+      answer: '图书馆服务指南：\n\n【开放时间】\n· 周一至周五：7:30-22:30\n· 周六周日：8:30-22:00\n· 节假日：另行通知（关注图书馆官网）\n\n【借阅规则】\n· 本科生最多借10册，借期30天\n· 研究生最多借20册，借期60天\n· 可续借1次（15天），可在微信公众号或官网操作\n\n【电子资源】\n· 数据库：CNKI（中国知网）、万方、Web of Science等80余个\n· 校外访问：通过WebVPN（vpn.zucc.edu.cn）登录\n\n【座位预约】\n通过"浙大城市学院图书馆"公众号预约，每日21:00释放次日座位。\n\n📚 自习区：1-5层均有，3层为静音自习区',
       reference: '参考来源：图书馆-《读者服务手册2026》'
     },
     {
@@ -495,7 +495,7 @@ Component({
     },
 
     // ====== 使用插件/能力朗读（核心TTS方法） ======
-    speakWithPlugin(text: string) {
+    speakWithPlugin(_text: string) {
       // 生产环境推荐方案：
       //
       // 【方案一】微信同声传译插件（推荐）
@@ -503,7 +503,7 @@ Component({
       //    "plugins": {
       //      "WechatSI": {
       //        "version": "0.3.4",
-      //        "provider": "wx069ba97219f66d99"
+      //        "provider": "<YOUR_PLUGIN_APPID>"
       //      }
       //    }
       // 2. 使用方式：
@@ -533,25 +533,17 @@ Component({
       // 使用wx.showToast提示 + 模拟播放体验
       // 实际项目请替换为上述任一方案的代码
 
-      const shortText = text.length > 100 ? text.substring(0, 100) + '...' : text
+      // 展示播放中的UI效果
+      wx.showToast({
+        title: '🔊 正在朗读...',
+        icon: 'none',
+        duration: 3000
+      })
 
-      // 尝试使用系统TTS能力（部分基础库支持）
-      if (wx.createSelectorQuery && typeof (wx as any).createInnerAudioContext === 'function') {
-        // 展示播放中的UI效果
-        wx.showToast({
-          title: '🔊 正在朗读...',
-          icon: 'none',
-          duration: 3000
-        })
-
-        // 模拟播放完毕（实际使用时替换为真实音频播放完成的回调）
-        setTimeout(() => {
-          this.setData({ currentPlayingId: -1 })
-        }, 4000)
-      } else {
-        wx.showToast({ title: 'TTS引擎初始化中', icon: 'none' })
+      // 模拟播放完毕（实际使用时替换为真实音频播放完成的回调）
+      setTimeout(() => {
         this.setData({ currentPlayingId: -1 })
-      }
+      }, 4000)
     },
 
     // ====== 侧边栏 ======
@@ -609,17 +601,24 @@ Component({
       const msgId = this.data.msgCounter
 
       // 分类并记录用户兴趣标签
-      const { tag, category } = classifyQuestion(text)
+      const { tag } = classifyQuestion(text)
       this.saveUserInterestTag(tag)
 
       // 智能匹配回答
       const smartResult = getSmartAnswer(text)
 
       const newUserMsg = { id: msgId, content: text }
-      const aiMsg = smartResult || {
-        id: msgId,
-        content: `感谢您关于"${tag}"类问题的提问！我已收到您的消息。这是一个通用回复模板，后续将接入大模型为您提供更精准的答案。\n\n您可以尝试问以下相关问题：\n· 选课/教务相关问题\n· 报销/财务相关问题\n· 宿舍报修/后勤相关问题\n· 图书馆/学术相关问题\n· 校园生活/美食推荐`,
-        reference: '参考来源：智校通知识库'
+
+      // 统一AI消息格式
+      let aiContent: string
+      let aiReference: string
+
+      if (smartResult) {
+        aiContent = smartResult.answer
+        aiReference = smartResult.reference
+      } else {
+        aiContent = `感谢您关于"${tag}"类问题的提问！我已收到您的消息。这是一个通用回复模板，后续将接入大模型为您提供更精准的答案。\n\n您可以尝试问以下相关问题：\n· 选课/教务相关问题\n· 报销/财务相关问题\n· 宿舍报修/后勤相关问题\n· 图书馆/学术相关问题\n· 校园生活/美食推荐`
+        aiReference = '参考来源：智校通知识库'
       }
 
       this.setData({
@@ -636,8 +635,8 @@ Component({
         this.setData({
           aiMessages: [...this.data.aiMessages, {
             id: msgId,
-            content: aiMsg.answer || aiMsg.content,
-            reference: aiMsg.reference
+            content: aiContent,
+            reference: aiReference
           }],
           scrollToView: 'msg-bottom'
         })
@@ -645,7 +644,7 @@ Component({
         // 语音模式下自动播放回复
         if (shouldAutoPlay) {
           setTimeout(() => {
-            this.playVoiceResponseCustom(msgId, aiMsg.answer || aiMsg.content)
+            this.playVoiceResponseCustom(msgId, aiContent)
           }, 500)
         }
       }, 800)

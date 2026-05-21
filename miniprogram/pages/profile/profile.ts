@@ -99,6 +99,11 @@ Component({
     goToChat() {
       wx.switchTab({ url: '/pages/chat/chat' })
     },
+    // 跳转私聊
+    goToChatForPrivate() {
+      wx.switchTab({ url: '/pages/chat/chat' })
+      wx.showToast({ title: '请选择联系人开始私聊', icon: 'none' })
+    },
     onTabChange(e: WechatMiniprogram.TouchEvent) {
       this.setData({ activeTab: e.currentTarget.dataset.tab })
     },
