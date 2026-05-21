@@ -230,22 +230,19 @@
 .avatar {
   width: 72rpx;
   height: 72rpx;
-  border-radius: 18rpx;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 36rpx;
+  border-radius: 50%;
   flex-shrink: 0;
 }
 
 .ai-avatar {
-  background: #2563eb;
   margin-right: 16rpx;
+  overflow: hidden;
 }
 
 .user-avatar {
-  background: #059669;
   margin-left: 16rpx;
+  background: #059669;
+  overflow: hidden;
 }
 
 .bubble {

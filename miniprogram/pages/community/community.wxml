@@ -27,18 +27,7 @@
     </scroll-view>
   </view>
 
-  <!-- AI知识众筹 -->
-  <view class="ai-crowd-card">
-    <view class="ai-crowd-content">
-      <text class="ai-crowd-title">🤖 AI 知识众筹</text>
-      <text class="ai-crowd-desc">AI 无法回答的问题？参与社区共建，通过您的回答帮助 AI 纠偏。</text>
-      <view class="ai-crowd-btn" bindtap="onCrowdParticipate">
-        <text>我要参与纠偏</text>
-      </view>
-    </view>
-  </view>
-
-  <!-- 过滤标签 -->
+<!-- 过滤标签 -->
   <view class="filter-bar">
     <scroll-view class="filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
       <view class="filter-tabs">

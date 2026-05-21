@@ -4,7 +4,7 @@
 
   <!-- Logo区域 -->
   <view class="logo-area">
-    <view class="logo-icon">🌐</view>
+    <image class="logo-icon" src="/image/icon1.jpg" mode="aspectFill" />
     <text class="logo-title">浙大城市学院智校通</text>
     <text class="logo-sub">智慧校园 · 一站式服务</text>
   </view>
