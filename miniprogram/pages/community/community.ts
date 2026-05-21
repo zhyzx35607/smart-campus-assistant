@@ -81,9 +81,6 @@ Component({
       const keyword = e.currentTarget.dataset.keyword
       wx.navigateTo({ url: `/pages/search/search?q=${encodeURIComponent(keyword)}` })
     },
-    onCrowdParticipate() {
-      wx.showToast({ title: '纠偏功能开发中', icon: 'none' })
-    },
     loadMore() {
       wx.showToast({ title: '加载中...', icon: 'none' })
     }

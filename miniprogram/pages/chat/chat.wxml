@@ -57,9 +57,9 @@
     <scroll-view class="message-list" scroll-y scroll-into-view="{{scrollToView}}" enhanced show-scrollbar="{{false}}">
     <!-- AI 欢迎语 -->
     <view class="message-row ai-row" id="msg-0">
-      <view class="avatar ai-avatar">🌐</view>
+      <image class="avatar ai-avatar" src="/image/icon1.jpg" mode="aspectFill" />
       <view class="bubble ai-bubble">
-        <text class="bubble-text">您好！我是智校通 2026 AI 助手。很高兴能协助您！我已深度学习了学校最新的政策库、教务系统手册以及图书馆 RAG 学术资源。\n\n您可以问我关于选课、报修、考勤甚至学术开题的任何问题。</text>
+        <text class="bubble-text" user-select>您好！我是智校通 2026 AI 助手。很高兴能协助您！我已深度学习了学校最新的政策库、教务系统手册以及图书馆 RAG 学术资源。\n\n您可以问我关于选课、报修、考勤甚至学术开题的任何问题。</text>
         <view class="quick-actions">
           <view class="quick-btn quick-btn-active" data-q="如何修改选课计划？" bindtap="onQuickAsk">如何修改选课计划？</view>
           <view class="quick-btn" data-q="宿舍空调不制冷怎么办？" bindtap="onQuickAsk">宿舍空调不制冷怎么办？</view>
@@ -73,15 +73,15 @@
     <view class="message-row user-row" wx:for="{{userMessages}}" wx:key="id" id="msg-{{item.id}}">
       <view class="avatar user-avatar">👤</view>
       <view class="bubble user-bubble">
-        <text class="bubble-text">{{item.content}}</text>
+        <text class="bubble-text" user-select>{{item.content}}</text>
       </view>
     </view>
 
     <!-- AI 回复 -->
     <view class="message-row ai-row" wx:for="{{aiMessages}}" wx:key="id" id="msg-ai-{{item.id}}">
-      <view class="avatar ai-avatar">🌐</view>
+      <image class="avatar ai-avatar" src="/image/icon1.jpg" mode="aspectFill" />
       <view class="bubble ai-bubble">
-        <text class="bubble-text">{{item.content}}</text>
+        <text class="bubble-text" user-select>{{item.content}}</text>
         <view class="reference-box" wx:if="{{item.reference}}">
           <text class="ref-icon">ℹ️</text>
           <text class="ref-text">{{item.reference}}</text>

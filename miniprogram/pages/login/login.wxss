@@ -28,16 +28,12 @@
 }
 
 .logo-icon {
-  width: 96rpx;
-  height: 96rpx;
+  width: 120rpx;
+  height: 120rpx;
   background: #ffffff;
-  border-radius: 28rpx;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  border-radius: 32rpx;
   margin: 0 auto 20rpx;
-  font-size: 48rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.15);
+  box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.2);
 }
 
 .logo-title {
