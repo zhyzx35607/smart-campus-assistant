@@ -33,8 +33,8 @@
     </view>
     <view class="stat-card stat-card-chat" bindtap="goToChatForPrivate">
       <text class="stat-icon">💬</text>
-      <text class="stat-num">私聊</text>
-      <text class="stat-label">发起私聊</text>
+      <text class="stat-num">私聊列表</text>
+      <text class="stat-label">查看私信</text>
     </view>
   </view>
 

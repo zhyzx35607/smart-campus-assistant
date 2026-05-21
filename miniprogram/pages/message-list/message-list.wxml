@@ -1,0 +1,64 @@
+<view class="page">
+  <!-- 搜索栏 -->
+  <view class="search-bar">
+    <view class="search-input-wrap">
+      <text class="search-icon">🔍</text>
+      <input class="search-input" placeholder="搜索联系人" bindinput="onSearch" />
+    </view>
+  </view>
+
+  <!-- 消息列表 -->
+  <scroll-view class="msg-list" scroll-y enhanced show-scrollbar="{{false}}">
+    <!-- 会话项 -->
+    <view 
+      class="conversation-item" 
+      wx:for="{{conversations}}" 
+      wx:key="userId"
+      data-userid="{{item.userId}}"
+      data-name="{{item.name}}"
+      bindtap="goToChat">
+      
+      <view class="conv-avatar-wrap">
+        <image class="conv-avatar" src="{{item.avatar}}" mode="aspectFill" bindtap="onAvatarTap" data-userid="{{item.userId}}" data-name="{{item.name}}" />
+        <view class="online-dot" wx:if="{{item.online}}"></view>
+      </view>
+      
+      <view class="conv-content">
+        <view class="conv-top">
+          <text class="conv-name">{{item.name}}</text>
+          <text class="conv-time">{{item.lastTime}}</text>
+        </view>
+        <view class="conv-bottom">
+          <text class="conv-last-msg">{{item.lastMsg}}</text>
+          <view class="unread-badge" wx:if="{{item.unread > 0}}">
+            <text class="unread-num">{{item.unread > 99 ? '99+' : item.unread}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 右滑操作提示 -->
+      <view class="swipe-hint" wx:if="{{item.pinned}}">
+        <text class="pin-icon">📌</text>
+      </view>
+    </view>
+
+    <!-- 空状态 -->
+    <view class="empty-state" wx:if="{{conversations.length === 0 && !keyword}}">
+      <text class="empty-icon">💬</text>
+      <text class="empty-text">暂无私信</text>
+      <text class="empty-hint">去社区找感兴趣的人聊聊吧~</text>
+      <view class="go-community-btn" bindtap="goCommunity">
+        <text>去社区</text>
+      </view>
+    </view>
+
+    <!-- 搜索无结果 -->
+    <view class="empty-state" wx:if="{{conversations.length === 0 && keyword}}">
+      <text class="empty-icon">🔍</text>
+      <text class="empty-text">未找到联系人</text>
+    </view>
+  </scroll-view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-area-bottom"></view>
+</view>
