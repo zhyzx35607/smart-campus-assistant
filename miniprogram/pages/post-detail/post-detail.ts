@@ -3,6 +3,8 @@ Component({
     liked: false,
     bookmarked: false,
     commentText: '',
+    showUserPopup: false,
+    selectedUser: {} as any,
     post: {
       id: 1,
       avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
@@ -57,6 +59,46 @@ Component({
         commentText: ''
       })
       wx.showToast({ title: '评论成功', icon: 'success' })
+    },
+    // 显示用户信息弹窗
+    onShowUserInfo(e: WechatMiniprogram.TouchEvent) {
+      const user = e.currentTarget.dataset.user
+      this.setData({
+        showUserPopup: true,
+        selectedUser: user
+      })
+    },
+    // 关闭弹窗
+    closeUserPopup() {
+      this.setData({ showUserPopup: false })
+    },
+    // 阻止滚动穿透
+    preventMove() {
+      return
+    },
+    // 查看个人主页 / 隐身查看（统一跳转到 user-profile）
+    onViewProfile() {
+      this.closeUserPopup()
+      const user = this.data.selectedUser
+      const userName = user.author || user.name || '用户'
+      // 根据名字映射到 userId
+      let userId = 'wang'
+      if (userName === '张同学') userId = 'zhang'
+      if (userName === '李同学') userId = 'li'
+
+      wx.navigateTo({
+        url: `/pages/user-profile/user-profile?userId=${encodeURIComponent(userId)}&name=${encodeURIComponent(userName)}`
+      })
+    },
+    // 开始私聊
+    onStartChat() {
+      this.closeUserPopup()
+      const user = this.data.selectedUser
+      const userName = user.author || user.name || '用户'
+      
+      wx.navigateTo({
+        url: `/pages/private-chat/private-chat?userName=${encodeURIComponent(userName)}`
+      })
     }
   }
 })

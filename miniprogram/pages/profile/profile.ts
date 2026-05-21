@@ -99,6 +99,10 @@ Component({
     goToChat() {
       wx.switchTab({ url: '/pages/chat/chat' })
     },
+    // 跳转私信列表
+    goToChatForPrivate() {
+      wx.navigateTo({ url: '/pages/message-list/message-list' })
+    },
     onTabChange(e: WechatMiniprogram.TouchEvent) {
       this.setData({ activeTab: e.currentTarget.dataset.tab })
     },

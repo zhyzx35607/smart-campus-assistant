@@ -35,13 +35,15 @@
 
 .input-field {
   width: 100%;
-  padding: 24rpx;
+  height: 96rpx;
+  padding: 24rpx 28rpx;
   border: 2rpx solid #cbd5e1;
   border-radius: 20rpx;
-  font-size: 28rpx;
+  font-size: 30rpx;
   color: #1e293b;
   background: #ffffff;
   box-sizing: border-box;
+  line-height: 48rpx;
 }
 
 .textarea-field {

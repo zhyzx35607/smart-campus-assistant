@@ -25,6 +25,9 @@ npm-debug.log*
 .env
 .env.local
 
+# WeChat private config (contains sensitive appid)
+project.private.config.json
+
 # Temporary files
 *.tmp
 *.temp

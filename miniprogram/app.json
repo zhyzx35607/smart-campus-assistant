@@ -10,7 +10,10 @@
     "pages/search/search",
     "pages/edit-profile/edit-profile",
     "pages/notification-settings/notification-settings",
-    "pages/security-privacy/security-privacy"
+    "pages/security-privacy/security-privacy",
+    "pages/private-chat/private-chat",
+    "pages/message-list/message-list",
+    "pages/user-profile/user-profile"
   ],
   "window": {
     "navigationBarTextStyle": "white",
