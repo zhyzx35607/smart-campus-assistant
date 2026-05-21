@@ -1,0 +1,119 @@
+<view class="page">
+  <!-- 聊天头部 -->
+  <view class="chat-header">
+    <view class="header-left" bindtap="goBack">
+      <text class="back-icon">‹</text>
+    </view>
+    <view class="header-center" bindtap="goToProfile">
+      <image class="chat-avatar" src="{{chatUser.avatar}}" mode="aspectFill" />
+      <view class="chat-user-info">
+        <text class="chat-name">{{chatUser.name}}</text>
+        <text class="chat-status" wx:if="{{chatUser.online}}">在线</text>
+        <text class="chat-status offline" wx:else>离线</text>
+      </view>
+    </view>
+    <view class="header-right" bindtap="showMoreMenu">
+      <text class="more-icon">⋯</text>
+    </view>
+  </view>
+
+  <!-- 消息列表 -->
+  <scroll-view 
+    class="message-list" 
+    scroll-y 
+    scroll-top="{{scrollTop}}" 
+    scroll-into-view="{{scrollToView}}"
+    enhanced 
+    show-scrollbar="{{false}}">
+    
+    <!-- 时间分割 -->
+    <view class="time-divider" id="msg-time-0">
+      <text class="time-text">{{currentTime}}</text>
+    </view>
+
+    <!-- 消息列表 -->
+    <view class="message-wrapper" wx:for="{{messages}}" wx:key="id" id="msg-{{item.id}}">
+      <!-- 对方消息（左侧） -->
+      <view class="message-item message-left" wx:if="{{!item.isMe}}">
+        <image class="msg-avatar" src="{{chatUser.avatar}}" mode="aspectFill" bindtap="goToProfile" />
+        <view class="msg-content-wrap">
+          <view class="msg-bubble msg-bubble-left">{{item.content}}</view>
+          <text class="msg-time">{{item.time}}</text>
+        </view>
+      </view>
+
+      <!-- 我的消息（右侧） -->
+      <view class="message-item message-right" wx:if="{{item.isMe}}">
+        <view class="msg-content-wrap">
+          <view class="msg-bubble msg-bubble-right">{{item.content}}</view>
+          <text class="msg-time">{{item.time}}</text>
+        </view>
+        <image class="msg-avatar" src="{{myAvatar}}" mode="aspectFill" />
+      </view>
+    </view>
+
+    <!-- 底部占位 -->
+    <view class="bottom-placeholder"></view>
+  </scroll-view>
+
+  <!-- 输入区域 -->
+  <view class="input-area safe-bottom">
+    <view class="input-row">
+      <view class="voice-btn" bindtap="toggleVoice">
+        <text class="voice-icon">{{showVoice ? '⌨️' : '🎤'}}</text>
+      </view>
+      
+      <!-- 文字输入 -->
+      <input 
+        wx:if="{{!showVoice}}"
+        class="msg-input" 
+        placeholder="输入消息..." 
+        value="{{inputText}}" 
+        bindinput="onInput" 
+        bindconfirm="sendMsg"
+        confirm-type="send"
+        adjust-position="{{false}}" />
+      
+      <!-- 语音输入按钮 -->
+      <view wx:else class="voice-input-btn" bindtouchstart="startRecord" bindtouchend="stopRecord">
+        <text class="voice-hint">按住 说话</text>
+      </view>
+
+      <view class="emoji-btn" bindtap="showEmoji">
+        <text class="emoji-icon">😊</text>
+      </view>
+      
+      <view class="send-btn {{inputText.trim() ? 'active' : ''}}" bindtap="sendMsg">
+        <text class="send-text">发送</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 录音中提示 -->
+  <view class="recording-mask" wx:if="{{isRecording}}" catchtouchmove="preventMove">
+    <view class="recording-box">
+      <view class="recording-icon">🎙️</view>
+      <text class="recording-text">录音中...</text>
+      <text class="recording-time">{{recordTime}}s</text>
+      <text class="recording-hint">松开发送，上滑取消</text>
+    </view>
+  </view>
+
+  <!-- 操作菜单（右上角三个点） -->
+  <view class="action-menu-mask" wx:if="{{showActionMenu}}" bindtap="hideActionMenu">
+    <view class="action-menu-content" catchtouchmove="preventMove">
+      <view class="action-menu-title">更多操作</view>
+      <view class="action-menu-item" bindtap="clearChatHistory">
+        <text class="menu-item-icon">🗑️</text>
+        <text>清空聊天记录</text>
+      </view>
+      <view class="action-menu-item danger" bindtap="deleteConversation">
+        <text class="menu-item-icon">❌</text>
+        <text>删除对话</text>
+      </view>
+      <view class="action-menu-cancel" bindtap="hideActionMenu">
+        <text>取消</text>
+      </view>
+    </view>
+  </view>
+</view>
