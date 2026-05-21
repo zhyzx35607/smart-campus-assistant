@@ -33,22 +33,22 @@
 
     <!-- 消息列表 -->
     <view class="message-wrapper" wx:for="{{messages}}" wx:key="id" id="msg-{{item.id}}">
-      <!-- 对方消息（左侧） -->
-      <view class="message-item message-left" wx:if="{{!item.isMe}}">
+      <!-- 对方消息（左侧：头像 + 气泡） -->
+      <view class="message-row message-left" wx:if="{{!item.isMe}}">
         <image class="msg-avatar" src="{{chatUser.avatar}}" mode="aspectFill" bindtap="goToProfile" />
-        <view class="msg-content-wrap">
+        <view class="bubble-wrap">
           <view class="msg-bubble msg-bubble-left">{{item.content}}</view>
           <text class="msg-time">{{item.time}}</text>
         </view>
       </view>
 
-      <!-- 我的消息（右侧） -->
-      <view class="message-item message-right" wx:if="{{item.isMe}}">
-        <view class="msg-content-wrap">
+      <!-- 我的消息（右侧：气泡 + 头像） -->
+      <view class="message-row message-right" wx:if="{{item.isMe}}">
+        <image class="msg-avatar my-avatar" src="{{myAvatar}}" mode="aspectFill" />
+        <view class="bubble-wrap">
           <view class="msg-bubble msg-bubble-right">{{item.content}}</view>
           <text class="msg-time">{{item.time}}</text>
         </view>
-        <image class="msg-avatar" src="{{myAvatar}}" mode="aspectFill" />
       </view>
     </view>
 

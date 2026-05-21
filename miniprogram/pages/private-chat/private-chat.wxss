@@ -109,9 +109,8 @@
   margin-bottom: 32rpx;
 }
 
-.message-item {
+.message-row {
   display: flex;
-  gap: 16rpx;
   align-items: flex-start;
 }
 
@@ -120,27 +119,39 @@
   height: 76rpx;
   border-radius: 50%;
   flex-shrink: 0;
+  background: #e2e8f0;
+  overflow: hidden;
 }
 
+/* 左侧：头像在左，气泡在右 */
 .message-left {
   flex-direction: row;
 }
 
+.message-left .msg-avatar {
+  margin-right: 16rpx;
+}
+
+/* 右侧：气泡在左，头像在右 */
 .message-right {
   flex-direction: row-reverse;
 }
 
-.msg-content-wrap {
+.my-avatar {
+  margin-left: 16rpx;
+}
+
+.bubble-wrap {
   max-width: 65%;
   display: flex;
   flex-direction: column;
 }
 
-.message-left .msg-content-wrap {
+.message-left .bubble-wrap {
   align-items: flex-start;
 }
 
-.message-right .msg-content-wrap {
+.message-right .bubble-wrap {
   align-items: flex-end;
 }
 
