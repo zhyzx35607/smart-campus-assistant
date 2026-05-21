@@ -3,6 +3,8 @@ Component({
     liked: false,
     bookmarked: false,
     commentText: '',
+    showUserPopup: false,
+    selectedUser: {} as any,
     post: {
       id: 1,
       avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
@@ -57,6 +59,35 @@ Component({
         commentText: ''
       })
       wx.showToast({ title: '评论成功', icon: 'success' })
+    },
+    // 显示用户信息弹窗
+    onShowUserInfo(e: WechatMiniprogram.TouchEvent) {
+      const user = e.currentTarget.dataset.user
+      this.setData({
+        showUserPopup: true,
+        selectedUser: user
+      })
+    },
+    // 关闭弹窗
+    closeUserPopup() {
+      this.setData({ showUserPopup: false })
+    },
+    // 阻止滚动穿透
+    preventMove() {
+      return
+    },
+    // 查看个人主页
+    onViewProfile() {
+      this.closeUserPopup()
+      wx.navigateTo({ url: '/pages/profile/profile' })
+    },
+    // 开始私聊
+    onStartChat() {
+      this.closeUserPopup()
+      wx.switchTab({ url: '/pages/chat/chat' })
+      setTimeout(() => {
+        wx.showToast({ title: '已打开聊天窗口', icon: 'none' })
+      }, 300)
     }
   }
 })

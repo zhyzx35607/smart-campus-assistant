@@ -97,6 +97,23 @@
   display: block;
 }
 
+.stat-card-chat {
+  background: linear-gradient(135deg, #2563eb, #4338ca);
+}
+
+.stat-card-chat .stat-icon {
+  filter: brightness(1.2);
+}
+
+.stat-card-chat .stat-num {
+  font-size: 32rpx;
+  color: #ffffff;
+}
+
+.stat-card-chat .stat-label {
+  color: rgba(255, 255, 255, 0.9);
+}
+
 /* 标签页 */
 .tab-section {
   margin: 0 32rpx;

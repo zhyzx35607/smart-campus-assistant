@@ -244,3 +244,129 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* 用户信息弹窗 */
+.user-popup-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.user-popup-content {
+  width: 100%;
+  background: #1a1a2e;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 40rpx 32rpx calc(40rpx + env(safe-area-inset-bottom));
+  position: relative;
+  animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.popup-close-btn {
+  position: absolute;
+  top: 24rpx;
+  right: 32rpx;
+  font-size: 36rpx;
+  color: #94a3b8;
+  width: 60rpx;
+  height: 60rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.popup-user-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 40rpx;
+}
+
+.popup-avatar {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(255, 255, 255, 0.2);
+  margin-bottom: 20rpx;
+}
+
+.popup-name {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 12rpx;
+  display: block;
+}
+
+.popup-desc {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.7);
+  display: block;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 20rpx;
+  justify-content: center;
+}
+
+.popup-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28rpx 16rpx;
+  border-radius: 24rpx;
+  gap: 12rpx;
+}
+
+.popup-btn-gray {
+  background: rgba(255, 255, 255, 0.08);
+  border: 2rpx solid rgba(255, 255, 255, 0.15);
+}
+
+.popup-btn-white {
+  background: rgba(255, 255, 255, 0.95);
+  border: 2rpx solid transparent;
+}
+
+.popup-btn-primary {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  border: 2rpx solid transparent;
+}
+
+.popup-btn-icon {
+  font-size: 44rpx;
+  display: block;
+}
+
+.popup-btn-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  display: block;
+}
+
+.popup-btn-gray .popup-btn-text,
+.popup-btn-primary .popup-btn-text {
+  color: #ffffff;
+}
+
+.popup-btn-white .popup-btn-text {
+  color: #1a1a2e;
+}

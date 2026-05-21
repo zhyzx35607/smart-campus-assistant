@@ -2,7 +2,7 @@
   <!-- 帖子内容 -->
   <view class="post-card">
     <view class="post-header">
-      <image class="post-avatar" src="{{post.avatar}}" mode="aspectFill" />
+      <image class="post-avatar" src="{{post.avatar}}" mode="aspectFill" bindtap="onShowUserInfo" data-user="{{post}}" />
       <view class="post-author-info">
         <text class="post-author">{{post.author}}</text>
         <view class="post-meta">
@@ -43,7 +43,7 @@
     <text class="section-title">评论 ({{commentList.length}})</text>
     <view class="comment-list">
       <view class="comment-item" wx:for="{{commentList}}" wx:key="id">
-        <image class="comment-avatar" src="{{item.avatar}}" mode="aspectFill" />
+        <image class="comment-avatar" src="{{item.avatar}}" mode="aspectFill" bindtap="onShowUserInfo" data-user="{{item}}" />
         <view class="comment-body">
           <text class="comment-author">{{item.author}}</text>
           <text class="comment-text">{{item.content}}</text>
@@ -64,6 +64,32 @@
       <input class="comment-input" placeholder="写评论..." value="{{commentText}}" bindinput="onCommentInput" />
       <view class="comment-send-btn" bindtap="onSendComment">
         <text>发送</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 用户信息弹窗 -->
+  <view class="user-popup-mask" wx:if="{{showUserPopup}}" bindtap="closeUserPopup">
+    <view class="user-popup-content" catchtouchmove="preventMove">
+      <view class="popup-close-btn" bindtap="closeUserPopup">✕</view>
+      <view class="popup-user-header">
+        <image class="popup-avatar" src="{{selectedUser.avatar}}" mode="aspectFill" />
+        <text class="popup-name">{{selectedUser.author || selectedUser.name}}</text>
+        <text class="popup-desc">{{selectedUser.school || selectedUser.college || '浙大城市学院'}} · {{selectedUser.status || '在读'}}</text>
+      </view>
+      <view class="popup-actions">
+        <view class="popup-btn popup-btn-gray" bindtap="onViewProfile">
+          <text class="popup-btn-icon">👁️</text>
+          <text class="popup-btn-text">隐身查看</text>
+        </view>
+        <view class="popup-btn popup-btn-white" bindtap="onViewProfile">
+          <text class="popup-btn-icon">📱</text>
+          <text class="popup-btn-text">查看个人主页</text>
+        </view>
+        <view class="popup-btn popup-btn-primary" bindtap="onStartChat">
+          <text class="popup-btn-icon">💬</text>
+          <text class="popup-btn-text">私聊</text>
+        </view>
       </view>
     </view>
   </view>
