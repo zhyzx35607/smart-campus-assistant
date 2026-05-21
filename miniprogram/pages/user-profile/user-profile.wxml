@@ -1,0 +1,104 @@
+<view class="page">
+  <!-- 头部背景 + 用户信息 -->
+  <view class="header-bg">
+    <view class="nav-bar">
+      <view class="nav-back" bindtap="goBack">
+        <text class="back-icon">‹</text>
+      </view>
+      <text class="nav-title">个人信息</text>
+      <view class="nav-more" bindtap="showActions">
+        <text class="more-icon">⋯</text>
+      </view>
+    </view>
+
+    <!-- 用户卡片 -->
+    <view class="user-card">
+      <image
+        class="user-avatar"
+        src="{{userInfo.avatar}}"
+        mode="aspectFill"
+        bindtap="onAvatarTap"
+      />
+      <text class="user-name">{{userInfo.name}}</text>
+      <view class="user-meta">
+        <text class="meta-item">{{userInfo.school}}</text>
+        <text class="meta-divider">·</text>
+        <text class="meta-item">{{userInfo.grade}}</text>
+      </view>
+      <text class="user-bio" wx:if="{{userInfo.bio}}">{{userInfo.bio}}</text>
+
+      <!-- 标签 -->
+      <view class="tag-row" wx:if="{{userInfo.tags && userInfo.tags.length > 0}}">
+        <view class="user-tag" wx:for="{{userInfo.tags}}" wx:key="*this">
+          <text>{{item}}</text>
+        </view>
+      </view>
+
+      <!-- 统计 -->
+      <view class="stats-row">
+        <view class="stat-item">
+          <text class="stat-num">{{userInfo.posts || 0}}</text>
+          <text class="stat-label">帖子</text>
+        </view>
+        <view class="stat-divider"></view>
+        <view class="stat-item">
+          <text class="stat-num">{{userInfo.followers || 0}}</text>
+          <text class="stat-label">粉丝</text>
+        </view>
+        <view class="stat-divider"></view>
+        <view class="stat-item">
+          <text class="stat-num">{{userInfo.following || 0}}</text>
+          <text class="stat-label">关注</text>
+        </view>
+      </view>
+
+      <!-- 操作按钮 -->
+      <view class="action-btns">
+        <view class="follow-btn {{isFollowing ? 'followed' : ''}}" bindtap="toggleFollow">
+          <text>{{isFollowing ? '已关注' : '+ 关注'}}</text>
+        </view>
+        <view class="chat-btn" bindtap="startChat">
+          <text>💬 私聊</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 帖子列表 -->
+  <view class="posts-section">
+    <view class="section-header">
+      <text class="section-title">TA的帖子</text>
+    </view>
+    <scroll-view scroll-y enhanced show-scrollbar="{{false}}" class="posts-list">
+      <view class="post-item" wx:for="{{myPosts}}" wx:key="id" bindtap="goToPostDetail">
+        <view class="post-top">
+          <text class="post-title-text">{{item.title}}</text>
+          <text class="post-date">{{item.date}}</text>
+        </view>
+        <view class="post-stats">
+          <text class="stat-inline">❤️ {{item.likes}}</text>
+          <text class="stat-inline">💬 {{item.comments}}</text>
+        </view>
+      </view>
+      <view class="list-bottom-tip" wx:if="{{myPosts.length === 0}}">
+        <text>暂无帖子</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 底部安全区 -->
+  <view class="safe-area-bottom"></view>
+
+  <!-- 操作菜单 -->
+  <view class="action-sheet-mask" wx:if="{{showActionSheet}}" bindtap="hideActions">
+    <view class="action-sheet-content" catchtouchmove="preventMove">
+      <view class="action-sheet-item" bindtap="startChat">
+        <text class="action-icon">💬</text>
+        <text>发私信</text>
+      </view>
+      <view class="action-sheet-item action-sheet-cancel" bindtap="hideActions">
+        <text>取消</text>
+      </view>
+    </view>
+  </view>
+</view>

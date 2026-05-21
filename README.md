@@ -25,7 +25,9 @@
 - **官方回应机制** — 校方可参与帖子回应
 - **搜索功能** — 热门关键词 + 全文搜索
 - **用户互动** — 点击用户头像查看信息，支持发起私聊
-- **私聊入口** — 个人中心提供快速私聊入口
+- **私信列表** (`message-list`) — 会话列表，支持联系人搜索，点击头像查看对方资料
+- **私聊聊天** (`private-chat`) — 文字/语音消息收发，支持清空记录和删除对话
+- **他人主页** (`user-profile`) — 独立的用户资料页（头像/简介/标签/帖子/关注/私聊）
 
 ### 用户体系
 - **登录系统** — 密码登录 + 短信验证码登录
@@ -49,7 +51,10 @@ smart-campus-assistant/
 │   │   ├── profile/              # 个人中心（历史+帖子+反馈+兴趣画像）
 │   │   ├── login/                # 登录页（密码+短信验证码）
 │   │   ├── create-post/          # 发帖页（标签+文件上传+草稿）
-│   │   ├── post-detail/          # 帖子详情（评论+互动+官方回应）
+│   │   ├── post-detail/          # 帖子详情（评论+互动+官方回应+头像弹窗）
+│   │   ├── message-list/         # 私信列表（会话列表+搜索+头像跳转）
+│   │   ├── private-chat/         # 私聊聊天（消息收发+语音+操作菜单）
+│   │   ├── user-profile/         # 他人信息（资料查看+帖子+关注+私聊）
 │   │   ├── search/               # 搜索页（关键词+结果列表）
 │   │   ├── edit-profile/         # 编辑资料
 │   │   ├── notification-settings/# 通知设置
@@ -111,8 +116,12 @@ smart-campus-assistant/
 | 首页 | `/pages/index/index` | Hero搜索区、公告、热议Top5、个性化推荐、服务矩阵 |
 | AI助手 | `/pages/chat/chat` | 对话界面、语音输入/输出、历史记录侧边栏、快捷提问 |
 | 社区 | `/pages/community/community` | 帖子流、标签筛选、热度排行、官方回应 |
-| 我的 | `/pages/profile/profile` | 用户信息、统计卡片、兴趣画像、问答历史、私聊入口 |
+| 我的 | `/pages/profile/profile` | 用户信息、统计卡片、兴趣画像、问答历史、**私聊列表入口** |
 | 登录 | `/pages/login/login` | 密码登录 + 短信验证码 |
+| 帖子详情 | `/pages/post-detail/post-detail` | 评论+互动+官方回应+**头像点击弹窗（隐身/主页/私聊）** |
+| 私信列表 | `/pages/message-list/message-list` | 会话列表、联系人搜索、点击头像查看对方资料 |
+| 私聊聊天 | `/pages/private-chat/private-chat` | 文字/语音消息、头像跳转用户主页、清空记录/删除对话 |
+| 他人信息 | `/pages/user-profile/user-profile` | 头像/简介/标签/帖子列表/关注/发起私聊 |
 
 ## 知识库覆盖范围
 

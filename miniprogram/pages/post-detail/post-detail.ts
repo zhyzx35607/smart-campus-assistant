@@ -76,18 +76,29 @@ Component({
     preventMove() {
       return
     },
-    // 查看个人主页
+    // 查看个人主页 / 隐身查看（统一跳转到 user-profile）
     onViewProfile() {
       this.closeUserPopup()
-      wx.navigateTo({ url: '/pages/profile/profile' })
+      const user = this.data.selectedUser
+      const userName = user.author || user.name || '用户'
+      // 根据名字映射到 userId
+      let userId = 'wang'
+      if (userName === '张同学') userId = 'zhang'
+      if (userName === '李同学') userId = 'li'
+
+      wx.navigateTo({
+        url: `/pages/user-profile/user-profile?userId=${encodeURIComponent(userId)}&name=${encodeURIComponent(userName)}`
+      })
     },
     // 开始私聊
     onStartChat() {
       this.closeUserPopup()
-      wx.switchTab({ url: '/pages/chat/chat' })
-      setTimeout(() => {
-        wx.showToast({ title: '已打开聊天窗口', icon: 'none' })
-      }, 300)
+      const user = this.data.selectedUser
+      const userName = user.author || user.name || '用户'
+      
+      wx.navigateTo({
+        url: `/pages/private-chat/private-chat?userName=${encodeURIComponent(userName)}`
+      })
     }
   }
 })
