@@ -180,7 +180,8 @@
   flex-shrink: 0;
 }
 .ai-avatar { margin-right: 16rpx; overflow: hidden; }
-.user-avatar { margin-left: 16rpx; background: #059669; overflow: hidden; }
+.user-avatar { margin-left: 16rpx; background: #059669; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 36rpx; color: #fff; }
+.user-avatar .avatar-img { width: 100%; height: 100%; border-radius: 50%; }
 
 .bubble {
   max-width: 75%;

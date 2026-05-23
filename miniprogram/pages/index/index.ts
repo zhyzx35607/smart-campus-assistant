@@ -46,6 +46,7 @@ const DEFAULT_RECOMMENDATIONS = [
 
 Component({
   data: {
+    greetingText: '您好！',
     dateInfo: '',
     hotSearches: ['CET-4报名入口', '图书馆闭馆调整', '春季运动会', '校园网提速方案'],
     announcements: [
@@ -102,8 +103,28 @@ Component({
       this.loadPersonalizedRecommendations()
     }
   },
+  pageLifetimes: {
+    show() {
+      this.loadUserInfo()
+    }
+  },
 
   methods: {
+    loadUserInfo() {
+      try {
+        const app = getApp<IAppOption>()
+        let userInfo = app.globalData.userInfo
+        if (!userInfo) {
+          try { userInfo = wx.getStorageSync('userProfile') } catch (e) {}
+        }
+        if (userInfo && userInfo.name) {
+          const roleLabel = userInfo.userRole === 'teacher' ? '老师' : '同学'
+          this.setData({ greetingText: `您好，${userInfo.name}${roleLabel}！` })
+        }
+      } catch (e) {
+        console.error('加载用户信息失败:', e)
+      }
+    },
     // 更新日期时间信息
     updateDateInfo() {
       const now = new Date()

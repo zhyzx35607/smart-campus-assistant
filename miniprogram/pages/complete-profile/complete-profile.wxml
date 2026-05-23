@@ -16,13 +16,41 @@
   <view class="form-card">
     <view class="form-title">基本信息</view>
 
-    <view class="form-item">
+    <!-- 角色选择 -->
+    <view class="role-selector">
+      <view class="role-label">请选择您的身份</view>
+      <view class="role-options">
+        <view class="role-btn {{userRole === 'student' ? 'active' : ''}}" data-role="student" bindtap="onRoleChange">
+          <text class="role-icon">🎓</text>
+          <text class="role-text">学生</text>
+        </view>
+        <view class="role-btn {{userRole === 'teacher' ? 'active' : ''}}" data-role="teacher" bindtap="onRoleChange">
+          <text class="role-icon">👨‍🏫</text>
+          <text class="role-text">老师</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 学号/工号 根据角色显示不同字段 -->
+    <view class="form-item" wx:if="{{userRole === 'student'}}">
       <text class="label"><text class="required">*</text>学号</text>
       <input 
         class="input-field" 
         placeholder="请输入您的学号" 
         value="{{formData.studentId}}" 
         bindinput="onInputStudentId"
+        maxlength="12"
+        type="number"
+      />
+    </view>
+
+    <view class="form-item" wx:if="{{userRole === 'teacher'}}">
+      <text class="label"><text class="required">*</text>工号</text>
+      <input 
+        class="input-field" 
+        placeholder="请输入您的工号" 
+        value="{{formData.teacherId}}" 
+        bindinput="onInputTeacherId"
         maxlength="12"
         type="number"
       />
@@ -46,7 +74,8 @@
       </view>
     </view>
 
-    <view class="form-item">
+    <!-- 年级仅学生可见 -->
+    <view class="form-item" wx:if="{{userRole === 'student'}}">
       <text class="label"><text class="required">*</text>年级</text>
       <view class="picker-field" bindtap="showPicker" data-type="grade">
         <text>{{formData.grade || '请选择年级'}}</text>

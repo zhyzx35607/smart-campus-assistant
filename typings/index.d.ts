@@ -4,10 +4,13 @@ interface IAppOption {
   globalData: {
     userInfo?: {
       name: string
-      studentId: string
+      userRole: 'student' | 'teacher'
+      studentId?: string
+      teacherId?: string
       college: string
-      grade: string
+      grade?: string
       avatar: string
+      phone?: string
     }
     isLoggedIn: boolean
     userTags?: Array<{

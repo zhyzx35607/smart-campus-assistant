@@ -1,12 +1,6 @@
 Component({
   data: {
-    userInfo: {
-      name: '王同学',
-      studentId: '32301258',
-      college: '软件工程',
-      grade: '2023级',
-      avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg'
-    },
+    userInfo: null as IAppOption['globalData']['userInfo'] | null,
     activeTab: 'qa',
     darkMode: false,
     // 用户兴趣标签（从全局数据读取）
@@ -78,7 +72,22 @@ Component({
       this.loadUserTags()
     }
   },
+  pageLifetimes: {
+    show() {
+      this.loadUserInfo()
+    }
+  },
   methods: {
+    loadUserInfo() {
+      const app = getApp<IAppOption>()
+      let userInfo = app.globalData.userInfo
+      if (!userInfo) {
+        try { userInfo = wx.getStorageSync('userProfile') } catch (e) {}
+      }
+      if (userInfo) {
+        this.setData({ userInfo })
+      }
+    },
     // 加载用户兴趣标签
     loadUserTags() {
       try {

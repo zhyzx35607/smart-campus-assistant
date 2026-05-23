@@ -1,6 +1,7 @@
 Component({
   data: {
     avatarUrl: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg',
+    userRole: 'student' as 'student' | 'teacher',
     bioLength: 0,
     colleges: ['计算机与计算科学学院', '工程学院', '商学院', '法学院', '信电学院'],
     collegeIndex: 0,
@@ -15,19 +16,54 @@ Component({
     pickerRange: [] as string[],
     pickerValue: [0],
     pickerTempIndex: 0,
-    formData: {
+    studentData: {
       fullname: '王同学',
       studentId: '32301258',
       email: 'wang@zucc.edu.cn',
       phone: '13800138000',
-      gender: 'secret',
+      gender: 'secret' as string,
       bio: '热爱编程，喜欢探索新技术。曾担任校学生会技术部部长，熟悉Python和Web开发。',
+      hometown: ''
+    },
+    teacherData: {
+      fullname: '张老师',
+      teacherId: 'T2001001',
+      email: 'zhang@zucc.edu.cn',
+      phone: '13900139000',
+      gender: 'secret' as string,
+      bio: '从事计算机教学与研究多年，主要研究方向为人工智能与机器学习。',
       hometown: ''
     }
   },
   lifetimes: {
     attached() {
-      this.setData({ bioLength: this.data.formData.bio.length })
+      const app = getApp<IAppOption>()
+      let userInfo = app.globalData.userInfo
+      if (!userInfo) {
+        try { userInfo = wx.getStorageSync('userProfile') } catch (e) {}
+      }
+
+      if (userInfo) {
+        const role = userInfo.userRole || 'student'
+        const baseData = role === 'teacher' ? { ...this.data.teacherData } : { ...this.data.studentData }
+        baseData.fullname = userInfo.name || baseData.fullname
+        if (role === 'teacher' && userInfo.teacherId) {
+          baseData.teacherId = userInfo.teacherId
+        } else if (role === 'student' && userInfo.studentId) {
+          baseData.studentId = userInfo.studentId
+        }
+
+        this.setData({
+          userRole: role,
+          formData: baseData,
+          bioLength: baseData.bio.length
+        })
+      } else {
+        this.setData({
+          formData: { ...this.data.studentData },
+          bioLength: this.data.studentData.bio.length
+        })
+      }
     }
   },
   methods: {

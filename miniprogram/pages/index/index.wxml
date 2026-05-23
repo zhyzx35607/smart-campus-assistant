@@ -2,7 +2,7 @@
   <!-- Hero 搜索区 -->
   <view class="hero-section">
     <view class="hero-content">
-      <text class="greeting">您好，王同学！</text>
+      <text class="greeting">{{greetingText}}</text>
       <text class="greeting-sub">有什么可以帮您？</text>
       <text class="date-info">{{dateInfo}}</text>
       <view class="search-bar" bindtap="goToSearch">
