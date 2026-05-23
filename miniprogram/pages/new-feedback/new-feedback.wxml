@@ -1,0 +1,94 @@
+<view class="page">
+  <view class="form-card">
+    <!-- 反馈类型 -->
+    <view class="form-item">
+      <text class="label"><text class="required">*</text>反馈类型</text>
+      <view class="picker-field" bindtap="showPicker" data-type="type">
+        <text>{{formData.type || '请选择反馈类型'}}</text>
+        <text class="picker-arrow">▾</text>
+      </view>
+    </view>
+
+    <!-- 标题 -->
+    <view class="form-item">
+      <text class="label"><text class="required">*</text>标题</text>
+      <input 
+        class="input-field" 
+        placeholder="请简要描述您的问题" 
+        value="{{formData.title}}" 
+        bindinput="onInputTitle"
+        maxlength="50"
+      />
+    </view>
+
+    <!-- 详细描述 -->
+    <view class="form-item form-item-block">
+      <text class="label"><text class="required">*</text>详细描述</text>
+      <textarea 
+        class="textarea-field" 
+        placeholder="请详细描述您遇到的问题或建议..." 
+        value="{{formData.content}}" 
+        bindinput="onInputContent"
+        maxlength="500"
+        auto-height
+        style="min-height: 220rpx;"
+      ></textarea>
+    </view>
+
+    <!-- 图片上传 -->
+    <view class="form-item form-item-block">
+      <text class="label">上传截图（选填）</text>
+      <view class="upload-area" wx:if="{{images.length < 3}}">
+        <view class="upload-btn" bindtap="chooseImage">
+          <text class="upload-icon">📷</text>
+          <text class="upload-text">添加图片</text>
+          <text class="upload-hint">最多3张</text>
+        </view>
+      </view>
+      <view class="image-list" wx:if="{{images.length > 0}}">
+        <view class="image-item" wx:for="{{images}}" wx:key="index">
+          <image class="preview-img" src="{{item}}" mode="aspectFill" />
+          <view class="remove-btn" data-index="{{index}}" bindtap="removeImage">
+            <text>×</text>
+          </view>
+        </view>
+        <view class="upload-btn upload-btn-sm" wx:if="{{images.length < 3}}" bindtap="chooseImage">
+          <text class="add-more-icon">+</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 联系方式 -->
+    <view class="form-item">
+      <text class="label">联系方式（选填）</text>
+      <input 
+        class="input-field" 
+        placeholder="便于客服联系您" 
+        value="{{formData.contact}}" 
+        bindinput="onInputContact"
+      />
+    </view>
+  </view>
+
+  <!-- 提交按钮 -->
+  <view class="submit-area">
+    <button class="submit-btn {{isSubmitting ? 'disabled' : ''}}" bindtap="onSubmit" disabled="{{isSubmitting}}">
+      {{isSubmitting ? '提交中...' : '提交反馈'}}
+    </button>
+  </view>
+
+  <!-- 自定义选择器弹窗 -->
+  <view class="picker-popup-mask {{showPickerPopup ? 'show' : ''}}" bindtap="hidePicker"></view>
+  <view class="picker-popup {{showPickerPopup ? 'show' : ''}}">
+    <view class="picker-popup-header">
+      <text class="picker-popup-cancel" bindtap="hidePicker">取消</text>
+      <text class="picker-popup-title">{{pickerTitle}}</text>
+      <text class="picker-popup-confirm" bindtap="confirmPicker">确定</text>
+    </view>
+    <picker-view class="picker-popup-view" value="{{pickerValue}}" bindchange="onPickerChange">
+      <picker-view-column>
+        <view wx:for="{{pickerRange}}" wx:key="*this" class="picker-popup-item">{{item}}</view>
+      </picker-view-column>
+    </picker-view>
+  </view>
+</view>

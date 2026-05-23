@@ -99,8 +99,8 @@
             <text>👎 不准确</text>
           </view>
           <view class="feedback-divider"></view>
-          <view class="feedback-link" bindtap="goToCommunity">
-            <text>💬 去社区讨论</text>
+          <view class="feedback-link" bindtap="goToFeedback">
+            <text>💬 去反馈</text>
           </view>
         </view>
       </view>
@@ -130,9 +130,30 @@
           <text class="tool-btn" bindtap="onImage">🖼️</text>
           <text class="tool-btn {{isVoiceMode ? 'tool-active' : ''}}" bindtap="switchToVoice">🎤</text>
         </view>
-        <view class="send-btn {{inputText ? '' : 'disabled'}}" bindtap="sendMessage">
+        <view class="send-btn {{inputText || uploadedFiles.length > 0 ? '' : 'disabled'}}" bindtap="sendMessage">
           <text class="send-text">发送</text>
         </view>
+      </view>
+
+      <!-- 已上传文件预览 -->
+      <view class="file-preview-bar" wx:if="{{uploadedFiles.length > 0}}">
+        <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="file-scroll">
+          <view class="file-item" wx:for="{{uploadedFiles}}" wx:key="name">
+            <image 
+              wx:if="{{item.type === 'image'}}" 
+              class="file-thumb-img" 
+              src="{{item.path}}" 
+              mode="aspectFill"
+            />
+            <view wx:else class="file-thumb-doc">
+              <text class="file-icon">📄</text>
+            </view>
+            <text class="file-name-tip">{{item.name}}</text>
+            <view class="file-remove-btn" data-index="{{index}}" bindtap="removeUploadedFile">
+              <text>×</text>
+            </view>
+          </view>
+        </scroll-view>
       </view>
     </view>
 

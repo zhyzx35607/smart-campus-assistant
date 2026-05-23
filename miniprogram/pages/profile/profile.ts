@@ -115,6 +115,12 @@ Component({
     goToSecurityPrivacy() {
       wx.navigateTo({ url: '/pages/security-privacy/security-privacy' })
     },
+    goToMyFeedback() {
+      wx.navigateTo({ url: '/pages/my-feedback/my-feedback' })
+    },
+    goToQuestionCategory() {
+      wx.navigateTo({ url: '/pages/question-category/question-category' })
+    },
     onDarkModeChange(e: WechatMiniprogram.SwitchChange) {
       this.setData({ darkMode: e.detail.value })
       wx.showToast({ title: '深色模式开发中', icon: 'none' })
