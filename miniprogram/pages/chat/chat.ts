@@ -204,7 +204,10 @@ Component({
       { id: 4, title: '选修课学分查询', time: '昨天 10:05' },
       { id: 5, title: '校园网账号注销', time: '2天前' }
     ],
-    earlierHistory: [] as Array<{id: number, title: string, time: string}>
+    earlierHistory: [] as Array<{id: number, title: string, time: string}>,
+    
+    // 上传文件列表
+    uploadedFiles: [] as Array<{name: string, path: string, size: string, type: string}>
   },
 
   lifetimes: {
@@ -704,17 +707,59 @@ Component({
       wx.switchTab({ url: '/pages/community/community' })
     },
 
+    goToFeedback() {
+      wx.navigateTo({ url: '/pages/my-feedback/my-feedback' })
+    },
+
     onAttach() {
-      wx.showToast({ title: '附件功能开发中', icon: 'none' })
+      wx.chooseMessageFile({
+        count: 5,
+        type: 'file',
+        success: (res) => {
+          const newFiles = res.tempFiles.map(file => ({
+            name: file.name,
+            path: file.path,
+            size: this.formatFileSize(file.size),
+            type: 'file'
+          }))
+          this.setData({
+            uploadedFiles: [...this.data.uploadedFiles, ...newFiles]
+          })
+          wx.showToast({ title: `已添加${newFiles.length}个附件`, icon: 'none' })
+        }
+      })
     },
 
     onImage() {
-      wx.chooseImage({
-        count: 1,
-        success: () => {
-          wx.showToast({ title: '图片功能开发中', icon: 'none' })
+      wx.chooseMedia({
+        count: 9 - this.data.uploadedFiles.filter(f => f.type === 'image').length,
+        mediaType: ['image'],
+        success: (res) => {
+          const newImages = res.tempFiles.map(file => ({
+            name: '图片_' + Date.now() + '.jpg',
+            path: file.tempFilePath,
+            size: '',
+            type: 'image'
+          }))
+          this.setData({
+            uploadedFiles: [...this.data.uploadedFiles, ...newImages]
+          })
+          wx.showToast({ title: `已添加${newImages.length}张图片`, icon: 'none' })
         }
       })
+    },
+
+    formatFileSize(bytes: number): string {
+      if (bytes < 1024) return bytes + 'B'
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + 'KB'
+      return (bytes / (1024 * 1024)).toFixed(1) + 'MB'
+    },
+
+    removeUploadedFile(e: WechatMiniprogram.TouchEvent) {
+      const index = e.currentTarget.dataset.index
+      const files = [...this.data.uploadedFiles]
+      files.splice(index, 1)
+      this.setData({ uploadedFiles: files })
     },
 
     onVoice() {

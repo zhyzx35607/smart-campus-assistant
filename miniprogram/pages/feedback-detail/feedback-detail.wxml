@@ -1,0 +1,102 @@
+<view class="page">
+  <!-- 顶部头部卡片 -->
+  <view class="detail-header">
+    <!-- 左侧色条 -->
+    <view class="header-accent"></view>
+    <view class="header-content">
+      <!-- 第一行：类型 + 状态 -->
+      <view class="header-row">
+        <view class="type-badge" wx:if="{{feedbackDetail.type}}">
+          <text class="type-dot"></text>
+          <text class="type-name">{{feedbackDetail.type}}</text>
+        </view>
+        <view class="status-dot {{feedbackDetail.status === '已解决' ? 'dot-green' : 'dot-orange'}}" wx:if="{{feedbackDetail.status}}">
+          <text class="dot-inner"></text>
+          <text>{{feedbackDetail.status}}</text>
+        </view>
+      </view>
+
+      <!-- 标题 -->
+      <text class="title">{{feedbackDetail.title || '暂无标题'}}</text>
+
+      <!-- 底部信息 -->
+      <view class="meta-row">
+        <view class="meta-item">
+          <text class="meta-icon">📅</text>
+          <text class="meta-text">提交于 {{feedbackDetail.createTime || '--:--'}}</text>
+        </view>
+        <view class="meta-item">
+          <text class="meta-icon">💬</text>
+          <text class="meta-text">{{chatMessages.length}} 条对话</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 问题描述 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-icon">📋</text>
+      <text class="section-title">问题描述</text>
+    </view>
+    <view class="desc-box">
+      <text class="desc-text" wx:if="{{feedbackDetail.desc}}">{{feedbackDetail.desc}}</text>
+      <text class="desc-placeholder" wx:else>暂无问题描述</text>
+    </view>
+  </view>
+
+  <!-- 对话记录 -->
+  <view class="section">
+    <view class="section-header">
+      <text class="section-icon">💬</text>
+      <text class="section-title">对话记录</text>
+      <text class="msg-count">{{chatMessages.length}}条</text>
+    </view>
+
+    <view class="chat-list" wx:if="{{chatMessages.length > 0}}">
+      <block wx:for="{{chatMessages}}" wx:key="id">
+        <view class="chat-item {{item.sender === 'user' ? 'user-msg' : 'admin-msg'}}">
+          <view class="msg-avatar">
+            <image wx:if="{{item.sender === 'user'}}" class="avatar-img" src="{{userAvatar}}" mode="aspectFill" />
+            <view wx:else class="avatar-admin"><text>👨‍💼</text></view>
+          </view>
+          <view class="msg-bubble">
+            <text class="sender-label">{{item.senderName || '用户'}}</text>
+            <text class="msg-body">{{item.content}}</text>
+            <text class="msg-time">{{item.time}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view class="empty-chat" wx:else>
+      <text class="empty-chat-icon">💬</text>
+      <text class="empty-chat-title">暂无对话记录</text>
+      <text class="empty-chat-desc">客服回复后将在此处显示</text>
+    </view>
+  </view>
+
+  <!-- 处理结果 -->
+  <view class="section result-card" wx:if="{{feedbackDetail.result}}">
+    <view class="section-header">
+      <text class="section-icon success">✅</text>
+      <text class="section-title success">处理结果</text>
+    </view>
+    <view class="result-body">
+      <text class="result-text">{{feedbackDetail.result}}</text>
+    </view>
+  </view>
+
+  <!-- 底部占位 -->
+  <view style="height: 140rpx;"></view>
+
+  <!-- 底部操作栏 -->
+  <view class="bottom-bar">
+    <button
+      wx:if="{{feedbackDetail.status !== '已解决'}}"
+      class="close-btn"
+      bindtap="onCloseFeedback"
+    >关闭反馈</button>
+    <button wx:else class="resolved-btn" disabled>✅ 已解决</button>
+  </view>
+</view>

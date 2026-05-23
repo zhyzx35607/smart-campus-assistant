@@ -1,0 +1,59 @@
+<view class="page">
+  <!-- 顶部说明 -->
+  <view class="header-card">
+    <text class="header-icon">📊</text>
+    <view class="header-text">
+      <text class="header-title">我的问题统计</text>
+      <text class="header-sub">基于您的历史提问自动生成</text>
+    </view>
+  </view>
+
+  <!-- 分类卡片列表 -->
+  <scroll-view class="category-list" scroll-y enhanced show-scrollbar="{{false}}">
+    <view 
+      class="category-card" 
+      wx:for="{{categories}}" 
+      wx:key="id"
+      style="--card-color: {{item.color}}"
+    >
+      <view class="card-left">
+        <view class="icon-wrap" style="background: {{item.color}}20;">
+          <text class="card-icon">{{item.icon}}</text>
+        </view>
+        <view class="info">
+          <text class="cat-name">{{item.name}}</text>
+          <text class="cat-desc">{{item.description}}</text>
+        </view>
+      </view>
+      <view class="card-right">
+        <view class="count-box">
+          <text class="count-num">{{item.count}}</text>
+          <text class="count-label">次提问</text>
+        </view>
+        <view class="progress-bar">
+          <view class="progress-fill" style="width: {{item.percentage}}%; background: {{item.color}};"></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 最近问题 -->
+    <view class="recent-section">
+      <view class="section-header">
+        <text class="section-title">最近提问</text>
+        <text class="section-more">查看全部 ›</text>
+      </view>
+      
+      <view class="recent-item" wx:for="{{recentQuestions}}" wx:key="id">
+        <view class="recent-dot" style="background: {{item.categoryColor}};"></view>
+        <view class="recent-content">
+          <text class="recent-q">{{item.question}}</text>
+          <view class="recent-meta">
+            <text class="recent-cat">{{item.categoryName}}</text>
+            <text class="recent-time">{{item.time}}</text>
+          </view>
+        </view>
+        <text class="recent-status {{item.status === '已解决' ? 'status-ok' : ''}}">{{item.status}}</text>
+      </view>
+    </view>
+  </scroll-view>
+</view>

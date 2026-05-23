@@ -147,6 +147,20 @@
       </view>
       <switch checked="{{darkMode}}" bindchange="onDarkModeChange" color="#2563eb" />
     </view>
+    <view class="setting-item" bindtap="goToQuestionCategory">
+      <view class="setting-left">
+        <text class="setting-icon">📊</text>
+        <text class="setting-label">问题分类统计</text>
+      </view>
+      <text class="setting-arrow">›</text>
+    </view>
+    <view class="setting-item" bindtap="goToMyFeedback">
+      <view class="setting-left">
+        <text class="setting-icon">💬</text>
+        <text class="setting-label">我的反馈</text>
+      </view>
+      <text class="setting-arrow">›</text>
+    </view>
     <view class="setting-item logout" bindtap="onLogout">
       <view class="setting-left">
         <text class="setting-icon">🚪</text>
