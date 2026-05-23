@@ -17,6 +17,7 @@ App<IAppOption>({
   globalData: {
     userInfo: {
       name: '王同学',
+      userRole: 'student',
       studentId: '32301258',
       college: '计算机与计算科学学院',
       grade: '2023级',

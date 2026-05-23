@@ -178,6 +178,7 @@ Component({
     activeHistoryId: 1,
     inputText: '',
     scrollToView: '',
+    userAvatar: '',
     userMessages: [] as Array<{id: number, content: string}>,
     aiMessages: [] as Array<{id: number, content: string, reference?: string}>,
     msgCounter: 1,
@@ -241,8 +242,28 @@ Component({
       }
     }
   },
+  pageLifetimes: {
+    show() {
+      this.loadUserInfo()
+    }
+  },
 
   methods: {
+    loadUserInfo() {
+      try {
+        const app = getApp<IAppOption>()
+        let userInfo = app.globalData.userInfo
+        if (!userInfo) {
+          try { userInfo = wx.getStorageSync('userProfile') } catch (e) {}
+        }
+        if (userInfo && userInfo.avatar) {
+          this.setData({ userAvatar: userInfo.avatar })
+        }
+      } catch (e) {
+        console.error('加载用户头像失败:', e)
+      }
+    },
+
     // ====== 初始化录音器 ======
     initRecorder() {
       const recorderManager = wx.getRecorderManager()

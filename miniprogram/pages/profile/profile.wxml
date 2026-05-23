@@ -1,12 +1,14 @@
 <view class="page">
   <!-- 用户信息卡片 -->
-  <view class="user-card">
+  <view class="user-card" wx:if="{{userInfo}}">
     <view class="user-info">
       <image class="user-avatar" src="{{userInfo.avatar}}" mode="aspectFill" />
       <view class="user-detail">
         <text class="user-name">{{userInfo.name}}</text>
-        <text class="user-id">学号：{{userInfo.studentId}}</text>
-        <text class="user-college">{{userInfo.college}} · {{userInfo.grade}}</text>
+        <text class="user-id" wx:if="{{userInfo.userRole === 'student'}}">学号：{{userInfo.studentId}}</text>
+        <text class="user-id" wx:if="{{userInfo.userRole === 'teacher'}}">工号：{{userInfo.teacherId}}</text>
+        <text class="user-college" wx:if="{{userInfo.userRole === 'student'}}">{{userInfo.college}} · {{userInfo.grade}}</text>
+        <text class="user-college" wx:if="{{userInfo.userRole === 'teacher'}}">{{userInfo.college}}</text>
       </view>
       <view class="edit-btn" bindtap="goToEditProfile">
         <text>✏️ 编辑资料</text>

@@ -71,7 +71,10 @@
 
     <!-- 用户消息 -->
     <view class="message-row user-row" wx:for="{{userMessages}}" wx:key="id" id="msg-{{item.id}}">
-      <view class="avatar user-avatar">👤</view>
+      <view class="avatar user-avatar">
+        <image wx:if="{{userAvatar}}" class="avatar-img" src="{{userAvatar}}" mode="aspectFill" />
+        <text wx:else>👤</text>
+      </view>
       <view class="bubble user-bubble">
         <text class="bubble-text" user-select>{{item.content}}</text>
       </view>

@@ -1,8 +1,10 @@
 Component({
   data: {
     userInfo: { nickName: '', avatarUrl: '' },
+    userRole: 'student' as 'student' | 'teacher',
     formData: {
       studentId: '',
+      teacherId: '',
       realName: '',
       college: '',
       grade: '',
@@ -40,6 +42,16 @@ Component({
   },
 
   methods: {
+    onRoleChange(e: WechatMiniprogram.TouchEvent) {
+      const role = e.currentTarget.dataset.role as 'student' | 'teacher'
+      this.setData({
+        userRole: role,
+        'formData.studentId': '',
+        'formData.teacherId': '',
+        'formData.grade': ''
+      })
+    },
+
     // 显示选择器弹窗
     showPicker(e: WechatMiniprogram.TouchEvent) {
       const type = (e.currentTarget.dataset.type as string)
@@ -84,6 +96,9 @@ Component({
     onInputStudentId(e: WechatMiniprogram.Input) {
       this.setData({ 'formData.studentId': e.detail.value })
     },
+    onInputTeacherId(e: WechatMiniprogram.Input) {
+      this.setData({ 'formData.teacherId': e.detail.value })
+    },
     onInputRealName(e: WechatMiniprogram.Input) {
       this.setData({ 'formData.realName': e.detail.value })
     },
@@ -92,11 +107,14 @@ Component({
     },
 
     onSubmit() {
-      const { studentId, realName, college, grade } = this.data.formData
-      if (!studentId) { wx.showToast({ title: '请输入学号', icon: 'none' }); return }
+      const { studentId, teacherId, realName, college, grade } = this.data.formData
+      const isStudent = this.data.userRole === 'student'
+
+      if (isStudent && !studentId) { wx.showToast({ title: '请输入学号', icon: 'none' }); return }
+      if (!isStudent && !teacherId) { wx.showToast({ title: '请输入工号', icon: 'none' }); return }
       if (!realName) { wx.showToast({ title: '请输入姓名', icon: 'none' }); return }
       if (!college) { wx.showToast({ title: '请选择学院', icon: 'none' }); return }
-      if (!grade) { wx.showToast({ title: '请选择年级', icon: 'none' }); return }
+      if (isStudent && !grade) { wx.showToast({ title: '请选择年级', icon: 'none' }); return }
 
       this.setData({ isSubmitting: true })
 
@@ -104,9 +122,10 @@ Component({
         const app = getApp<IAppOption>()
         app.globalData.userInfo = {
           name: realName,
-          studentId: studentId,
+          userRole: this.data.userRole,
+          ...(isStudent ? { studentId } : { teacherId }),
           college: college,
-          grade: grade,
+          ...(isStudent ? { grade } : {}),
           avatar: this.data.userInfo.avatarUrl,
           phone: this.data.formData.phone || ''
         }
