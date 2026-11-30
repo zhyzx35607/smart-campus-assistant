@@ -1,0 +1,106 @@
+"""SQLite schema, seed data and transactional connection lifecycle."""
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+from .knowledge import POLICY_SCHEMA, seed_policies
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS classrooms (
+    id TEXT PRIMARY KEY, building TEXT NOT NULL, name TEXT NOT NULL, capacity INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS schedule (
+    id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, weekday INTEGER NOT NULL,
+    kind TEXT NOT NULL, title TEXT NOT NULL, classroom_id TEXT NOT NULL REFERENCES classrooms(id),
+    start TEXT NOT NULL, end TEXT NOT NULL, date TEXT
+);
+CREATE TABLE IF NOT EXISTS room_blocks (
+    room_id TEXT NOT NULL REFERENCES classrooms(id), date TEXT NOT NULL,
+    start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (room_id, date, start)
+);
+CREATE TABLE IF NOT EXISTS rooms (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, capacity INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bookings (
+    id INTEGER PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id), student_id TEXT NOT NULL,
+    date TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'booked' CHECK(status IN ('booked','cancelled')),
+    version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS booking_slots ON bookings(room_id, date, status, start, end);
+CREATE TABLE IF NOT EXISTS lost_items (
+    id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, title TEXT NOT NULL,
+    description TEXT NOT NULL, location TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('lost','found')),
+    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','claimed','resolved')),
+    claimant TEXT, version INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS post_tags (
+    post_id INTEGER NOT NULL REFERENCES posts(id), tag TEXT NOT NULL, PRIMARY KEY(post_id, tag)
+);
+CREATE TABLE IF NOT EXISTS likes (
+    post_id INTEGER NOT NULL REFERENCES posts(id), student_id TEXT NOT NULL,
+    PRIMARY KEY(post_id, student_id)
+);
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id),
+    student_id TEXT NOT NULL, body TEXT NOT NULL
+);
+"""
+
+CLASSROOMS = (
+    ("orbit-101", "星轨教学楼", "101", 28),
+    ("orbit-204", "星轨教学楼", "204", 48),
+    ("light-201", "晨光教学楼", "201", 60),
+    ("light-302", "晨光教学楼", "302", 36),
+)
+ROOMS = (("nova-a", "星图图书馆 · 新星 A", 4), ("nova-b", "星图图书馆 · 新星 B", 8))
+SCHEDULE = (
+    (1, "demo-001", 1, "course", "数据素养", "orbit-101", "09:00", "10:30", None),
+    (2, "demo-001", 3, "course", "星图设计", "orbit-204", "14:00", "15:30", None),
+    (3, "demo-001", 5, "course", "协作写作", "light-201", "10:00", "11:30", None),
+    (4, "demo-001", 5, "exam", "数据素养期末考", "light-302", "10:00", "11:30", "2027-01-15"),
+    (5, "demo-002", 2, "course", "校园生态", "light-201", "13:30", "15:00", None),
+)
+
+
+class Store:
+    def __init__(self, path):
+        self.path = Path(path)
+
+    @contextmanager
+    def connection(self, *, write=False):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        try:
+            with db:
+                if write:
+                    db.execute("BEGIN IMMEDIATE")
+                yield db
+        finally:
+            db.close()
+
+    def initialize(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connection() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript(SCHEMA + POLICY_SCHEMA)
+        with self.connection(write=True) as db:
+            db.executemany("INSERT OR IGNORE INTO classrooms VALUES (?, ?, ?, ?)", CLASSROOMS)
+            db.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)", ROOMS)
+            db.executemany("INSERT OR IGNORE INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", SCHEDULE)
+            seed_policies(db)
+            db.execute(
+                "INSERT OR IGNORE INTO lost_items (id,student_id,title,description,location,kind) VALUES "
+                "(1,'demo-002','蓝色笔记本','封面有星形贴纸','星图图书馆','found'),"
+                "(2,'demo-002','银色水杯','杯套带深蓝色挂绳','星轨教学楼','lost')"
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO posts VALUES "
+                "(1,'demo-002','欢迎来到星云大学广场','一起分享学习计划与校园活动。')"
+            )
+            db.execute("INSERT OR IGNORE INTO post_tags VALUES (1,'校园生活')")

@@ -1,0 +1,214 @@
+export interface Citation {
+  title: string
+  article: string
+  text: string
+}
+
+export interface ChatReply {
+  answer: string
+  citations: Citation[]
+  tool?: string | null
+  data?: ToolReply | null
+}
+
+export type Fields = Record<string, string | number | undefined>
+export type Row = Record<string, string | number | undefined>
+export interface ToolReply {
+  items?: Row[]
+  item?: Row
+  rooms?: Row[]
+  matches?: Row[]
+  answer?: string
+  citations?: Citation[]
+}
+
+const regulations = [
+  ['图书馆借阅办法', '第四条', '本科生可借阅十册普通图书，借期三十天。图书无人预约时可续借一次。', '借书 借阅 续借 图书馆'],
+  ['图书馆空间管理办法', '第六条', '图书馆研讨间须由预约人签到，超过预约起始时间十五分钟未签到视为放弃。', '研讨间规则 研讨室规则 签到'],
+  ['本科生选课管理办法', '第七条', '学生可于开课后两周内通过教务系统补选或退选，结果以个人课表为准。', '选课 补选 退选'],
+  ['学生奖学金评审办法', '第五条', '学业奖学金每学年评审一次，申请人应在学院公告规定时限内提交申请材料。', '奖学金 评审 奖学金申请'],
+  ['学生资助管理办法', '第九条', '临时困难补助由学生提交申请，经学院审核后由学生服务中心办理。', '困难补助 助学金 资助'],
+  ['学生宿舍管理办法', '第十二条', '住宿设施发生故障时，可在校园服务平台提交报修工单，并查询受理进度。', '宿舍 报修 维修'],
+  ['本科考试管理办法', '第八条', '因疾病等原因无法参加考试的学生，应在考试前提交缓考申请及证明材料。', '缓考 考试规定'],
+  ['本科生学籍管理办法', '第十条', '休学申请由学生通过教务系统提交，经学院审核后报教务部门审批。', '休学 学籍'],
+  ['学生服务中心办事指南', '第三条', '学生可在自助终端打印在读证明，需人工办理时可到学生服务中心。', '在读证明 学生证明'],
+  ['校园卡管理办法', '第六条', '校园卡遗失后可在校园服务平台挂失，补卡前找回时可申请解除挂失。', '校园卡 挂失 补卡'],
+  ['校园网使用指南', '第四条', '校园网账号由学校统一身份认证系统管理，可通过自助服务页重置密码。', '校园网 网络 密码'],
+  ['校园体育场地管理办法', '第六条', '室内体育场地可提前三天预约，使用人须在预约时段凭学生凭证入场。', '体育馆 体育场地 球场'],
+]
+
+export function policy(query: string): ChatReply {
+  const citations = regulations
+    .filter(([, , , keywords]) => keywords.split(' ').some((keyword) => query.includes(keyword)))
+    .map(([title, article, text]) => ({ title, article, text }))
+  return {
+    answer: citations.length ? citations.map((citation) => citation.text).join('\n') : '现有校园规章资料中没有足够依据回答这项问题。',
+    citations,
+  }
+}
+
+const schedules = [
+  { student_id: 'demo-001', weekday: 1, kind: 'course', title: '计算思维', start: '09:00', end: '10:30', location: '星辰教学楼 A101' },
+  { student_id: 'demo-001', weekday: 3, kind: 'course', title: '数字媒介与社会', start: '14:00', end: '15:30', location: '极光教学楼 B201' },
+  { student_id: 'demo-001', weekday: 5, kind: 'exam', title: '高等数学', start: '10:00', end: '12:00', location: '星辰教学楼 A203' },
+]
+
+const classrooms = [
+  { id: 'A101', building: '星辰教学楼', capacity: 35, occupied_day: 1, start: '09:00', end: '10:30' },
+  { id: 'A203', building: '星辰教学楼', capacity: 65, occupied_day: 5, start: '10:00', end: '12:00' },
+  { id: 'B201', building: '极光教学楼', capacity: 80, occupied_day: 3, start: '14:00', end: '15:30' },
+]
+
+const rooms = [
+  { id: 'R101', name: '图书馆 R101', capacity: 4 },
+  { id: 'R102', name: '图书馆 R102', capacity: 8 },
+]
+
+const seedItems = [
+  { id: 1, title: '蓝色保温杯', description: '杯身有一枚星形贴纸。', location: '星云图书馆', kind: 'found', status: 'open', student_id: 'demo-002', version: 1 },
+  { id: 2, title: '灰色笔袋', description: '内有两支黑色签字笔。', location: '星辰教学楼', kind: 'lost', status: 'open', student_id: 'demo-002', version: 1 },
+]
+
+const weekNumber = (date: string) => new Date(date + 'T12:00:00').getDay() || 7
+export const overlaps = (firstStart: string, firstEnd: string, secondStart: string, secondEnd: string) =>
+  firstStart < secondEnd && secondStart < firstEnd
+
+function required(value?: string | number): string {
+  if (value === undefined || !String(value).trim()) throw Error('请填写必填字段。')
+  return String(value).trim()
+}
+
+function dateRange(fields: Fields) {
+  const date = required(fields.date)
+  const start = required(fields.start)
+  const end = required(fields.end)
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+  const parsed = new Date(date + 'T12:00:00Z')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date || !time.test(start) || !time.test(end) || start >= end) {
+    throw Error('请填写有效日期，且结束时间晚于开始时间。')
+  }
+  return { date, start, end }
+}
+
+export interface DemoState {
+  bookings: Row[]
+  lostItems: Row[]
+}
+
+export function initialState(): DemoState {
+  return { bookings: [], lostItems: seedItems.map((item) => ({ ...item })) }
+}
+
+function findForUpdate(items: Row[], id?: string | number, version?: string | number) {
+  const item = items.find((candidate) => candidate.id === Number(id))
+  if (!item) throw Error('记录不存在。')
+  if (item.version !== Number(version)) throw Error('记录已更新，请重新加载。')
+  return item
+}
+
+function nextId(items: Row[]) {
+  return 1 + Math.max(0, ...items.map((item) => Number(item.id)))
+}
+
+function manageBooking(fields: Fields, state: DemoState): ToolReply {
+  if (fields.action === 'list') {
+    return { rooms, items: state.bookings.filter((item) => item.student_id === fields.student_id) }
+  }
+  const student_id = required(fields.student_id)
+  if (fields.action === 'book') {
+    const room_id = required(fields.room_id).toUpperCase()
+    const { date, start, end } = dateRange(fields)
+    if (!rooms.some((room) => room.id === room_id)) throw Error('研讨间不存在。')
+    if (state.bookings.some((item) => item.room_id === room_id && item.date === date && item.status === 'booked' && overlaps(start, end, String(item.start), String(item.end)))) {
+      throw Error('该研讨间在所选时段已被预约。')
+    }
+    const item = { id: nextId(state.bookings), student_id, room_id, date, start, end, status: 'booked', version: 1 }
+    state.bookings.push(item)
+    return { item }
+  }
+  if (fields.action === 'cancel') {
+    const item = findForUpdate(state.bookings, fields.booking_id, fields.version)
+    if (item.student_id !== student_id || item.status !== 'booked') throw Error('无法取消该预约。')
+    item.status = 'cancelled'
+    item.version = Number(item.version) + 1
+    return { item }
+  }
+  throw Error('未知预约操作。')
+}
+
+function manageLostItem(fields: Fields, state: DemoState): ToolReply {
+  const student_id = required(fields.student_id)
+  if (fields.action === 'post') {
+    const title = required(fields.title)
+    const description = required(fields.description)
+    const location = required(fields.location)
+    const kind = required(fields.kind)
+    if (kind !== 'lost' && kind !== 'found') throw Error('请选择有效的发布类别。')
+    const item = { id: nextId(state.lostItems), student_id, title, description, location, kind, status: 'open', version: 1 }
+    const items = state.lostItems.filter((entry) =>
+      entry.kind !== kind && entry.status === 'open' && (String(entry.title).includes(title) || title.includes(String(entry.title)) || entry.location === location),
+    )
+    state.lostItems.unshift(item)
+    return { item, items }
+  }
+  const item = findForUpdate(state.lostItems, fields.item_id, fields.version)
+  if (fields.action === 'claim' && item.status === 'open' && item.student_id !== student_id && item.kind === 'found') {
+    item.status = 'claimed'
+    item.claimant_id = student_id
+  } else if (fields.action === 'resolve' && item.status === 'claimed' && item.student_id === student_id) {
+    item.status = 'resolved'
+  } else {
+    throw Error('当前发布状态不支持这项操作。')
+  }
+  item.version = Number(item.version) + 1
+  return { item }
+}
+
+export function demoTool(name: string, fields: Fields, state: DemoState): ToolReply {
+  switch (name) {
+    case 'query_course_schedule':
+      return { items: schedules.filter((item) => item.student_id === fields.student_id &&
+        (!fields.weekday || Number(fields.weekday) === item.weekday) && (!fields.kind || item.kind === fields.kind)) }
+    case 'find_empty_classrooms': {
+      const { date, start, end } = dateRange(fields)
+      return { items: classrooms.filter((room) => (!fields.building || room.building.includes(String(fields.building))) &&
+        room.capacity >= Number(fields.capacity || 0) &&
+        (room.occupied_day !== weekNumber(date) || !overlaps(start, end, room.start, room.end)),
+      ).map(({ id, building, capacity }) => ({ id, building, capacity, date, start, end })) }
+    }
+    case 'book_study_room':
+      return manageBooking(fields, state)
+    case 'search_lost_and_found': {
+      const query = String(fields.query || '').trim().toLowerCase()
+      return { items: state.lostItems.filter((item) => (!fields.status || item.status === fields.status) &&
+        [item.title, item.description, item.location].join(' ').toLowerCase().includes(query)) }
+    }
+    case 'post_lost_item':
+      return manageLostItem(fields, state)
+    case 'search_campus_policy':
+      return policy(required(fields.query))
+    default:
+      throw Error('不支持该校园工具。')
+  }
+}
+
+export function demoChat(message: string, studentId: string, state: DemoState): ChatReply {
+  if (/预约|取消预约/.test(message) && /研讨/.test(message)) {
+    return { answer: '可在「研讨间」填写日期与时段，提交或取消预约。', citations: [] }
+  }
+  if (/空教室|自习室/.test(message)) {
+    return { answer: '可在「空教室」按教学楼、时段和容量查询。', citations: [] }
+  }
+  if (/失物|招领|丢了/.test(message)) {
+    const tool = 'search_lost_and_found'
+    return { answer: '这里是当前可认领的失物记录。也可以在「失物广场」按关键词查找或发布。', citations: [], tool, data: demoTool(tool, { status: 'open' }, state) }
+  }
+  if (/课表|考试安排/.test(message)) {
+    const tool = 'query_course_schedule'
+    const weekdays: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7, 天: 7 }
+    const weekday = message.match(/(?:周|星期)([一二三四五六日天])/u)?.[1]
+    const data = demoTool(tool, { student_id: studentId, weekday: weekday ? weekdays[weekday] : undefined, kind: message.includes('考试安排') ? 'exam' : undefined }, state)
+    return { answer: data.items?.length ? '已找到符合条件的安排。' : '没有符合条件的安排。', citations: [], tool, data }
+  }
+  return policy(message)
+}

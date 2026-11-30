@@ -112,7 +112,7 @@
 
   <!-- 底部信息 -->
   <view class="footer">
-    <text class="footer-text">© 2026 浙大城市学院智校通</text>
+    <text class="footer-text">© 2026 星云大学 · Nebula University智校通</text>
     <text class="footer-sub">基于 AI 多模态大模型及 GraphRAG 技术驱动</text>
   </view>
 </view>

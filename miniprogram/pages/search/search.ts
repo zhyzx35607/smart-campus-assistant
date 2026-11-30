@@ -41,7 +41,7 @@ Component({
       const results = [
         {
           id: 1,
-          avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
+          avatar: '/image/icon1.jpg',
           author: '学霸王学长',
           time: '2026-04-07 10:30',
           tag: '#经验分享',
@@ -54,7 +54,7 @@ Component({
         },
         {
           id: 2,
-          avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
+          avatar: '/image/icon1.jpg',
           author: '吃瓜群众甲',
           time: '2026-04-07 09:15',
           tag: '#热点吐槽',
@@ -67,7 +67,7 @@ Component({
         {
           id: 3,
           avatar: '',
-          author: '张同学',
+          author: '演示学员丙',
           time: '1小时前',
           tag: '#组队招募',
           tagClass: 'tag-blue',

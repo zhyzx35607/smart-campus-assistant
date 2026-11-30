@@ -1,161 +1,53 @@
-# 智校通 (Smart Campus Assistant)
+# 星云大学 · Nebula University
 
-> 浙大城市学院智能校园问答机器人微信小程序 — 统一校园服务入口，让师生通过自然对话快速获取准确的校务信息和校园生活资讯。
+Smart Campus Assistant v2.0 是一个虚构大学的开源校园服务平台。浏览器演示包含政策问答、课表和考试查询、空教室筛选、研讨间预约和失物招领。微信小程序可连接同一后端，也可独立体验本地问答。项目内的政策、人员、地点与演示记录均为虚构。
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)
-![WeChat MiniProgram](https://img.shields.io/badge/WeChat-MiniProgram-07C160)
-![Platform](https://img.shields.io/badge/Platform-Mobile%20First-9333EA)
+[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md)
 
-## 功能特性
+## 浏览器与微信小程序
 
-### 核心功能
-- **AI 智能问答** — 基于知识库的校务问答，覆盖 6 大分类（教务教学、财务报销、后勤服务、图书学术、校园生活、就业指导）
-- **语音交互** — 支持语音输入提问 + TTS 语音朗读回复（FR-05）
-- **文字交互** — 完整的文字输入输出作为备选方案
-- **回答方式选择** — 语音模式下可选择以文字或语音获取 AI 回复
+- H5 打开即可操作，无须登录、API 或模型密钥。离线预约及失物招领数据保存在当前浏览器。
+- 本地开发 H5 时，在 `web-h5` 执行 `npm ci` 和 `npm run dev`。
+- 在微信开发者工具中导入仓库根目录，使用公开配置的 `touristappid`。默认使用离线资料。在开发者工具的调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页即可连接本地 API。开发工具可为本地联调关闭域名校验。真机需配置受信任的 HTTPS 请求域名。移除该存储项即可回到离线模式。聊天服务使用固定的演示学号。
 
-### 个性化推荐 (FR-04)
-- **用户兴趣标签系统** — 自动分析问答历史，对问题分类打标签
-- **个性化首页推荐** — 基于兴趣画像动态展示推荐内容
-- **用户画像展示** — 个人中心展示兴趣分布和统计
+## 启动后端
 
-### 社区生态
-- **社区广场** — 经验分享 / 热点吐槽 / 组队招募
-- **帖子互动** — 点赞、收藏、评论系统
-- **官方回应机制** — 校方可参与帖子回应
-- **搜索功能** — 热门关键词 + 全文搜索
-- **用户互动** — 点击用户头像查看信息，支持发起私聊
-- **私信列表** (`message-list`) — 会话列表，支持联系人搜索，点击头像查看对方资料
-- **私聊聊天** (`private-chat`) — 文字/语音消息收发，支持清空记录和删除对话
-- **他人主页** (`user-profile`) — 独立的用户资料页（头像/简介/标签/帖子/关注/私聊）
+需要 Python 3.12 和支持 FTS5 的 SQLite（标准 Python Docker 镜像已包含）。
 
-### 用户体系
-- **登录系统** — 密码登录 + 短信验证码登录
-- **个人资料管理** — 头像、基本信息、学院年级等
-- **通知设置** — 5 类通知开关独立控制
-- **安全与隐私** — 密码修改、隐私可见度、账户注销
-
-## 项目结构
-
-```
-smart-campus-assistant/
-├── miniprogram/                  # 小程序源码目录
-│   ├── app.json                  # 全局配置（页面路由、TabBar 等）
-│   ├── app.ts                    # 应用入口 & 全局数据
-│   ├── app.wxss                  # 全局样式
-│   ├── custom-tab-bar/           # 自定义底部导航栏
-│   ├── pages/
-│   │   ├── index/                # 首页（搜索+公告+热议+推荐+服务矩阵）
-│   │   ├── chat/                 # AI 助手（核心：聊天+语音+知识库）
-│   │   ├── community/            # 社区广场（帖子流+热度排行）
-│   │   ├── profile/              # 个人中心（历史+帖子+反馈+兴趣画像）
-│   │   ├── login/                # 登录页（密码+短信验证码）
-│   │   ├── create-post/          # 发帖页（标签+文件上传+草稿）
-│   │   ├── post-detail/          # 帖子详情（评论+互动+官方回应+头像弹窗）
-│   │   ├── message-list/         # 私信列表（会话列表+搜索+头像跳转）
-│   │   ├── private-chat/         # 私聊聊天（消息收发+语音+操作菜单）
-│   │   ├── user-profile/         # 他人信息（资料查看+帖子+关注+私聊）
-│   │   ├── search/               # 搜索页（关键词+结果列表）
-│   │   ├── edit-profile/         # 编辑资料
-│   │   ├── notification-settings/# 通知设置
-│   │   └── security-privacy/     # 安全与隐私
-│   └── utils/
-│       └── util.ts              # 工具函数
-├── typings/                      # TypeScript 类型声明
-├── project.config.json           # 项目配置文件
-├── project.private.config.json   # 个人项目配置（不提交）
-├── tsconfig.json                 # TypeScript 编译配置
-├── package.json                  # 项目依赖
-└── .gitignore                    # Git 忽略规则
+```bash
+python -m pip install -r server/requirements-dev.txt
+python -m uvicorn server.main:app
 ```
 
-## 技术栈
+也可运行 `docker compose up --build -d`。Compose 将数据库保存在命名卷中，默认使用 8000 端口。结束体验时运行 `docker compose down --remove-orphans`。
 
-| 技术 | 说明 |
-|------|------|
-| **框架** | 微信小程序原生框架 |
-| **语言** | TypeScript |
-| **UI 方式** | 自定义组件 + WXML/WXSS |
-| **导航** | 自定义 TabBar（4个Tab） |
-| **状态管理** | App.globalData + 本地存储 |
-| **构建工具** | 微信开发者工具内置编译器 |
+运行后可访问 [OpenAPI 文档](http://localhost:8000/docs)。以下示例使用公开的演示学号。
 
-## 快速开始
+```bash
+curl http://localhost:8000/api/chat -H 'Content-Type: application/json' \
+  -d '{"message":"图书馆借阅期限","student_id":"demo-001"}'
+```
 
-### 环境要求
-- [微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)（推荐 Stable 版本）
-- Node.js >= 16.x
-- npm 或 yarn
+- `POST /api/chat` 返回回答、来源条款以及适用时的结构化工具结果。检索使用 SQLite FTS5/BM25。缺乏证据时会明确说明。
+- `POST /api/tools/{name}` 可直接调用课表、教室、研讨间、失物招领和政策检索工具。查阅 OpenAPI 获取请求格式。
+- `/api/community/posts` 提供标签筛选、发帖、点赞与评论。合规过滤使用确定性规则。
+- `CAMPUS_DB_PATH` 覆盖数据库位置，`CAMPUS_CORS_ORIGINS` 接收逗号分隔的浏览器源。
+- 设置 `OPENAI_API_KEY` 以及 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择。设置 `CAMPUS_EMBEDDING_MODEL` 可将向量检索与 BM25 结果通过 RRF 融合。兼容服务可使用 `OPENAI_BASE_URL`。启用后相应的查询会发送给配置的服务。
+- 此部署以演示学号模拟身份。使用实际校务数据前需由部署方接入身份验证与访问控制。
 
-### 安装步骤
+## 验证与发布
 
-1. **克隆项目**
-   ```bash
-   git clone https://github.com/zhyzx35607/smart-campus-assistant.git
-   cd smart-campus-assistant
-   ```
+```bash
+python -m ruff check server
+python -m pytest -q server/tests
+npm ci
+npm run typecheck
+cd web-h5
+npm ci
+npm test
+npm run build
+```
 
-2. **安装依赖**
-   ```bash
-   npm install
-   ```
+维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
 
-3. **打开微信开发者工具**
-   - 选择「导入项目」
-   - 目录选择本项目根目录
-   - AppID 使用已配置的测试 AppID（或填入你自己的）
-
-4. **编译运行**
-   - 开发者工具会自动识别 `project.config.json`
-   - 点击「编译」即可在模拟器中预览
-
-## 页面一览
-
-| 页面 | 路径 | 说明 |
-|------|------|------|
-| 首页 | `/pages/index/index` | Hero搜索区、公告、热议Top5、个性化推荐、服务矩阵 |
-| AI助手 | `/pages/chat/chat` | 对话界面、语音输入/输出、历史记录侧边栏、快捷提问 |
-| 社区 | `/pages/community/community` | 帖子流、标签筛选、热度排行、官方回应 |
-| 我的 | `/pages/profile/profile` | 用户信息、统计卡片、兴趣画像、问答历史、**私聊列表入口** |
-| 登录 | `/pages/login/login` | 密码登录 + 短信验证码 |
-| 帖子详情 | `/pages/post-detail/post-detail` | 评论+互动+官方回应+**头像点击弹窗（隐身/主页/私聊）** |
-| 私信列表 | `/pages/message-list/message-list` | 会话列表、联系人搜索、点击头像查看对方资料 |
-| 私聊聊天 | `/pages/private-chat/private-chat` | 文字/语音消息、头像跳转用户主页、清空记录/删除对话 |
-| 他人信息 | `/pages/user-profile/user-profile` | 头像/简介/标签/帖子列表/关注/发起私聊 |
-
-## 知识库覆盖范围
-
-| 分类 | 覆盖内容 |
-|------|---------|
-| 教务教学 | 选课操作、学分认定、考试补考/重修、毕业设计开题 |
-| 财务报销 | 差旅费报销流程、创业补贴申请、学费缴纳方式 |
-| 后勤服务 | 宿舍报修、校园卡挂失/充值、校园网连接提速、热水供应时间 |
-| 图书学术 | 图书馆开馆时间与规则、座位预约操作、借阅规定 |
-| 校园生活 | 城院美食地图（花哥/肉夹馍/奶酸菜鱼）、周边购物交通 |
-| 就业指导 | 校招信息查询、实习办理、三方协议签订 |
-
-## 需求对照 (SRS)
-
-本项目的功能实现基于《智校通校务问答机器人 SRS》需求文档：
-
-| 需求编号 | 功能描述 | 实现状态 |
-|---------|---------|---------|
-| FR-01 | 校务知识问答（文字） | ✅ 已完成 |
-| FR-02 | 校园生活问答 | ✅ 已完成 |
-| FR-03 | 用户问答历史记录 | ✅ 已完成 |
-| FR-04 | 兴趣分析与个性化推荐 | ✅ 已完成 |
-| FR-05 | 语音输入 + 语音输出 | ✅ 已完成 |
-| FR-06 | 移动端优先 | ✅ 已完成 |
-
-## 待完善事项
-
-- [ ] 接入真实 AI 大模型 API（当前为本地知识库匹配）
-- [ ] 接入真实 STT 语音识别 API（当前 Demo 为模拟识别）
-- [ ] 接入真实 TTS 语音合成 API（当前 Demo 含完整接口框架）
-- [ ] 后端 API 服务搭建
-- [ ] 云开发接入（数据库、云函数、云存储）
-
-## License
-
-MIT License
-
+[MIT License](LICENSE)

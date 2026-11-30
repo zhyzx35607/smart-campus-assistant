@@ -5,7 +5,7 @@ Component({
       {
         userId: 'wang',
         name: '王学长',
-        avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
+        avatar: '/image/icon1.jpg',
         lastMsg: '太感谢了！🙏',
         lastTime: '10:27',
         unread: 0,
@@ -14,8 +14,8 @@ Component({
       },
       {
         userId: 'zhang',
-        name: '张同学',
-        avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/8b2d6af6c1f2497e96d0d5e3b0343600.jpg',
+        name: '演示学员丙',
+        avatar: '/image/icon1.jpg',
         lastMsg: '你好~有什么事吗？',
         lastTime: '昨天',
         unread: 2,
@@ -24,8 +24,8 @@ Component({
       },
       {
         userId: 'li',
-        name: '李同学',
-        avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
+        name: '演示学员乙',
+        avatar: '/image/icon1.jpg',
         lastMsg: '知道的，在公众号上操作就行',
         lastTime: '09:20',
         unread: 1,
@@ -35,7 +35,7 @@ Component({
       {
         userId: 'system',
         name: '系统通知',
-        avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg',
+        avatar: '/image/icon1.jpg',
         lastMsg: '您的帖子收到了新的评论',
         lastTime: '昨天',
         unread: 5,

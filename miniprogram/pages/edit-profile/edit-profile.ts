@@ -1,13 +1,13 @@
 Component({
   data: {
-    avatarUrl: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg',
+    avatarUrl: '/image/icon1.jpg',
     userRole: 'student' as 'student' | 'teacher',
     bioLength: 0,
-    colleges: ['计算机与计算科学学院', '工程学院', '商学院', '法学院', '信电学院'],
+    colleges: ['星算学院', '工程学院', '商学院', '法学院', '星能学院'],
     collegeIndex: 0,
     grades: ['2023级', '2024级', '2025级', '2026级', '2027级'],
     gradeIndex: 0,
-    provinces: ['请选择省份', '浙江省', '江苏省', '上海市', '北京市', '广东省', '山东省', '四川省', '湖北省', '河南省', '湖南省', '安徽省', '江西省', '福建省'],
+    provinces: ['请选择省份', '星河区', '月湾区', '星渡区', '云栖区', '云谷区', '星环区', '云港区', '弦月区', '辰光区', '北辰区', '观星区', '远星区', '银河区'],
     provinceIndex: 0,
     // 自定义picker
     showPickerPopup: false,
@@ -17,19 +17,19 @@ Component({
     pickerValue: [0],
     pickerTempIndex: 0,
     studentData: {
-      fullname: '王同学',
-      studentId: '32301258',
-      email: 'wang@zucc.edu.cn',
-      phone: '13800138000',
+      fullname: '演示学员甲',
+      studentId: 'demo-001',
+      email: 'student@example.invalid',
+      phone: '',
       gender: 'secret' as string,
       bio: '热爱编程，喜欢探索新技术。曾担任校学生会技术部部长，熟悉Python和Web开发。',
       hometown: ''
     },
     teacherData: {
-      fullname: '张老师',
-      teacherId: 'T2001001',
-      email: 'zhang@zucc.edu.cn',
-      phone: '13900139000',
+      fullname: '演示教员乙',
+      teacherId: 'demo-staff-001',
+      email: 'faculty@example.invalid',
+      phone: '',
       gender: 'secret' as string,
       bio: '从事计算机教学与研究多年，主要研究方向为人工智能与机器学习。',
       hometown: ''
@@ -47,9 +47,9 @@ Component({
         const role = userInfo.userRole || 'student'
         const baseData = role === 'teacher' ? { ...this.data.teacherData } : { ...this.data.studentData }
         baseData.fullname = userInfo.name || baseData.fullname
-        if (role === 'teacher' && userInfo.teacherId) {
+        if ('teacherId' in baseData && userInfo.teacherId) {
           baseData.teacherId = userInfo.teacherId
-        } else if (role === 'student' && userInfo.studentId) {
+        } else if ('studentId' in baseData && userInfo.studentId) {
           baseData.studentId = userInfo.studentId
         }
 
@@ -118,9 +118,12 @@ Component({
       this.setData({ showPickerPopup: false })
     },
     onPickerChange(e: WechatMiniprogram.PickerChange) {
+      const { value } = e.detail
+      if (!Array.isArray(value)) return
+      const pickerValue = value.map(Number)
       this.setData({
-        pickerValue: e.detail.value,
-        pickerTempIndex: e.detail.value[0]
+        pickerValue,
+        pickerTempIndex: pickerValue[0]
       })
     },
     confirmPicker() {
@@ -149,7 +152,7 @@ Component({
       })
     },
     onDefaultAvatar() {
-      this.setData({ avatarUrl: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg' })
+      this.setData({ avatarUrl: '/image/icon1.jpg' })
     },
     onCancel() { wx.navigateBack() },
     onReset() {

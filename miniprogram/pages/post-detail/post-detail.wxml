@@ -75,7 +75,7 @@
       <view class="popup-user-header">
         <image class="popup-avatar" src="{{selectedUser.avatar}}" mode="aspectFill" />
         <text class="popup-name">{{selectedUser.author || selectedUser.name}}</text>
-        <text class="popup-desc">{{selectedUser.school || selectedUser.college || '浙大城市学院'}} · {{selectedUser.status || '在读'}}</text>
+        <text class="popup-desc">{{selectedUser.school || selectedUser.college || '星云大学 · Nebula University'}} · {{selectedUser.status || '在读'}}</text>
       </view>
       <view class="popup-actions">
         <view class="popup-btn popup-btn-gray" bindtap="onViewProfile">

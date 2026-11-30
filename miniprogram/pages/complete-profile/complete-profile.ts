@@ -3,17 +3,17 @@ Component({
     userInfo: { nickName: '', avatarUrl: '' },
     userRole: 'student' as 'student' | 'teacher',
     formData: {
-      studentId: '',
-      teacherId: '',
+      studentId: 'demo-001',
+      teacherId: 'demo-staff-001',
       realName: '',
       college: '',
       grade: '',
       phone: ''
     },
     colleges: [
-      '计算机与计算科学学院', '信息与电气工程学院', '工程学院',
-      '外国语学院', '商学院', '传媒与人文学院',
-      '医学院', '艺术学院', '法学院', '浙大城市学院怀卡托大学联合学院'
+      '星算学院', '星能学院', '工程学院',
+      '外国语学院', '商学院', '星文学院',
+      '医学院', '艺术学院', '法学院', '星桥跨学科学院'
     ],
     grades: ['2022级', '2023级', '2024级', '2025级', '2026级'],
     isSubmitting: false,
@@ -79,7 +79,10 @@ Component({
     hidePicker() { this.setData({ showPickerPopup: false }) },
 
     onPickerChange(e: WechatMiniprogram.PickerChange) {
-      this.setData({ pickerValue: e.detail.value })
+      const { value } = e.detail
+      if (!Array.isArray(value)) return
+      const pickerValue = value.map(Number)
+      this.setData({ pickerValue })
     },
 
     confirmPicker() {
@@ -110,11 +113,8 @@ Component({
       const { studentId, teacherId, realName, college, grade } = this.data.formData
       const isStudent = this.data.userRole === 'student'
 
-      if (isStudent && !studentId) { wx.showToast({ title: '请输入学号', icon: 'none' }); return }
-      if (!isStudent && !teacherId) { wx.showToast({ title: '请输入工号', icon: 'none' }); return }
-      if (!realName) { wx.showToast({ title: '请输入姓名', icon: 'none' }); return }
-      if (!college) { wx.showToast({ title: '请选择学院', icon: 'none' }); return }
-      if (isStudent && !grade) { wx.showToast({ title: '请选择年级', icon: 'none' }); return }
+      const demo = !studentId && !teacherId && !realName && !college
+      if (demo) { wx.showToast({ title: '体验演示将使用默认资料', icon: 'none' }); return }
 
       this.setData({ isSubmitting: true })
 

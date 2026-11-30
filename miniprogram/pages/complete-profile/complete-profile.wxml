@@ -34,10 +34,10 @@
     <!-- 学号/工号 根据角色显示不同字段 -->
     <view class="form-item" wx:if="{{userRole === 'student'}}">
       <text class="label"><text class="required">*</text>学号</text>
-      <input 
-        class="input-field" 
-        placeholder="请输入您的学号" 
-        value="{{formData.studentId}}" 
+      <input
+        class="input-field"
+        placeholder="请输入您的学号"
+        value="{{formData.studentId}}"
         bindinput="onInputStudentId"
         maxlength="12"
         type="number"
@@ -46,10 +46,10 @@
 
     <view class="form-item" wx:if="{{userRole === 'teacher'}}">
       <text class="label"><text class="required">*</text>工号</text>
-      <input 
-        class="input-field" 
-        placeholder="请输入您的工号" 
-        value="{{formData.teacherId}}" 
+      <input
+        class="input-field"
+        placeholder="请输入您的工号"
+        value="{{formData.teacherId}}"
         bindinput="onInputTeacherId"
         maxlength="12"
         type="number"
@@ -58,10 +58,10 @@
 
     <view class="form-item">
       <text class="label"><text class="required">*</text>姓名</text>
-      <input 
-        class="input-field" 
-        placeholder="请输入真实姓名" 
-        value="{{formData.realName}}" 
+      <input
+        class="input-field"
+        placeholder="请输入演示姓名"
+        value="{{formData.realName}}"
         bindinput="onInputRealName"
       />
     </view>
@@ -85,10 +85,10 @@
 
     <view class="form-item">
       <text class="label">手机号</text>
-      <input 
-        class="input-field" 
-        placeholder="选填，用于接收通知" 
-        value="{{formData.phone}}" 
+      <input
+        class="input-field"
+        placeholder="选填，用于接收通知"
+        value="{{formData.phone}}"
         bindinput="onInputPhone"
         type="number"
         maxlength="11"

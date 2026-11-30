@@ -1,0 +1,16 @@
+services:
+  api:
+    build: .
+    ports:
+      - "${CAMPUS_PORT:-8000}:8000"
+    environment:
+      CAMPUS_CORS_ORIGINS: "${CAMPUS_CORS_ORIGINS:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-}"
+      CAMPUS_CHAT_MODEL: "${CAMPUS_CHAT_MODEL:-}"
+      CAMPUS_EMBEDDING_MODEL: "${CAMPUS_EMBEDDING_MODEL:-}"
+    volumes:
+      - campus-data:/var/lib/campus
+
+volumes:
+  campus-data:

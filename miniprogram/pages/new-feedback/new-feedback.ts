@@ -32,7 +32,7 @@ Component({
         showPickerPopup: true,
         pickerTitle: titles[type] || '请选择',
         pickerRange: this.data.feedbackTypes,
-        pickerValue: [this.data.feedbackTypes.indexOf(this.data.formData[type]) >= 0 ? this.data.feedbackTypes.indexOf(this.data.formData[type]) : 0],
+        pickerValue: [Math.max(0, this.data.feedbackTypes.indexOf(this.data.formData.type))],
         currentPickerType: type
       })
     },
@@ -42,7 +42,10 @@ Component({
     },
 
     onPickerChange(e: WechatMiniprogram.PickerChange) {
-      this.setData({ pickerValue: e.detail.value })
+      const { value } = e.detail
+      if (!Array.isArray(value)) return
+      const pickerValue = value.map(Number)
+      this.setData({ pickerValue })
     },
 
     confirmPicker() {

@@ -2,19 +2,19 @@
 const MOCK_USERS: Record<string, {name: string, avatar: string, school: string, status: string}> = {
   'wang': {
     name: '王学长',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
-    school: '计算机学院 · 2024级研',
+    avatar: '/image/icon1.jpg',
+    school: '星算学院 · 2024级研',
     status: 'online'
   },
   'zhang': {
-    name: '张同学',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/8b2d6af6c1f2497e96d0d5e3b0343600.jpg',
+    name: '演示学员丙',
+    avatar: '/image/icon1.jpg',
     school: '软件工程 · 2023级',
     status: 'offline'
   },
   'li': {
-    name: '李同学',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
+    name: '演示学员乙',
+    avatar: '/image/icon1.jpg',
     school: '数据科学 · 2023级',
     status: 'online'
   }
@@ -42,7 +42,7 @@ Component({
   data: {
     chatUserId: '',
     chatUser: {} as any,
-    myAvatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/547714c6f57d4e1f8fcf0a8b1b06eeae.jpg',
+    myAvatar: '/image/icon1.jpg',
     messages: [] as any[],
     inputText: '',
     scrollTop: 0,
@@ -78,8 +78,8 @@ Component({
       if (!userInfo) {
         userInfo = {
           name: userName || '用户',
-          avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
-          school: '浙大城市学院',
+          avatar: '/image/icon1.jpg',
+          school: '星云大学 · Nebula University',
           status: Math.random() > 0.5 ? 'online' : 'offline'
         }
       }

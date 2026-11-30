@@ -23,9 +23,9 @@ const TAG_RECOMMENDATIONS: Record<string, Array<{ id: number, title: string, que
     { id: 14, title: '借书规则说明', question: '本科生能借几本书？', icon: '📖', tag: '图书学术', bgColor: '#faf5ff' }
   ],
   '校园生活': [
-    { id: 15, title: '城院美食地图', question: '城院周边有什么好吃的？', icon: '🍜', tag: '校园生活', bgColor: '#fff1f2' },
-    { id: 16, title: '花哥烤肉在哪', question: '花哥烤肉怎么走？', icon: '🥩', tag: '校园生活', bgColor: '#fff1f2' },
-    { id: 17, title: '奶酸菜鱼推荐', question: '哪家奶酸菜鱼好吃？', icon: '🐟', tag: '校园生活', bgColor: '#fff1f2' },
+    { id: 15, title: '星云大学美食地图', question: '星云大学周边有什么好吃的？', icon: '🍜', tag: '校园生活', bgColor: '#fff1f2' },
+    { id: 16, title: '星禾烤肉在哪', question: '星禾烤肉怎么走？', icon: '🥩', tag: '校园生活', bgColor: '#fff1f2' },
+    { id: 17, title: '星湖酸汤鱼推荐', question: '哪家奶酸菜鱼好吃？', icon: '🐟', tag: '校园生活', bgColor: '#fff1f2' },
     { id: 18, title: '周边购物指南', question: '学校附近哪有商场？', icon: '🛒', tag: '校园生活', bgColor: '#fff1f2' }
   ],
   '就业指导': [
@@ -39,7 +39,7 @@ const TAG_RECOMMENDATIONS: Record<string, Array<{ id: number, title: string, que
 const DEFAULT_RECOMMENDATIONS = [
   { id: 101, title: '选课操作指南', question: '怎么进行网上选课？', icon: '📖', tag: '热门', bgColor: '#eff6ff' },
   { id: 102, title: '宿舍报修入口', question: '宿舍空调不制冷怎么办？', icon: '🔧', tag: '热门', bgColor: '#f0fdf4' },
-  { id: 103, title: '城院美食地图', question: '城院周边有什么好吃的？', icon: '🍜', tag: '热门', bgColor: '#fff1f2' },
+  { id: 103, title: '星云大学美食地图', question: '星云大学周边有什么好吃的？', icon: '🍜', tag: '热门', bgColor: '#fff1f2' },
   { id: 104, title: '创业补贴申请', question: '大学生创业补贴怎么申请？', icon: '🚀', tag: '热门', bgColor: '#fef3c7' },
   { id: 105, title: '图书馆预约', question: '图书馆座位怎么预约？', icon: '🪑', tag: '热门', bgColor: '#faf5ff' }
 ]
@@ -62,7 +62,7 @@ Component({
         id: 2,
         tag: '后勤',
         tagClass: 'tag-green',
-        title: '西区学生公寓热水系统维护停水通告',
+        title: '星轨区学生公寓热水系统维护停水通告',
         desc: '因管道升级，4月8日13:00-17:00将暂停热水供应...',
         time: '1小时前'
       },

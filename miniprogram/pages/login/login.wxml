@@ -5,7 +5,7 @@
   <!-- Logo区域 -->
   <view class="logo-area">
     <image class="logo-icon" src="/image/icon1.jpg" mode="aspectFill" />
-    <text class="logo-title">浙大城市学院智校通</text>
+    <text class="logo-title">星云大学 · Nebula University智校通</text>
     <text class="logo-sub">智慧校园 · 一站式服务</text>
   </view>
 
@@ -40,7 +40,9 @@
 
     <!-- 协议说明 -->
     <view class="agreement-row" wx:if="{{!wxUserInfo.avatarUrl}}">
-      <checkbox checked="{{agreeProtocol}}" bindchange="onAgreeChange" color="#07c160" size="mini" />
+      <checkbox-group bindchange="onAgreeChange">
+        <checkbox value="agreement" checked="{{agreeProtocol}}" color="#07c160" />
+      </checkbox-group>
       <text class="agreement-text">
         我已阅读并同意<text class="link">《用户协议》</text>和<text class="link">《隐私政策》</text>
       </text>

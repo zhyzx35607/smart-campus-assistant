@@ -13,8 +13,8 @@ const MOCK_USER_DB: Record<string, {
 }> = {
   'wang': {
     name: '王学长',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
-    school: '浙大城市学院',
+    avatar: '/image/icon1.jpg',
+    school: '星云大学 · Nebula University',
     grade: '2024级研究生',
     major: '计算机科学与技术',
     bio: '2026届学生代表 | 热爱技术分享，喜欢帮助学弟学妹解决各种问题~ 🎓',
@@ -24,9 +24,9 @@ const MOCK_USER_DB: Record<string, {
     following: 128
   },
   'zhang': {
-    name: '张同学',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/8b2d6af6c1f2497e96d0d5e3b0343600.jpg',
-    school: '浙大城市学院',
+    name: '演示学员丙',
+    avatar: '/image/icon1.jpg',
+    school: '星云大学 · Nebula University',
     grade: '2023级本科',
     major: '软件工程',
     bio: '软件工程大三在读 | 喜欢写代码和打篮球 🏀',
@@ -36,9 +36,9 @@ const MOCK_USER_DB: Record<string, {
     following: 86
   },
   'li': {
-    name: '李同学',
-    avatar: 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
-    school: '浙大城市学院',
+    name: '演示学员乙',
+    avatar: '/image/icon1.jpg',
+    school: '星云大学 · Nebula University',
     grade: '2023级本科',
     major: '数据科学',
     bio: '数据科学专业 | 对AI和数据分析很感兴趣 📊',
@@ -75,8 +75,8 @@ Component({
         // 默认数据
         userInfo = {
           name: decodeURIComponent(options.name || options.userName || '用户'),
-          avatar: decodeURIComponent(options.avatar || '') || 'https://modao.cc/agent-py/media/generated_images/2026-04-07/aa1981e3a6d94c17abfdbd9ea07794fc.jpg',
-          school: '浙大城市学院',
+          avatar: decodeURIComponent(options.avatar || '') || '/image/icon1.jpg',
+          school: '星云大学 · Nebula University',
           grade: '在读',
           major: '',
           bio: '这个人很懒，什么都没写~',

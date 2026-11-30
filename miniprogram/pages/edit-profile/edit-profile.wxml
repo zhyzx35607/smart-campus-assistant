@@ -20,7 +20,7 @@
     <view class="form-list">
       <view class="form-item">
         <text class="form-label">姓名 <text class="required">*</text></text>
-        <input class="input-field" value="{{formData.fullname}}" bindinput="onFullnameInput" placeholder="请输入真实姓名" />
+        <input class="input-field" value="{{formData.fullname}}" bindinput="onFullnameInput" placeholder="请输入演示姓名" />
       </view>
 
       <!-- 学生：学号 -->
@@ -79,9 +79,9 @@
         </view>
       </view>
       <view class="form-item">
-        <text class="form-label">详细家乡信息（可选）</text>
-        <input class="input-field" value="{{formData.hometown}}" bindinput="onHometownInput" placeholder="例如：杭州市西湖区、宁波市鄞州区等" />
-        <text class="field-hint">填写城市或具体地区，方便寻找同乡</text>
+        <text class="form-label">详细家乡信息（演示）</text>
+        <input class="input-field" value="{{formData.hometown}}" bindinput="onHometownInput" placeholder="例如：月湾城、星渡城" />
+        <text class="field-hint">填写城市或具体地区，方便完善个人资料</text>
       </view>
     </view>
   </view>

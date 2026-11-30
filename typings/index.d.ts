@@ -2,6 +2,7 @@
 
 interface IAppOption {
   globalData: {
+    wxUserInfo?: WechatMiniprogram.UserInfo
     userInfo?: {
       name: string
       userRole: 'student' | 'teacher'
