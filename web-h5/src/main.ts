@@ -11,6 +11,12 @@ import {
   validTime,
 } from './timetable_planner'
 import type { ClassMeeting, PlannerData, StudySuggestion } from './timetable_planner'
+import {
+  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
+} from './semester_calendar'
+import type {
+  CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions,
+} from './semester_calendar'
 import './style.css'
 
 const tabs = [
@@ -18,6 +24,7 @@ const tabs = [
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
   ['assignments', '作业计划', '✓'],
+  ['class-calendar', '日历导入', '▣'],
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['lost', '失物广场', '⌕'],
@@ -187,6 +194,51 @@ app.innerHTML = `
       <div id="assignment-unscheduled" role="status" aria-live="polite"></div>
       <h3>每日工作块</h3>
       <div id="assignment-blocks" class="assignment-blocks"></div>
+    </section>
+    <section class="panel" id="class-calendar" hidden>
+      <h2>课表转手机日历</h2>
+      <p class="calendar-intro">导入课程 CSV，设置学期与时区，检查每周或整学期安排后下载 .ics 文件。</p>
+      <form id="calendar-upload" class="planner-import">
+        <label>课程 CSV 文件<input id="calendar-file" type="file" accept=".csv,text/csv" required></label>
+      </form>
+      <div id="calendar-import-status" role="status"></div>
+      <form id="calendar-setup-form" hidden>
+        <h3>对应 CSV 列</h3>
+        <div id="calendar-column-mapping" class="fields calendar-fields"></div>
+        <h3>学期设置</h3>
+        <div class="fields calendar-fields calendar-term-fields">
+          <label>学期开始<input id="calendar-term-start" name="termStart" type="date" required></label>
+          <label>学期结束<input id="calendar-term-end" name="termEnd" type="date" required></label>
+          <label>教学周数<input id="calendar-week-count" name="teachingWeeks" type="number" min="1" max="52" value="16" required></label>
+          <label>时区<select id="calendar-timezone" name="timeZone" required></select></label>
+        </div>
+        <button id="build-calendar-preview">生成学期预览</button>
+      </form>
+      <section id="calendar-preview-area" hidden aria-label="学期日历预览">
+        <div id="calendar-boundaries" class="calendar-boundaries"></div>
+        <div class="calendar-preview-toolbar">
+          <div class="calendar-view-switch" aria-label="预览范围">
+            <button type="button" id="calendar-view-week" class="secondary" aria-pressed="true">每周</button>
+            <button type="button" id="calendar-view-semester" class="secondary" aria-pressed="false">整学期</button>
+          </div>
+          <label id="calendar-week-label">查看教学周<select id="calendar-week"></select></label>
+          <button type="button" id="download-semester-calendar">下载整学期日历 (.ics)</button>
+        </div>
+        <div id="calendar-download-status" role="status"></div>
+        <div id="calendar-preview" class="semester-preview" aria-live="polite"></div>
+        <section class="skipped-dates">
+          <h3>已跳过的日期</h3>
+          <div id="calendar-skipped-dates" role="status"></div>
+        </section>
+      </section>
+      <details class="calendar-reimport">
+        <summary>更新或重新导入课表</summary>
+        <ol>
+          <li>选择修订后的 CSV 并重新对应列，生成的新预览会替换当前预览。</li>
+          <li>下载新的 .ics 文件。</li>
+          <li>在手机日历中删除上次导入的课程日历，再导入新文件，避免重复事件。</li>
+        </ol>
+      </details>
     </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
@@ -692,6 +744,199 @@ find('export-assignment-calendar').addEventListener('click', () => {
 })
 
 find('print-assignment-checklist').addEventListener('click', () => window.print())
+
+type SemesterPlan = { meetings: CalendarMeeting[]; options: SemesterOptions; skippedDates: Set<string> }
+let calendarRows: string[][] = []
+let calendarPlan: SemesterPlan | null = null
+let calendarView: 'week' | 'semester' = 'week'
+
+const calendarFieldLabels: Record<keyof ColumnMapping, string> = {
+  course: '课程名称', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周（可选）',
+}
+const calendarAliases: Record<keyof ColumnMapping, string[]> = {
+  course: ['course', 'coursename', '课程', '课程名称'],
+  weekday: ['weekday', 'day', '星期', '周几'],
+  start: ['start', 'starttime', '开始时间'],
+  end: ['end', 'endtime', '结束时间'],
+  room: ['room', 'classroom', 'location', '教室', '地点'],
+  weeks: ['weeks', 'week', 'teachingweeks', '教学周', '周次'],
+}
+
+const calendarStart = mondayOf(today)
+find<HTMLInputElement>('calendar-term-start').value = calendarStart
+find<HTMLInputElement>('calendar-term-end').value = dateInWeek(calendarStart, 111)
+const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const timeZones = [...new Set(['Asia/Shanghai', 'America/New_York', 'Europe/London', 'UTC', browserTimeZone])]
+const timeZoneSelect = find<HTMLSelectElement>('calendar-timezone')
+timeZoneSelect.innerHTML = timeZones.map((zone) => `<option value="${text(zone)}" ${zone === (timeZones.includes(browserTimeZone) ? browserTimeZone : 'Asia/Shanghai') ? 'selected' : ''}>${text(zone)}</option>`).join('')
+
+function renderColumnMapping(headers: string[]) {
+  const requiredColumns: (keyof ColumnMapping)[] = ['course', 'weekday', 'start', 'end', 'room', 'weeks']
+  find('calendar-column-mapping').innerHTML = requiredColumns.map((key) => {
+    const normalized = (header: string) => header.toLowerCase().replace(/[\s_-]/g, '')
+    const match = headers.find((header) => calendarAliases[key].includes(normalized(header)))
+    const options = headers.map((header) => `<option value="${text(header)}" ${header === match ? 'selected' : ''}>${text(header)}</option>`).join('')
+    return `<label>${calendarFieldLabels[key]}<select id="map-${key}" name="${key}" ${key === 'weeks' ? '' : 'required'}>
+      ${key === 'weeks' ? '<option value="">不使用此列</option>' : ''}${options}</select></label>`
+  }).join('')
+}
+
+function calendarOccurrences(): CalendarOccurrence[] {
+  if (!calendarPlan) return []
+  return expandSemester(calendarPlan.meetings, calendarPlan.options)
+    .filter((event) => !calendarPlan!.skippedDates.has(event.date))
+}
+
+function renderSkippedDates() {
+  if (!calendarPlan) return
+  const dates = [...calendarPlan.skippedDates].sort()
+  find('calendar-skipped-dates').innerHTML = dates.length ? `<ul class="skipped-list">${dates.map((date) => `<li data-calendar-date="${text(date)}">
+    <time>${text(date)}</time><span>该日期的课程已跳过</span><button type="button" class="secondary" data-calendar-restore="${text(date)}">恢复</button>
+  </li>`).join('')}</ul>` : '<p class="notice">没有跳过的课程日期。</p>'
+}
+
+function renderCalendarPreview() {
+  if (!calendarPlan) return
+  const { meetings, options } = calendarPlan
+  const occurrences = calendarOccurrences()
+  const firstMonday = mondayOf(options.termStart)
+  const weekNumber = Number(find<HTMLSelectElement>('calendar-week').value || 1)
+  const shown = calendarView === 'week' ? occurrences.filter((event) => event.week === weekNumber) : occurrences
+  const weekdayOptions = dayOptionsText.map((label, index) => `<option value="${index + 1}">${label}</option>`).join('')
+  find('calendar-preview').innerHTML = shown.length ? shown.map((event) => {
+    const meeting = meetings.find((item) => item.id === event.id)!
+    const chosenDay = weekdayOptions.replace(`value="${event.weekday}"`, `value="${event.weekday}" selected`)
+    return `<article class="calendar-occurrence" data-calendar-event="${text(event.id)}" data-calendar-date="${text(event.date)}">
+      <div class="calendar-occurrence-date"><time>${text(event.date)}</time><span>第 ${event.week} 周 · ${dayOptionsText[event.weekday - 1]}</span>
+        <button type="button" class="secondary" data-calendar-skip="${text(event.date)}">跳过此日</button></div>
+      <label>课程<input data-calendar-edit="course" data-meeting-id="${text(event.id)}" value="${text(event.course)}" maxlength="100"></label>
+      <label>星期<select data-calendar-edit="weekday" data-meeting-id="${text(event.id)}">${chosenDay}</select></label>
+      <label>开始<input type="time" data-calendar-edit="start" data-meeting-id="${text(event.id)}" value="${text(event.start)}"></label>
+      <label>结束<input type="time" data-calendar-edit="end" data-meeting-id="${text(event.id)}" value="${text(event.end)}"></label>
+      <label>教室<input data-calendar-edit="room" data-meeting-id="${text(event.id)}" value="${text(event.room)}" maxlength="100"></label>
+      <small>${meeting.weeks ? `教学周 ${meeting.weeks.join(', ')}` : '每个教学周'}</small>
+    </article>`
+  }).join('') : '<p class="notice">当前范围没有课程。更改学期、周次或教学周后可继续检查。</p>'
+  find('calendar-boundaries').textContent = `学期边界 ${options.termStart} 至 ${options.termEnd} · 预览周次按 ${firstMonday} 所在周起算 · ${options.teachingWeeks} 个教学周 · ${options.timeZone}`
+  find('calendar-week-label').hidden = calendarView !== 'week'
+  find<HTMLButtonElement>('calendar-view-week').setAttribute('aria-pressed', String(calendarView === 'week'))
+  find<HTMLButtonElement>('calendar-view-semester').setAttribute('aria-pressed', String(calendarView === 'semester'))
+  renderSkippedDates()
+}
+
+find<HTMLInputElement>('calendar-file').addEventListener('change', async (event) => {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    calendarRows = parseCsv(await file.text())
+    renderColumnMapping(calendarRows[0])
+    find('calendar-setup-form').removeAttribute('hidden')
+    status('calendar-import-status', `已读取 ${calendarRows.length - 1} 行课程，请确认列对应关系和学期设置。`)
+  } catch (error) {
+    calendarRows = []
+    find('calendar-setup-form').setAttribute('hidden', '')
+    status('calendar-import-status', error instanceof Error ? error.message : 'CSV 无法读取。', true)
+  }
+})
+
+find<HTMLFormElement>('calendar-setup-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const formElement = event.currentTarget as HTMLFormElement
+  const button = find<HTMLButtonElement>('build-calendar-preview')
+  button.disabled = true
+  try {
+    const mappingValues = new FormData(formElement)
+    const mapping: ColumnMapping = {
+      course: String(mappingValues.get('course') ?? ''), weekday: String(mappingValues.get('weekday') ?? ''),
+      start: String(mappingValues.get('start') ?? ''), end: String(mappingValues.get('end') ?? ''),
+      room: String(mappingValues.get('room') ?? ''), weeks: String(mappingValues.get('weeks') ?? ''),
+    }
+    const options: SemesterOptions = {
+      termStart: String(mappingValues.get('termStart') ?? ''), termEnd: String(mappingValues.get('termEnd') ?? ''),
+      teachingWeeks: Number(mappingValues.get('teachingWeeks')), timeZone: String(mappingValues.get('timeZone') ?? ''),
+    }
+    validateSemesterOptions(options)
+    const meetings = mapTimetableRows(calendarRows, mapping)
+    expandSemester(meetings, options)
+    calendarPlan = { meetings, options, skippedDates: new Set() }
+    calendarView = 'week'
+    find<HTMLSelectElement>('calendar-week').innerHTML = Array.from({ length: options.teachingWeeks }, (_, index) => {
+      const firstMonday = mondayOf(options.termStart)
+      const monday = dateInWeek(firstMonday, index * 7)
+      return `<option value="${index + 1}">第 ${index + 1} 周 · ${monday}</option>`
+    }).join('')
+    find('calendar-preview-area').removeAttribute('hidden')
+    find('calendar-download-status').replaceChildren()
+    renderCalendarPreview()
+    status('calendar-import-status', `预览已更新，共 ${meetings.length} 门课程，当前日历可按周或整学期检查。`)
+  } catch (error) {
+    status('calendar-import-status', error instanceof Error ? error.message : '请检查 CSV 与学期设置。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
+find<HTMLSelectElement>('calendar-week').addEventListener('change', renderCalendarPreview)
+find('calendar-view-week').addEventListener('click', () => {
+  calendarView = 'week'
+  renderCalendarPreview()
+})
+find('calendar-view-semester').addEventListener('click', () => {
+  calendarView = 'semester'
+  renderCalendarPreview()
+})
+
+find('calendar-preview').addEventListener('change', (event) => {
+  const input = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-calendar-edit]')
+  if (!input || !calendarPlan) return
+  const meeting = calendarPlan.meetings.find((item) => item.id === input.dataset.meetingId)
+  if (!meeting) return
+  const field = input.dataset.calendarEdit as 'course' | 'weekday' | 'start' | 'end' | 'room'
+  const value = input.value.trim()
+  const nextStart = field === 'start' ? value : meeting.start
+  const nextEnd = field === 'end' ? value : meeting.end
+  if ((field === 'course' && !value) || (field === 'start' || field === 'end') && (!validTime(value) || nextStart >= nextEnd)) {
+    status('calendar-import-status', field === 'course' ? '课程名称不能为空。' : '课程时间无效，且结束时间必须晚于开始时间。', true)
+    renderCalendarPreview()
+    return
+  }
+  if (field === 'weekday') meeting.weekday = Number(value)
+  else if (field === 'course' || field === 'room') meeting[field] = value
+  else meeting[field] = value
+  renderCalendarPreview()
+  find('calendar-import-status').replaceChildren()
+})
+
+find('calendar-preview').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-calendar-skip]')
+  if (!button || !calendarPlan) return
+  calendarPlan.skippedDates.add(button.dataset.calendarSkip!)
+  renderCalendarPreview()
+})
+
+find('calendar-skipped-dates').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-calendar-restore]')
+  if (!button || !calendarPlan) return
+  calendarPlan.skippedDates.delete(button.dataset.calendarRestore!)
+  renderCalendarPreview()
+})
+
+find('download-semester-calendar').addEventListener('click', () => {
+  if (!calendarPlan) return
+  const occurrences = calendarOccurrences()
+  if (!occurrences.length) {
+    status('calendar-download-status', '当前没有可下载的课程日期。', true)
+    return
+  }
+  const calendar = exportSemesterCalendar(occurrences, calendarPlan.options)
+  const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `class-timetable-${calendarPlan.options.termStart}-${calendarPlan.options.termEnd}.ics`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  status('calendar-download-status', `已下载 ${occurrences.length} 个课程事件。手机中已有旧日历时，请先删除旧日历再导入此文件。`)
+})
 
 function cards(name: string, rows: Row[] = [], actions = false) {
   return rows.length ? `<div class="results">${rows.map((row) => rowCard(name, row, actions)).join('')}</div>` : '<p class="notice">暂无符合条件的记录。</p>'
