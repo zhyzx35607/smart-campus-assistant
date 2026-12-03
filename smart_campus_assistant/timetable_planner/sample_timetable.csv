@@ -1,0 +1,11 @@
+weekday,start,end,room,course
+1,09:00,10:30,North Hall 101,Calculus I
+1,13:00,14:30,Science 210,Physics
+2,10:00,11:30,Arts 305,Academic Writing
+2,14:00,15:30,North Hall 202,Statistics
+3,09:00,10:30,Lab 2,Chemistry
+3,13:30,15:00,Library 4,Programming
+4,11:00,12:30,Arts 107,World History
+4,15:00,16:30,North Hall 103,Calculus I
+5,09:00,10:30,Science 101,Physics
+5,13:00,14:30,Lab 1,Programming

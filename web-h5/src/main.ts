@@ -1,10 +1,16 @@
 import { chat, isOffline, tool } from './api'
 import type { ChatReply, Fields, Row } from './demo'
+import {
+  exportCalendar, findStudySuggestions, mondayOf, newId, overlappingClasses, parseTimetableCsv,
+  validTime,
+} from './timetable_planner'
+import type { ClassMeeting, PlannerData, StudySuggestion } from './timetable_planner'
 import './style.css'
 
 const tabs = [
   ['chat', '问答', '✦'],
   ['schedule', '课表', '▤'],
+  ['planner', '自习计划', '◷'],
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['lost', '失物广场', '⌕'],
@@ -17,6 +23,29 @@ const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (charac
 const localDate = new Date()
 localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset())
 const today = localDate.toISOString().slice(0, 10)
+const plannerStorageKey = 'nebula-study-planner-v1'
+
+function loadPlanner(): PlannerData {
+  try {
+    const saved = localStorage.getItem(plannerStorageKey)
+    if (saved) {
+      const data = JSON.parse(saved) as PlannerData
+      if (Array.isArray(data.classes) && Array.isArray(data.sessions)) return data
+    }
+  } catch {
+    // A fresh planner is available if browser storage is empty or invalid.
+  }
+  return { classes: [], sessions: [] }
+}
+
+const planner = loadPlanner()
+const savePlanner = () => {
+  try {
+    localStorage.setItem(plannerStorageKey, JSON.stringify(planner))
+  } catch {
+    // Keep changes in memory when browser storage is unavailable.
+  }
+}
 
 const dayOptions = ['一', '二', '三', '四', '五', '六', '日']
   .map((day, index) => `<option value="${index + 1}">星期${day}</option>`).join('')
@@ -61,6 +90,36 @@ app.innerHTML = `
         <button>查询安排</button>
       </form>
       <div id="schedule-results" role="status"></div>
+    </section>
+    <section class="panel" id="planner" hidden>
+      <h2>每周自习计划</h2>
+      <p class="planner-intro">导入或手动整理每周课程，在空档中安排自习。课表保存在此浏览器中。</p>
+      <form id="planner-import" class="planner-import">
+        <label>课程 CSV 文件<input type="file" name="timetable" accept=".csv,text/csv" required></label>
+        <button>导入课表</button>
+      </form>
+      <div id="planner-status" role="status"></div>
+      <div id="overlap-warning" role="status"></div>
+      <div class="planner-toolbar">
+        <label>显示这一周<input id="week-start" type="date" required></label>
+        <button type="button" class="secondary" id="export-calendar">导出本周日历 (.ics)</button>
+      </div>
+      <div id="week-calendar" class="week-calendar" aria-label="每周课程和自习日历"></div>
+      <h3>查找自习时间</h3>
+      <form id="study-search" class="fields study-search">
+        <label>时长（分钟）<input type="number" name="duration" min="15" max="600" step="15" value="90" required></label>
+        <label>每天最早开始<input type="time" name="windowStart" value="09:00" required></label>
+        <label>每天最晚结束<input type="time" name="windowEnd" value="18:00" required></label>
+        <button>查找自习时间</button>
+      </form>
+      <div id="study-suggestions" role="status"></div>
+      <div class="subheading planner-heading"><h3>每周课程（可直接修改）</h3><button type="button" class="secondary" id="add-class">添加课程</button></div>
+      <div class="class-table-wrap">
+        <table class="class-table">
+          <thead><tr><th>星期</th><th>开始</th><th>结束</th><th>课程</th><th>教室</th><th><span class="visually-hidden">操作</span></th></tr></thead>
+          <tbody id="class-list"></tbody>
+        </table>
+      </div>
     </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
@@ -176,6 +235,158 @@ function rowCard(name: string, row: Row, actions = false) {
 }
 
 const dayOptionsText = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日']
+
+let plannerSuggestions: StudySuggestion[] = []
+let hasSearchedForStudyTime = false
+
+function dateInWeek(weekStart: string, offset: number): string {
+  const [year, month, day] = weekStart.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
+}
+
+function renderClassEditor() {
+  const body = find('class-list')
+  body.innerHTML = planner.classes.length ? planner.classes.map((meeting) => `<tr data-class="${text(meeting.id)}">
+    <td><select data-field="weekday" aria-label="课程星期">${dayOptionsText.map((label, index) => `<option value="${index + 1}" ${meeting.weekday === index + 1 ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+    <td><input data-field="start" type="time" value="${text(meeting.start)}" aria-label="课程开始时间"></td>
+    <td><input data-field="end" type="time" value="${text(meeting.end)}" aria-label="课程结束时间"></td>
+    <td><input data-field="course" value="${text(meeting.course)}" aria-label="课程名称" maxlength="100"></td>
+    <td><input data-field="room" value="${text(meeting.room)}" aria-label="教室" maxlength="100"></td>
+    <td><button type="button" class="secondary remove-class" data-remove-class="${text(meeting.id)}">删除</button></td>
+  </tr>`).join('') : '<tr><td colspan="6" class="empty-classes">还没有课程。选择 CSV 文件导入，或添加课程。</td></tr>'
+}
+
+function renderWeekCalendar() {
+  const weekStart = find<HTMLInputElement>('week-start').value
+  if (!weekStart) return
+  find('week-calendar').innerHTML = dayOptionsText.map((label, index) => {
+    const weekday = index + 1
+    const date = dateInWeek(weekStart, index)
+    const meetings = planner.classes.filter((meeting) => meeting.weekday === weekday)
+      .map((meeting) => ({ start: meeting.start, end: meeting.end, title: meeting.course, detail: meeting.room, kind: 'class' }))
+    const sessions = planner.sessions.filter((session) => session.date === date)
+      .map((session) => ({ start: session.start, end: session.end, title: session.title, detail: '', kind: 'study' }))
+    const events = [...meetings, ...sessions].sort((a, b) => a.start.localeCompare(b.start))
+    const content = events.length ? events.map((event) => `<article class="week-event ${event.kind}">
+      <time>${text(event.start)}–${text(event.end)}</time><strong>${text(event.title)}</strong>${event.detail ? `<small>${text(event.detail)}</small>` : ''}
+    </article>`).join('') : '<p class="empty-day">暂无安排</p>'
+    return `<section class="week-day"><h4>${label}<small>${date.slice(5)}</small></h4>${content}</section>`
+  }).join('')
+}
+
+function refreshPlanner() {
+  renderClassEditor()
+  renderWeekCalendar()
+  if (hasSearchedForStudyTime) renderStudySuggestions()
+  const conflicts = overlappingClasses(planner.classes)
+  if (conflicts.length) {
+    status('overlap-warning', `有 ${conflicts.length} 组课程时间重叠。请在下方修改课程后再查找空档。`, true)
+  } else {
+    find('overlap-warning').replaceChildren()
+  }
+}
+
+function renderStudySuggestions() {
+  hasSearchedForStudyTime = true
+  const formElement = find<HTMLFormElement>('study-search')
+  const valuesByName = Object.fromEntries(new FormData(formElement))
+  const duration = Number(valuesByName.duration)
+  const weekStart = find<HTMLInputElement>('week-start').value
+  plannerSuggestions = findStudySuggestions(
+    planner.classes, planner.sessions, weekStart, duration,
+    String(valuesByName.windowStart), String(valuesByName.windowEnd),
+  )
+  find('study-suggestions').innerHTML = plannerSuggestions.length ? `<div class="results">${plannerSuggestions.map((suggestion, index) => `<article class="result suggestion">
+    <strong>${dayOptionsText[suggestion.weekday - 1]} · ${suggestion.date}</strong>
+    <p>${suggestion.start}–${suggestion.end} · ${duration} 分钟</p>
+    <button type="button" data-add-suggestion="${index}">添加到日历</button>
+  </article>`).join('')}</div>` : '<p class="notice">所选时段内没有符合时长的空档。可尝试延长可安排时段或缩短自习时长。</p>'
+}
+
+find<HTMLInputElement>('week-start').value = mondayOf(today)
+refreshPlanner()
+
+form('planner-import', 'planner-status', async (element) => {
+  const file = (new FormData(element).get('timetable'))
+  if (!(file instanceof File) || !file.size) throw Error('请选择 CSV 文件。')
+  planner.classes = parseTimetableCsv(await file.text())
+  savePlanner()
+  refreshPlanner()
+  const conflicts = overlappingClasses(planner.classes)
+  status('planner-status', `已导入 ${planner.classes.length} 节每周课程。${conflicts.length ? '请检查下方标出的时间冲突。' : ''}`)
+  element.reset()
+})
+
+form('study-search', 'study-suggestions', async () => renderStudySuggestions())
+
+find('week-start').addEventListener('change', () => {
+  const weekInput = find<HTMLInputElement>('week-start')
+  weekInput.value = weekInput.value ? mondayOf(weekInput.value) : mondayOf(today)
+  refreshPlanner()
+})
+
+find('class-list').addEventListener('change', (event) => {
+  const input = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-field]')
+  const row = input?.closest<HTMLTableRowElement>('[data-class]')
+  if (!input || !row) return
+  const meeting = planner.classes.find((item) => item.id === row.dataset.class)
+  if (!meeting) return
+  const field = input.dataset.field as keyof ClassMeeting
+  const nextStart = field === 'start' ? input.value : meeting.start
+  const nextEnd = field === 'end' ? input.value : meeting.end
+  if ((field === 'course' && !input.value.trim()) || (field === 'start' || field === 'end') && (!validTime(input.value) || nextStart >= nextEnd)) {
+    status('planner-status', field === 'course' ? '课程名称不能为空。' : '课程时间无效，且结束时间必须晚于开始时间。', true)
+    refreshPlanner()
+    return
+  }
+  if (field === 'weekday') meeting.weekday = Number(input.value)
+  else if (field !== 'id') meeting[field] = input.value.trim()
+  savePlanner()
+  refreshPlanner()
+  find('planner-status').replaceChildren()
+})
+
+find('class-list').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-remove-class]')
+  if (!button) return
+  planner.classes = planner.classes.filter((meeting) => meeting.id !== button.dataset.removeClass)
+  savePlanner()
+  refreshPlanner()
+})
+
+find('add-class').addEventListener('click', () => {
+  planner.classes.push({ id: newId('class'), weekday: 1, start: '08:00', end: '09:00', room: '', course: '新课程' })
+  savePlanner()
+  refreshPlanner()
+})
+
+find('study-suggestions').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-add-suggestion]')
+  if (!button) return
+  const suggestion = plannerSuggestions[Number(button.dataset.addSuggestion)]
+  if (!suggestion) return
+  planner.sessions.push({ id: newId('study'), date: suggestion.date, start: suggestion.start, end: suggestion.end, title: '自习' })
+  savePlanner()
+  refreshPlanner()
+  renderStudySuggestions()
+  status('planner-status', `已添加 ${suggestion.date} ${suggestion.start}–${suggestion.end} 自习。`)
+})
+
+find('export-calendar').addEventListener('click', () => {
+  const weekStart = find<HTMLInputElement>('week-start').value
+  const calendar = exportCalendar(planner, weekStart, Intl.DateTimeFormat().resolvedOptions().timeZone)
+  if (!planner.classes.length && !planner.sessions.some((session) => session.date >= weekStart && session.date <= dateInWeek(weekStart, 6))) {
+    status('planner-status', '本周没有可导出的课程或自习。', true)
+    return
+  }
+  const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `study-plan-${weekStart}.ics`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  status('planner-status', `已导出 ${weekStart} 这一周的课程和自习日历。`)
+})
 
 function cards(name: string, rows: Row[] = [], actions = false) {
   return rows.length ? `<div class="results">${rows.map((row) => rowCard(name, row, actions)).join('')}</div>` : '<p class="notice">暂无符合条件的记录。</p>'

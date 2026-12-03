@@ -65,6 +65,33 @@ nav button[aria-pressed="true"] { background: #e9efff; color: #234caf; }
 details { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem; margin-top: .9rem; }
 details form { margin-top: .7rem; }
 footer { padding: 1.8rem 0; font-size: .83rem; }
+.planner-intro { color: var(--muted); margin: -.5rem 0 1rem; }
+.planner-import, .planner-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .8rem 0; }
+.planner-import label { flex: 1 1 16rem; }
+.planner-toolbar { justify-content: space-between; padding: .75rem 0; border-top: 1px solid var(--border); }
+.planner-toolbar label { width: min(100%, 15rem); }
+.planner-toolbar .secondary { color: #1f4aa9; background: #edf3ff; }
+.week-calendar { display: grid; grid-template-columns: repeat(7, minmax(7rem, 1fr)); overflow-x: auto; gap: .45rem; padding-bottom: .35rem; margin-bottom: 1.3rem; }
+.week-day { min-height: 12rem; padding: .55rem; border: 1px solid var(--border); border-radius: .65rem; background: #fafbff; }
+.week-day h4 { display: flex; flex-direction: column; gap: .12rem; padding: .15rem .1rem .45rem; font-size: .84rem; }
+.week-day h4 small { font-size: .75rem; }
+.week-event { display: grid; gap: .15rem; margin-top: .4rem; padding: .45rem; border-left: 3px solid #4568cb; border-radius: .35rem; background: #edf2ff; overflow-wrap: anywhere; }
+.week-event.study { border-color: #168368; background: #e9f7f1; }
+.week-event time, .week-event small { font-size: .72rem; color: var(--muted); }
+.week-event strong { font-size: .78rem; line-height: 1.3; }
+.empty-day, .empty-classes { color: var(--muted); font-size: .8rem; padding: .35rem 0; }
+.planner-heading { margin-bottom: .55rem; }
+.planner-heading h3, #planner > h3 { font-size: 1rem; margin-top: 1.2rem; }
+.class-table-wrap { overflow-x: auto; }
+.class-table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.class-table th, .class-table td { text-align: left; padding: .35rem; border-bottom: 1px solid var(--border); }
+.class-table th { color: var(--muted); font-size: .78rem; font-weight: 600; }
+.class-table td:first-child { width: 7.5rem; }
+.class-table td:nth-child(2), .class-table td:nth-child(3) { width: 7rem; }
+.class-table input, .class-table select { padding: .48rem; font-size: .84rem; }
+.class-table button { min-height: 2.35rem; padding: .35rem .6rem; }
+.suggestion { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .8rem; }
+.suggestion p { margin: 0; flex: 1; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 520px) {
   .header-inner, main, footer { width: calc(100% - 1.2rem); }
@@ -73,4 +100,6 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   nav { gap: .15rem; }
   nav button { font-size: .81rem; padding-inline: .15rem; }
   nav button span { display: block; margin-right: 0; }
+  .planner-toolbar { align-items: stretch; flex-direction: column; }
+  .planner-toolbar label, .planner-toolbar button { width: 100%; }
 }

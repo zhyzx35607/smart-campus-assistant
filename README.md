@@ -2,7 +2,7 @@
 
 Smart Campus Assistant v2.0 是一个虚构大学的开源校园服务平台。浏览器演示包含政策问答、课表和考试查询、空教室筛选、研讨间预约和失物招领。微信小程序可连接同一后端，也可独立体验本地问答。项目内的政策、人员、地点与演示记录均为虚构。
 
-[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md)
+[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md) · [自习计划快速开始](smart_campus_assistant/timetable_planner/README.md)
 
 ## 浏览器与微信小程序
 
