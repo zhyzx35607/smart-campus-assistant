@@ -1,4 +1,5 @@
-import { chat, isOffline, tool } from './api'
+import { chat, isOffline, textbookRequest, tool } from './api'
+import type { Textbook, TextbookReservationView } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import {
   dailyMinutes as assignmentDailyMinutes, exportAssignmentCalendar, newAssignmentId, parseAssignmentCsv,
@@ -20,6 +21,7 @@ const tabs = [
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['lost', '失物广场', '⌕'],
+  ['textbooks', '二手教材', '📚'],
 ]
 
 const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -99,7 +101,7 @@ app.innerHTML = `
   </div></header>
   <main>
     <section class="hero"><div><h1>校园助手</h1><p>查规章、看课表、找教室，办理日常校务。</p></div>
-      <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示学号 demo-001</small></label>
+      <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示账号 demo-001 / demo-002，可切换买家和卖家</small></label>
     </section>
     <nav aria-label="校园服务">${tabs.map(([id, name, symbol]) =>
       `<button type="button" data-tab="${id}" aria-controls="${id}"><span aria-hidden="true">${symbol}</span>${name}</button>`,
@@ -225,6 +227,47 @@ app.innerHTML = `
       </details>
       <div id="lost-action" role="status"></div>
       <div id="lost-results" role="status"></div>
+    </section>
+    <section class="panel" id="textbooks" hidden>
+      <div class="subheading textbook-heading"><div><h2>校园二手教材</h2><p>按课程或书名查找，预约后在校内约定地点当面交接。</p></div>
+        <div class="textbook-views" aria-label="教材视图">
+          <button type="button" class="secondary" data-book-view="search" aria-pressed="true">找教材</button>
+          <button type="button" class="secondary" data-book-view="mine" aria-pressed="false">我的发布</button>
+          <button type="button" class="secondary" data-book-view="reservations" aria-pressed="false">我的预约</button>
+        </div>
+      </div>
+      <div id="textbook-search-view">
+        <form id="textbook-search" class="fields textbook-search">
+          <label>书名或课程代码<input name="query" placeholder="例如：数据结构 / CS201"></label>
+          <label>状态<select name="status"><option value="">全部状态</option><option value="available">可预约</option><option value="reserved">已预约</option><option value="sold">已售出</option></select></label>
+          <button>搜索教材</button>
+        </form>
+        <div id="textbook-search-status" role="status"></div>
+        <div id="textbook-results" class="textbook-grid" role="list"></div>
+      </div>
+      <div id="textbook-mine-view" hidden>
+        <div class="subheading"><h3>我的发布</h3><button type="button" class="secondary" id="refresh-my-textbooks">刷新</button></div>
+        <div id="my-textbook-results" class="textbook-grid" role="list"></div>
+      </div>
+      <div id="textbook-reservations-view" hidden>
+        <div class="subheading"><h3>我的预约</h3><button type="button" class="secondary" id="refresh-textbook-reservations">刷新</button></div>
+        <div id="my-textbook-reservations" class="textbook-grid" role="list"></div>
+      </div>
+      <details class="textbook-create">
+        <summary>发布一本教材</summary>
+        <form id="textbook-create" class="fields">
+          <label>书名<input name="title" maxlength="100" required></label>
+          <label>课程代码<input name="course_code" maxlength="32" placeholder="例如 CS201" required></label>
+          <label>ISBN（可选）<input name="isbn" maxlength="20"></label>
+          <label>成色<select name="condition" required><option value="">请选择</option><option value="new">近全新</option><option value="good">良好</option><option value="fair">有使用痕迹</option></select></label>
+          <label>价格（元）<input name="price" type="number" min="0" step="0.01" required></label>
+          <label>校内交接地点<input name="pickup_area" maxlength="100" placeholder="例如图书馆东门" required></label>
+          <label class="wide">封面图片链接（可选）<input name="cover_image" type="url" placeholder="https://..."></label>
+          <button>发布教材</button>
+        </form>
+        <div id="textbook-create-status" role="status"></div>
+      </details>
+      <section id="textbook-detail" class="textbook-detail" aria-live="polite" hidden></section>
     </section>
   </main>
   <footer>星云大学 · Nebula University</footer>
@@ -762,6 +805,220 @@ handleAction('lost-results', 'lost-action', async ({ act, id, version }) => {
   await searchLost()
 })
 
+const textbookStatusLabels: Record<string, string> = { available: '可预约', reserved: '等待当面交接', sold: '已完成交接' }
+const reservationStatusLabels: Record<string, string> = { active: '等待交接', reserved: '等待交接', cancelled: '已取消', released: '已释放', completed: '已完成交接' }
+const conditionLabels: Record<string, string> = { new: '近全新', like_new: '近全新', good: '良好', fair: '有使用痕迹' }
+const demoNames: Record<string, string> = { 'demo-001': '演示学员甲', 'demo-002': '演示学员乙' }
+let activeTextbookView = 'search'
+let selectedTextbook: Textbook | null = null
+
+function currentReservation(item: Textbook): TextbookReservationView | null {
+  const reservation = item.active_reservation ?? item.reservation ?? item.handover ??
+    (item.reservation_id ? {
+      id: item.reservation_id, reservation_id: item.reservation_id, listing_id: item.id,
+      seller_id: item.seller_id, buyer_id: item.buyer_id ?? '', status: item.reservation_status ?? 'active',
+      reservation_status: item.reservation_status,
+    } : null)
+  if (!reservation) return null
+  const state = reservation.status ?? reservation.reservation_status
+  return {
+    ...reservation,
+    id: reservation.id ?? reservation.reservation_id,
+    listing_id: reservation.listing_id ?? item.id,
+    seller_id: reservation.seller_id ?? item.seller_id,
+    buyer_id: reservation.buyer_id ?? item.buyer_id ?? '',
+    status: state === 'active' ? 'reserved' : state,
+    reservation_status: state,
+  }
+}
+
+function textbookSummary(item: Textbook) {
+  const reservation = currentReservation(item)
+  const buyer = reservation?.buyer_id || item.buyer_id
+  if (item.status !== 'reserved' && item.status !== 'sold') return ''
+  return `<div class="handover"><strong>${item.status === 'sold' ? '交接记录' : '当面交接摘要'}</strong>
+    <p>卖家：${text(demoNames[item.seller_id] ?? item.seller_id)} · 买家：${text(demoNames[buyer ?? ''] ?? buyer ?? '待确认')}</p>
+    <p>地点：${text(item.pickup_area)} · 价格：¥${text(item.price)}</p>
+    <p>教材：${text(item.title)}（${text(item.course_code)}）</p>${item.handover_summary || reservation?.handover_summary ? `<p>${text(item.handover_summary ?? reservation?.handover_summary)}</p>` : ''}</div>`
+}
+
+function safeImage(url?: string | null) {
+  if (!url) return ''
+  try {
+    const parsed = new URL(url, window.location.href)
+    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function textbookCard(item: Textbook, mode: 'search' | 'mine' | 'reservation') {
+  const cover = safeImage(item.cover_image)
+  const image = cover ? `<img class="textbook-cover" src="${text(cover)}" alt="${text(item.title)}封面" loading="lazy">` : '<div class="textbook-cover placeholder" aria-hidden="true">📚</div>'
+  const reservation = currentReservation(item)
+  const state = mode === 'reservation' ? reservation?.status ?? item.status : item.status
+  const isSeller = item.seller_id === student()
+  const isBuyer = reservation?.buyer_id === student()
+  let actions = ''
+  if (mode === 'reservation' && isBuyer && item.status === 'reserved' && reservation?.status === 'reserved') {
+    actions = `<button type="button" class="secondary" data-book-act="cancel" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation.id)}">取消预约</button>`
+  } else if (mode === 'mine' && isSeller && item.status === 'reserved') {
+    actions = `<button type="button" class="secondary" data-book-act="release" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation?.id)}">释放预约</button><button type="button" data-book-act="confirm" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation?.id)}">确认已交接</button>`
+  }
+  const statusLabel = mode === 'reservation' ? reservationStatusLabels[String(state)] ?? textbookStatusLabels[String(state)] : textbookStatusLabels[String(state)]
+  return `<article class="textbook-card" role="listitem">
+    ${image}<div class="textbook-card-body"><div class="textbook-card-top"><span class="book-status status-${text(state)}">${text(statusLabel ?? state ?? '状态未知')}</span><strong>¥${text(item.price)}</strong></div>
+      <button type="button" class="book-title" data-open-book="${text(item.id)}">${text(item.title)}</button>
+      <p>${text(item.course_code)} · ${text(conditionLabels[item.condition] ?? item.condition)}</p><p>交接地点：${text(item.pickup_area)}</p>
+      ${mode === 'mine' ? `<p>发布人：${text(demoNames[item.seller_id] ?? item.seller_id)}</p>${textbookSummary(item)}` : ''}
+      ${mode === 'reservation' ? `<p>卖家：${text(demoNames[item.seller_id] ?? item.seller_id)}</p>${textbookSummary(item)}` : ''}
+      ${actions ? `<div class="textbook-actions">${actions}</div>` : ''}
+    </div></article>`
+}
+
+function textbookItems(container: string, items: Textbook[], mode: 'search' | 'mine' | 'reservation') {
+  find(container).innerHTML = items.length ? items.map((item) => textbookCard(item, mode)).join('') : '<p class="notice">暂无符合条件的教材。</p>'
+}
+
+async function searchTextbooks() {
+  const query = new URLSearchParams()
+  const fields = values(find<HTMLFormElement>('textbook-search'))
+  if (fields.query) query.set('query', String(fields.query))
+  if (fields.status) query.set('status', String(fields.status))
+  const suffix = query.size ? `?${query.toString()}` : ''
+  const result = await textbookRequest<{ items: Textbook[] }>(suffix)
+  textbookItems('textbook-results', result.items, 'search')
+}
+
+async function myTextbooks() {
+  const result = await textbookRequest<{ items: Textbook[] }>(`/mine?student_id=${encodeURIComponent(student())}`)
+  textbookItems('my-textbook-results', result.items, 'mine')
+}
+
+async function myTextbookReservations() {
+  const result = await textbookRequest<{ items: TextbookReservationView[] }>(`/reservations?student_id=${encodeURIComponent(student())}`)
+  const items: Textbook[] = result.items.map((reservation): Textbook => {
+    const listing = reservation.listing ?? reservation.item
+    if (listing) return { ...listing, reservation }
+    const reservationId = reservation.reservation_id ?? reservation.id
+    return {
+      id: reservation.listing_id, seller_id: reservation.seller_id ?? '', title: reservation.title ?? '教材',
+      course_code: reservation.course_code ?? '', price: reservation.price ?? 0, pickup_area: reservation.pickup_area ?? '',
+      condition: '', status: reservation.listing_status ?? (reservation.reservation_status === 'completed' ? 'sold' : 'reserved'),
+      reservation_id: reservationId, buyer_id: reservation.buyer_id,
+      reservation_status: reservation.reservation_status ?? reservation.status,
+      handover_summary: reservation.handover_summary,
+      reservation: { ...reservation, id: reservationId, listing_id: reservation.listing_id, status: reservation.reservation_status ?? reservation.status },
+    }
+  })
+  textbookItems('my-textbook-reservations', items, 'reservation')
+}
+
+async function openTextbook(id: number) {
+  const result = await textbookRequest<{ item: Textbook }>(`/${id}`)
+  selectedTextbook = result.item
+  const item = selectedTextbook
+  const reservation = currentReservation(item)
+  const buyer = reservation?.buyer_id || item.buyer_id
+  const isSeller = item.seller_id === student()
+  const isBuyer = buyer === student()
+  const controls = item.status === 'available' && !isSeller
+    ? `<button type="button" data-detail-act="reserve" data-book-id="${text(item.id)}">预约当面交接</button>`
+    : item.status === 'reserved' && isBuyer
+      ? `<button type="button" class="secondary" data-detail-act="cancel" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation?.id)}">取消我的预约</button>`
+      : item.status === 'reserved' && isSeller
+        ? `<button type="button" class="secondary" data-detail-act="release" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation?.id)}">释放预约</button><button type="button" data-detail-act="confirm" data-book-id="${text(item.id)}" data-reservation-id="${text(reservation?.id)}">确认已交接</button>`
+        : ''
+  const cover = safeImage(item.cover_image)
+  const image = cover ? `<img src="${text(cover)}" alt="${text(item.title)}封面">` : '<div class="detail-cover placeholder">📚</div>'
+  find('textbook-detail').innerHTML = `<div class="detail-top"><h3>教材详情</h3><button type="button" class="secondary" id="close-textbook-detail">收起</button></div>
+    <div class="textbook-detail-content">${image}<div><span class="book-status status-${text(item.status)}">${text(textbookStatusLabels[item.status] ?? item.status)}</span>
+      <h3>${text(item.title)}</h3><p>${text(item.course_code)} · ${text(conditionLabels[item.condition] ?? item.condition)}${item.isbn ? ` · ISBN ${text(item.isbn)}` : ''}</p>
+      <p class="book-price">¥${text(item.price)}</p><p>卖家：${text(demoNames[item.seller_id] ?? item.seller_id)}</p><p>校内交接地点：${text(item.pickup_area)}</p>
+      ${textbookSummary(item)}<div class="textbook-actions">${controls}</div></div></div>`
+  find('textbook-detail').hidden = false
+  find<HTMLButtonElement>('close-textbook-detail').addEventListener('click', () => { find('textbook-detail').hidden = true })
+}
+
+async function textbookAction(actionName: string, id: number, reservationId?: number) {
+  const item = selectedTextbook?.id === id ? selectedTextbook : null
+  const reservation = item ? currentReservation(item) : null
+  const rid = reservationId || reservation?.id
+  if (actionName === 'reserve') await textbookRequest(`/${id}/reservations`, 'POST', { buyer_id: student() })
+  else if (!rid || !Number.isFinite(rid)) throw Error('预约记录已更新，请刷新后重试。')
+  else {
+    const suffix = actionName === 'cancel' ? 'cancel' : actionName
+    const actor = actionName === 'cancel' ? { buyer_id: student() } : { seller_id: student() }
+    await textbookRequest(`/${id}/reservations/${rid}/${suffix}`, 'POST', actor)
+  }
+  await searchTextbooks()
+  await Promise.all([myTextbooks(), myTextbookReservations()])
+  await openTextbook(id)
+}
+
+form('textbook-search', 'textbook-search-status', async () => searchTextbooks())
+form('textbook-create', 'textbook-create-status', async (element) => {
+  const fields = values(element)
+  await textbookRequest('', 'POST', { ...fields, seller_id: student(), price: Number(fields.price) })
+  status('textbook-create-status', '教材已发布，可在「我的发布」中查看。')
+  element.reset()
+  await searchTextbooks()
+  await myTextbooks()
+})
+
+find('refresh-my-textbooks').addEventListener('click', () => void myTextbooks())
+find('refresh-textbook-reservations').addEventListener('click', () => void myTextbookReservations())
+
+document.querySelectorAll<HTMLButtonElement>('[data-book-view]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    activeTextbookView = button.dataset.bookView!
+    for (const [name, target] of [['search', 'textbook-search-view'], ['mine', 'textbook-mine-view'], ['reservations', 'textbook-reservations-view']] as const) {
+      find(target).hidden = activeTextbookView !== name
+      document.querySelector(`[data-book-view="${name}"]`)!.setAttribute('aria-pressed', String(activeTextbookView === name))
+    }
+    find('textbook-detail').hidden = true
+    try {
+      if (activeTextbookView === 'search') await searchTextbooks()
+      if (activeTextbookView === 'mine') await myTextbooks()
+      if (activeTextbookView === 'reservations') await myTextbookReservations()
+    } catch (error) {
+      status(activeTextbookView === 'search' ? 'textbook-search-status' : activeTextbookView === 'mine' ? 'my-textbook-results' : 'my-textbook-reservations', error instanceof Error ? error.message : '教材加载失败。', true)
+    }
+  })
+})
+
+find('textbooks').addEventListener('click', async (event) => {
+  const target = event.target as HTMLElement
+  const detail = target.closest<HTMLButtonElement>('[data-open-book]')
+  const actionButton = target.closest<HTMLButtonElement>('[data-book-act]')
+  try {
+    if (detail) await openTextbook(Number(detail.dataset.openBook))
+    if (actionButton) {
+      actionButton.disabled = true
+      const rawId = actionButton.dataset.reservationId
+      await textbookAction(actionButton.dataset.bookAct!, Number(actionButton.dataset.bookId), rawId ? Number(rawId) : undefined)
+    }
+  } catch (error) {
+    status('textbook-search-status', error instanceof Error ? error.message : '教材操作未完成。', true)
+  } finally {
+    if (actionButton) actionButton.disabled = false
+  }
+})
+
+find('textbook-detail').addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-detail-act]')
+  if (!button) return
+  button.disabled = true
+  try {
+    const rawId = button.dataset.reservationId
+    await textbookAction(button.dataset.detailAct!, Number(button.dataset.bookId), rawId ? Number(rawId) : undefined)
+  } catch (error) {
+    status('textbook-search-status', error instanceof Error ? error.message : '教材操作未完成。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
 async function show(section: string) {
   for (const [id] of tabs) {
     find(id).hidden = section !== id
@@ -773,6 +1030,15 @@ async function show(section: string) {
       await searchLost()
     } catch (error) {
       status('lost-results', error instanceof Error ? error.message : '失物信息加载失败。', true)
+    }
+  }
+  if (section === 'textbooks') {
+    try {
+      if (activeTextbookView === 'search') await searchTextbooks()
+      if (activeTextbookView === 'mine') await myTextbooks()
+      if (activeTextbookView === 'reservations') await myTextbookReservations()
+    } catch (error) {
+      status(activeTextbookView === 'search' ? 'textbook-search-status' : activeTextbookView === 'mine' ? 'my-textbook-results' : 'my-textbook-reservations', error instanceof Error ? error.message : '教材加载失败。', true)
     }
   }
 }
