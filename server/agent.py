@@ -122,6 +122,6 @@ def offline_route(message, student_id):
             and not any(word in message for word in ("怎么", "如何", "多久", "最多"))):
         return BOOKING, {"action": "list", "student_id": student_id}, None
     if any(term in lower for term in ("失物招领", "lost and found")) and "如何" not in message:
-        query = re.sub(r"^(?:查询|搜索|查找)?\s*(?:失物招领|lost and found)\s*[:：]?\s*", "", message, flags=re.I)
+        query = re.sub(r"^(?:查询|搜索|查找)?\s*(?:失物招领|lost and found)\s*[:：]?\s*", "", message, flags=re.IGNORECASE)
         return LOST_SEARCH, {"query": query or None}, None
     return POLICY, {"query": message}, None

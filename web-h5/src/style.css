@@ -64,6 +64,42 @@ nav button[aria-pressed="true"] { background: #e9efff; color: #234caf; }
 .error { color: #9a272c; }
 details { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem; margin-top: .9rem; }
 details form { margin-top: .7rem; }
+.textbook-heading { align-items: flex-start; flex-wrap: wrap; margin: 0 0 1rem; }
+.textbook-heading h2 { margin-bottom: .25rem; }
+.textbook-heading p { color: var(--muted); }
+.textbook-views, .textbook-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.textbook-views button[aria-pressed="true"] { color: #1f4aa9; background: #dfeaff; }
+.textbook-search { margin-bottom: .8rem; }
+.textbook-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .7rem; margin-top: .8rem; }
+.textbook-card { display: flex; min-width: 0; gap: .75rem; padding: .7rem; border: 1px solid var(--border); border-radius: .75rem; background: #fff; }
+.textbook-cover { width: 5.1rem; height: 6.8rem; flex: 0 0 5.1rem; object-fit: cover; border-radius: .45rem; background: #f1f4fb; }
+.placeholder { display: grid; place-items: center; color: #5670b0; font-size: 1.8rem; }
+.textbook-card-body { flex: 1; min-width: 0; }
+.textbook-card-top { display: flex; justify-content: space-between; align-items: center; gap: .35rem; }
+.textbook-card-top > strong, .book-price { color: #a33d2c; font-weight: 750; }
+.book-status { display: inline-block; padding: .13rem .45rem; border-radius: 1rem; background: #eef2f8; color: #455574; font-size: .77rem; }
+.status-available { background: #eaf7ef; color: #187144; }
+.status-reserved { background: #fff5df; color: #855a12; }
+.status-sold, .status-completed { background: #edf0f7; color: #5a6378; }
+.status-cancelled, .status-released { background: #f2f3f6; color: #667085; }
+.book-title { display: block; min-height: 0; max-width: 100%; margin: .22rem 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #17213b; text-align: left; white-space: normal; font-weight: 750; }
+.book-title:hover { color: var(--blue); filter: none; }
+.textbook-card p { color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+.textbook-actions { margin-top: .45rem; }
+.textbook-actions button { min-height: 2.3rem; }
+.textbook-create { margin-top: 1.2rem; }
+.textbook-create summary { font-weight: 700; }
+.textbook-detail { margin-top: 1rem; padding: .9rem; border: 1px solid #cbd8f2; border-radius: .8rem; background: #f9fbff; }
+.detail-top { display: flex; justify-content: space-between; align-items: center; gap: .8rem; margin-bottom: .75rem; }
+.detail-top h3 { font-size: 1rem; }
+.textbook-detail-content { display: grid; grid-template-columns: minmax(6rem, 10rem) 1fr; gap: 1rem; align-items: start; }
+.textbook-detail-content > img, .detail-cover { width: 100%; max-height: 15rem; aspect-ratio: 3 / 4; object-fit: cover; border-radius: .55rem; background: #eef2f8; }
+.textbook-detail-content h3 { margin-top: .45rem; }
+.textbook-detail-content p { margin-top: .3rem; color: var(--muted); }
+.textbook-detail-content .book-price { color: #a33d2c; font-size: 1.2rem; }
+.handover { margin-top: .65rem; padding: .55rem .65rem; border-left: 3px solid #247a61; border-radius: .35rem; background: #eaf7f2; }
+.handover strong { font-size: .85rem; color: #1b654f; }
+.handover p { color: #405a55; font-size: .81rem; }
 footer { padding: 1.8rem 0; font-size: .83rem; }
 .planner-intro { color: var(--muted); margin: -.5rem 0 1rem; }
 .planner-import, .planner-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .8rem 0; }
@@ -144,6 +180,10 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   nav { gap: .15rem; }
   nav button { font-size: .81rem; padding-inline: .15rem; }
   nav button span { display: block; margin-right: 0; }
+  .textbook-detail-content { grid-template-columns: 5.5rem 1fr; gap: .7rem; }
+  .textbook-detail-content > img, .detail-cover { max-height: 8rem; }
+  .textbook-views { width: 100%; }
+  .textbook-views button { flex: 1; padding-inline: .4rem; font-size: .82rem; }
   .planner-toolbar { align-items: stretch; flex-direction: column; }
   .planner-toolbar label, .planner-toolbar button { width: 100%; }
 }

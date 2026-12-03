@@ -1,6 +1,6 @@
 """Structured campus tools and community operations."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .models import Booking, Classrooms, LostSearch, LostWrite, Schedule
 
@@ -82,11 +82,11 @@ def book_study_room(db, args: Booking):
 
 
 def public_booking(row):
-    return {key: row[key] for key in row.keys() if key != "student_id"}
+    return {key: value for key, value in dict(row).items() if key != "student_id"}
 
 
 def campus_now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M")
 
 
 def create_booking(db, args):
@@ -109,7 +109,10 @@ def create_booking(db, args):
 
 
 def public_lost_item(row):
-    return {key: row[key] for key in row.keys() if key not in {"student_id", "claimant"}}
+    return {
+        key: value for key, value in dict(row).items()
+        if key not in {"student_id", "claimant"}
+    }
 
 
 def search_lost_and_found(db, args: LostSearch):

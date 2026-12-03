@@ -49,6 +49,25 @@ CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id),
     student_id TEXT NOT NULL, body TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS textbook_listings (
+    id INTEGER PRIMARY KEY, seller_id TEXT NOT NULL, title TEXT NOT NULL, course_code TEXT NOT NULL,
+    isbn TEXT, condition TEXT NOT NULL, price NUMERIC NOT NULL CHECK(price >= 0),
+    pickup_area TEXT NOT NULL, cover_image TEXT,
+    status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','reserved','sold')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS textbook_search ON textbook_listings(status, course_code, title);
+CREATE TABLE IF NOT EXISTS textbook_reservations (
+    id INTEGER PRIMARY KEY, listing_id INTEGER NOT NULL REFERENCES textbook_listings(id),
+    buyer_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','cancelled','released','completed')),
+    reserved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    completed_at TEXT, handover_summary TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_textbook_reservation
+    ON textbook_reservations(listing_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS textbook_reservation_buyer
+    ON textbook_reservations(buyer_id, status, reserved_at);
 """
 
 CLASSROOMS = (
@@ -104,3 +123,17 @@ class Store:
                 "(1,'demo-002','欢迎来到星云大学广场','一起分享学习计划与校园活动。')"
             )
             db.execute("INSERT OR IGNORE INTO post_tags VALUES (1,'校园生活')")
+            db.execute(
+                """INSERT OR IGNORE INTO textbook_listings
+                   (id,seller_id,title,course_code,isbn,condition,price,pickup_area,status) VALUES
+                   (1,'demo-002','大学英语（第三版）','ENG101','9787040553912','good',18,'星图图书馆','available'),
+                   (2,'demo-001','高等数学上册','MATH101','9787040396633','fair',12,'星轨教学楼','reserved'),
+                   (3,'demo-002','计算机科学导论','CS100',NULL,'like_new',25,'晨光教学楼','sold')"""
+            )
+            db.execute(
+                """INSERT OR IGNORE INTO textbook_reservations
+                   (id,listing_id,buyer_id,status,completed_at,handover_summary) VALUES
+                   (1,2,'demo-002','active',NULL,NULL),
+                   (2,3,'demo-001','completed',strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                    '买家 demo-001 已在晨光教学楼与卖家 demo-002 完成交接。')"""
+            )

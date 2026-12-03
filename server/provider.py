@@ -69,7 +69,7 @@ class Provider:
             function = calls[0]["function"]
             args = json.loads(function["arguments"])
             if not isinstance(args, dict):
-                raise ValueError("expected argument object")
+                raise TypeError("expected argument object")
             return function["name"], args
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
             raise ProviderError("invalid model tool response") from exc
