@@ -210,3 +210,46 @@ class Post(Comment):
     @classmethod
     def filter_tags(cls, tags):
         return list(dict.fromkeys(moderate(tag) for tag in tags))
+
+
+class TextbookListing(Request):
+    seller_id: Actor
+    title: Short
+    course_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    isbn: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=17)] | None = None
+    condition: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    price: Annotated[Decimal, Field(ge=0, le=100000, max_digits=8, decimal_places=2)]
+    pickup_area: Short
+    cover_image: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048)] | None = None
+
+    @field_validator("isbn", "cover_image", mode="before")
+    @classmethod
+    def empty_optional_text(cls, value):
+        return None if value == "" else value
+
+    @field_validator("title", "course_code", "condition", "pickup_area")
+    @classmethod
+    def filter_listing_text(cls, text):
+        return moderate(text)
+
+    @field_validator("isbn")
+    @classmethod
+    def valid_isbn_characters(cls, isbn):
+        if isbn is not None and not re.fullmatch(r"[0-9Xx-]+", isbn):
+            raise ValueError("ISBN 只能包含数字、连字符或 X。")
+        return isbn
+
+    @field_validator("cover_image")
+    @classmethod
+    def valid_cover_image(cls, image):
+        if image is not None and not image.startswith(("https://", "http://")):
+            raise ValueError("封面图片请使用 http 或 https 图片地址。")
+        return image
+
+
+class TextbookReservation(Request):
+    buyer_id: Actor
+
+
+class TextbookSeller(Request):
+    seller_id: Actor

@@ -1,6 +1,6 @@
 import pytest
 
-from server.knowledge import Knowledge, REFUSAL
+from server.knowledge import REFUSAL, Knowledge
 from server.provider import Provider
 from server.store import Store
 
