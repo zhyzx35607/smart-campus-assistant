@@ -9,9 +9,30 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from .agent import Agent
-from .models import Chat, Comment, Like, Post
+from .models import (
+    Chat,
+    Comment,
+    Like,
+    LostClaimCreate,
+    LostClaimDecision,
+    LostFoundCreate,
+    LostFoundSearch,
+    LostHandoff,
+    Post,
+)
 from .provider import Provider
-from .services import ToolError, add_comment, create_post, like_post, list_posts
+from .services import (
+    ToolError,
+    add_comment,
+    complete_lost_handoff,
+    create_lost_claim,
+    create_lost_found_item,
+    create_post,
+    decide_lost_claim,
+    like_post,
+    list_posts,
+    search_lost_found,
+)
 from .store import Store
 
 
@@ -52,6 +73,49 @@ def create_app(db_path=None, provider=None):
             return agent.dispatch(name, arguments)
         except ValidationError as exc:
             raise HTTPException(422, detail=exc.errors(include_context=False, include_input=False)) from exc
+
+    @application.get("/api/lost-found/items")
+    def lost_found_items(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        query: str | None = Query(default=None, max_length=100),
+        area: str | None = Query(default=None, max_length=100),
+        from_date: str | None = None,
+        to_date: str | None = None,
+        status: str | None = Query(default=None),
+    ):
+        try:
+            args = LostFoundSearch.model_validate({
+                "student_id": student_id,
+                "query": query,
+                "area": area,
+                "from_date": from_date,
+                "to_date": to_date,
+                "status": status,
+            })
+        except ValidationError as exc:
+            raise HTTPException(422, detail=exc.errors(include_context=False, include_input=False)) from exc
+        with store.connection(write=True) as db:
+            return search_lost_found(db, args)
+
+    @application.post("/api/lost-found/items", status_code=201)
+    def lost_found_create(args: LostFoundCreate):
+        with store.connection(write=True) as db:
+            return create_lost_found_item(db, args)
+
+    @application.post("/api/lost-found/items/{item_id}/claims", status_code=201)
+    def lost_found_claim(item_id: int, args: LostClaimCreate):
+        with store.connection(write=True) as db:
+            return create_lost_claim(db, item_id, args)
+
+    @application.post("/api/lost-found/claims/{claim_id}/decision")
+    def lost_found_decision(claim_id: int, args: LostClaimDecision):
+        with store.connection(write=True) as db:
+            return decide_lost_claim(db, claim_id, args)
+
+    @application.post("/api/lost-found/items/{item_id}/handoff")
+    def lost_found_handoff(item_id: int, args: LostHandoff):
+        with store.connection(write=True) as db:
+            return complete_lost_handoff(db, item_id, args)
 
     @application.get("/api/community/posts")
     def community(tag: str | None = Query(default=None, min_length=1, max_length=20)):

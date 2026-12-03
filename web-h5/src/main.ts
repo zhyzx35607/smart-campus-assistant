@@ -1,5 +1,6 @@
 import { chat, isOffline, tool } from './api'
 import type { ChatReply, Fields, Row } from './demo'
+import { mountLostFound } from './lost_found'
 import {
   exportCalendar, findStudySuggestions, mondayOf, newId, overlappingClasses, parseTimetableCsv,
   validTime,
@@ -142,24 +143,7 @@ app.innerHTML = `
     </section>
     <section class="panel" id="lost" hidden>
       <h2>失物广场</h2>
-      <form id="lost-search" class="fields">
-        <label>关键词<input name="query" placeholder="搜索物品或地点"></label>
-        <label>状态<select name="status">
-          <option value="">全部</option><option value="open">待认领</option><option value="claimed">待核销</option><option value="resolved">已核销</option>
-        </select></label>
-        <button>搜索失物</button>
-      </form>
-      <details><summary>发布失物或招领信息</summary>
-        <form id="lost-post" class="fields">
-          <label>类别<select name="kind"><option value="lost">寻物</option><option value="found">招领</option></select></label>
-          <label>物品名称<input name="title" maxlength="80" required></label>
-          <label>地点<input name="location" maxlength="100" required></label>
-          <label class="wide">物品描述<textarea name="description" rows="3" maxlength="500" required></textarea></label>
-          <button>发布</button>
-        </form>
-      </details>
-      <div id="lost-action" role="status"></div>
-      <div id="lost-results" role="status"></div>
+      <div id="lost-app"></div>
     </section>
   </main>
   <footer>星云大学 · Nebula University</footer>
@@ -167,6 +151,7 @@ app.innerHTML = `
 
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
+const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
     const input = String(value).trim()
@@ -455,24 +440,6 @@ form('booking-form', 'booking-action', async (element) => {
 
 find('refresh-booking').addEventListener('click', bookings)
 
-async function searchLost() {
-  const name = 'search_lost_and_found'
-  const result = await tool(name, values(find<HTMLFormElement>('lost-search')))
-  find('lost-results').innerHTML = cards(name, result.items, true)
-}
-
-form('lost-search', 'lost-results', searchLost)
-form('lost-post', 'lost-action', async (element) => {
-  const result = await tool('post_lost_item', { ...values(element), action: 'post', student_id: student() })
-  status('lost-action', '已发布失物信息。')
-  const matches = result.items ?? result.matches
-  if (matches?.length) {
-    find('lost-action').insertAdjacentHTML('beforeend', '<h3>可能匹配的物品</h3>' + cards('search_lost_and_found', matches))
-  }
-  element.reset()
-  await searchLost()
-})
-
 function handleAction(container: string, output: string, callback: (dataset: DOMStringMap) => Promise<void>) {
   find(container).addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]')
@@ -494,12 +461,6 @@ handleAction('booking-results', 'booking-action', async ({ act, id, version }) =
   await bookings()
 })
 
-handleAction('lost-results', 'lost-action', async ({ act, id, version }) => {
-  await tool('post_lost_item', { action: act, item_id: Number(id), version: Number(version), student_id: student() })
-  status('lost-action', act === 'claim' ? '已提交认领。' : '已核销。')
-  await searchLost()
-})
-
 async function show(section: string) {
   for (const [id] of tabs) {
     find(id).hidden = section !== id
@@ -508,11 +469,16 @@ async function show(section: string) {
   if (section === 'booking') await bookings()
   if (section === 'lost') {
     try {
-      await searchLost()
+      await lostFound.refresh()
     } catch (error) {
-      status('lost-results', error instanceof Error ? error.message : '失物信息加载失败。', true)
+      const message = error instanceof Error ? error.message : '失物信息加载失败。'
+      find('lf-message').innerHTML = `<p class="notice error">${text(message)}</p>`
     }
   }
+  const url = new URL(location.href)
+  if (section === 'lost') url.searchParams.set('route', 'lost-found')
+  else if (url.searchParams.get('route') === 'lost-found') url.searchParams.delete('route')
+  history.replaceState(null, '', url)
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
@@ -524,4 +490,4 @@ find('student').addEventListener('change', () => {
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab)
 })
-void show('chat')
+void show(new URLSearchParams(location.search).get('route') === 'lost-found' ? 'lost' : 'chat')

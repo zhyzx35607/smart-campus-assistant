@@ -65,9 +65,16 @@ const rooms = [
 ]
 
 const seedItems = [
-  { id: 1, title: '蓝色保温杯', description: '杯身有一枚星形贴纸。', location: '星云图书馆', kind: 'found', status: 'open', student_id: 'demo-002', version: 1 },
-  { id: 2, title: '灰色笔袋', description: '内有两支黑色签字笔。', location: '星辰教学楼', kind: 'lost', status: 'open', student_id: 'demo-002', version: 1 },
+  { id: 1, title: '蓝色保温杯', description: '杯身有一枚星形贴纸。', area: '图书馆', location: '星图图书馆二楼阅览区', category: '水杯', occurred_at: localDateTime(3), created_at: localDateTime(3), contact_preference: 'public_location', contact_detail: '星图图书馆服务台代为联系', kind: 'found', status: 'open', student_id: 'demo-002', version: 1 },
+  { id: 2, title: '灰色笔袋', description: '内有两支黑色签字笔。', area: '教学楼', location: '星轨教学楼 204 教室', category: '文具', occurred_at: localDateTime(1), created_at: localDateTime(1), contact_preference: 'campus_security', contact_detail: '请通过校园保卫处联系', kind: 'lost', status: 'open', student_id: 'demo-002', version: 1 },
 ]
+
+function localDateTime(daysAgo = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() - daysAgo)
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 16)
+}
 
 const weekNumber = (date: string) => new Date(date + 'T12:00:00').getDay() || 7
 export const overlaps = (firstStart: string, firstEnd: string, secondStart: string, secondEnd: string) =>
@@ -93,10 +100,144 @@ function dateRange(fields: Fields) {
 export interface DemoState {
   bookings: Row[]
   lostItems: Row[]
+  lostClaims: Row[]
 }
 
 export function initialState(): DemoState {
-  return { bookings: [], lostItems: seedItems.map((item) => ({ ...item })) }
+  return { bookings: [], lostItems: seedItems.map((item) => ({ ...item })), lostClaims: [] }
+}
+
+function ensureLostClaims(state: DemoState) {
+  state.lostClaims ??= []
+  return state.lostClaims
+}
+
+function lostStatus(item: Row, claims: Row[]) {
+  if (item.status === 'resolved') return 'resolved'
+  if (item.status === 'claimed') {
+    const claim = claims.find((entry) => Number(entry.item_id) === Number(item.id) && ['pending', 'approved', 'completed'].includes(String(entry.status)))
+    return claim?.status === 'approved' || claim?.status === 'completed' ? 'handoff' : 'pending_review'
+  }
+  const created = Date.parse(String(item.created_at ?? ''))
+  if (item.status === 'open' && Number.isFinite(created) && Date.now() - created > 30 * 24 * 60 * 60 * 1000) return 'expired'
+  return item.status === 'expired' ? 'expired' : 'open'
+}
+
+function lostItemView(item: Row, studentId: string, state: DemoState) {
+  const claims = ensureLostClaims(state)
+  const owner = item.student_id === studentId
+  const activeClaim = claims.find((claim) => Number(claim.item_id) === Number(item.id) && ['pending', 'approved', 'completed'].includes(String(claim.status)))
+  const myClaim = activeClaim?.claimant_id === studentId ? {
+    id: activeClaim.id,
+    question: activeClaim.question,
+    status: activeClaim.status,
+    ...(activeClaim.status === 'approved' || activeClaim.status === 'completed' ? { contact_detail: activeClaim.contact_detail } : {}),
+  } : null
+  const claimRequests = owner ? claims.filter((claim) => Number(claim.item_id) === Number(item.id)).map((claim) => ({
+    id: claim.id,
+    claimant_id: claim.claimant_id,
+    question: claim.question,
+    status: claim.status,
+  })) : []
+  const approved = activeClaim && ['approved', 'completed'].includes(String(activeClaim.status))
+  const { contact_detail: _privateContact, student_id: _ownerId, ...publicFields } = item
+  return {
+    ...publicFields,
+    area: item.area ?? '校园其他区域',
+    category: item.category ?? '其他',
+    occurred_at: item.occurred_at ?? item.created_at,
+    contact_preference: item.contact_preference ?? 'in_app',
+    status: lostStatus(item, claims),
+    is_owner: owner,
+    my_claim: myClaim,
+    claim_requests: claimRequests,
+    contact_exchange: approved ? {
+      owner: item.contact_detail ?? '通过校园服务台联系',
+      claimant: activeClaim.contact_detail ?? '通过校园服务台联系',
+    } : null,
+  }
+}
+
+export function demoListLostFoundItems(fields: Fields, state: DemoState) {
+  const query = String(fields.query ?? '').trim().toLocaleLowerCase()
+  const studentId = String(fields.student_id ?? '')
+  const items = state.lostItems.filter((item) => {
+    const status = lostStatus(item, ensureLostClaims(state))
+    const date = String(item.occurred_at ?? item.created_at ?? '').slice(0, 10)
+    return (!fields.status || status === fields.status) &&
+      (!fields.area || item.area === fields.area) &&
+      (!fields.from_date || date >= String(fields.from_date)) &&
+      (!fields.to_date || date <= String(fields.to_date)) &&
+      [item.title, item.description, item.area, item.location, item.category].join(' ').toLocaleLowerCase().includes(query)
+  }).map((item) => lostItemView(item, studentId, state))
+  return { items }
+}
+
+export function demoCreateLostFoundItem(fields: Fields, state: DemoState) {
+  const student_id = required(fields.student_id)
+  const title = required(fields.title)
+  const description = required(fields.description)
+  const kind = required(fields.kind)
+  if (kind !== 'lost' && kind !== 'found') throw Error('请选择寻物或招领。')
+  const occurred_at = required(fields.occurred_at)
+  if (Number.isNaN(Date.parse(occurred_at))) throw Error('请选择有效的物品时间。')
+  const item: Row = {
+    id: nextId(state.lostItems), student_id, kind, title, description,
+    category: required(fields.category), area: required(fields.area), location: required(fields.location),
+    occurred_at, created_at: new Date().toISOString(), photo_data: fields.photo_data,
+    contact_preference: required(fields.contact_preference), contact_detail: fields.contact_detail,
+    status: 'open', version: 1,
+  }
+  state.lostItems.unshift(item)
+  return { item: lostItemView(item, student_id, state) }
+}
+
+export function demoCreateLostFoundClaim(itemId: number, fields: Fields, state: DemoState) {
+  const student_id = required(fields.student_id)
+  const item = state.lostItems.find((candidate) => Number(candidate.id) === itemId)
+  if (!item) throw Error('没有找到这条物品登记。')
+  if (item.student_id === student_id) throw Error('不能申请认领自己发布的登记。')
+  if (lostStatus(item, ensureLostClaims(state)) !== 'open') throw Error('该登记当前不接受认领。')
+  const question = required(fields.question)
+  const claims = ensureLostClaims(state)
+  const claim = {
+    id: nextId(claims), item_id: itemId, claimant_id: student_id, question,
+    contact_detail: fields.contact_detail, status: 'pending',
+  }
+  claims.push(claim)
+  item.status = 'claimed'
+  item.version = Number(item.version ?? 1) + 1
+  return { claim: { ...claim, contact_detail: undefined }, item: lostItemView(item, student_id, state) }
+}
+
+export function demoDecideLostFoundClaim(claimId: number, fields: Fields, state: DemoState) {
+  const student_id = required(fields.student_id)
+  const decision = required(fields.decision)
+  if (decision !== 'approve' && decision !== 'reject') throw Error('请选择批准或拒绝。')
+  const claim = ensureLostClaims(state).find((entry) => Number(entry.id) === claimId)
+  if (!claim) throw Error('没有找到这条认领申请。')
+  const item = state.lostItems.find((candidate) => Number(candidate.id) === Number(claim.item_id))
+  if (!item || item.student_id !== student_id) throw Error('只有发布者可以审核认领申请。')
+  if (claim.status !== 'pending') throw Error('这条申请已经处理。')
+  claim.status = decision === 'approve' ? 'approved' : 'rejected'
+  item.status = decision === 'approve' ? 'claimed' : 'open'
+  item.version = Number(item.version ?? 1) + 1
+  return {
+    claim: { ...claim, ...(decision === 'approve' ? {} : { contact_detail: undefined }) },
+    item: lostItemView(item, student_id, state),
+  }
+}
+
+export function demoCompleteLostFoundHandoff(itemId: number, fields: Fields, state: DemoState) {
+  const student_id = required(fields.student_id)
+  const item = state.lostItems.find((candidate) => Number(candidate.id) === itemId)
+  if (!item) throw Error('没有找到这条物品登记。')
+  const claim = ensureLostClaims(state).find((entry) => Number(entry.item_id) === itemId && entry.status === 'approved')
+  if (!claim || (item.student_id !== student_id && claim.claimant_id !== student_id)) throw Error('只有双方可以确认交接。')
+  item.status = 'resolved'
+  claim.status = 'completed'
+  item.version = Number(item.version ?? 1) + 1
+  return { item: lostItemView(item, student_id, state) }
 }
 
 function findForUpdate(items: Row[], id?: string | number, version?: string | number) {

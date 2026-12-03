@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .knowledge import POLICY_SCHEMA, seed_policies
@@ -33,8 +34,21 @@ CREATE TABLE IF NOT EXISTS lost_items (
     id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, title TEXT NOT NULL,
     description TEXT NOT NULL, location TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('lost','found')),
     status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','claimed','resolved')),
-    claimant TEXT, version INTEGER NOT NULL DEFAULT 1
+    claimant TEXT, version INTEGER NOT NULL DEFAULT 1,
+    category TEXT NOT NULL DEFAULT '其他', area TEXT NOT NULL DEFAULT '校园其他区域',
+    occurred_at TEXT NOT NULL DEFAULT '2026-01-01T00:00:00', photo_data TEXT,
+    contact_preference TEXT NOT NULL DEFAULT '应用内沟通', contact_detail TEXT,
+    created_at TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL DEFAULT '',
+    is_expired INTEGER NOT NULL DEFAULT 0 CHECK(is_expired IN (0,1))
 );
+CREATE TABLE IF NOT EXISTS lost_claims (
+    id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES lost_items(id),
+    claimant_id TEXT NOT NULL, question TEXT NOT NULL, contact_detail TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','expired')),
+    version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_lost_claim ON lost_claims(item_id)
+    WHERE status IN ('pending','approved');
 CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL
 );
@@ -90,17 +104,57 @@ class Store:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA + POLICY_SCHEMA)
         with self.connection(write=True) as db:
+            migrate_lost_items(db)
             db.executemany("INSERT OR IGNORE INTO classrooms VALUES (?, ?, ?, ?)", CLASSROOMS)
             db.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)", ROOMS)
             db.executemany("INSERT OR IGNORE INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", SCHEDULE)
             seed_policies(db)
+            created_at = datetime.now(UTC)
+            expires_at = created_at + timedelta(days=30)
             db.execute(
-                "INSERT OR IGNORE INTO lost_items (id,student_id,title,description,location,kind) VALUES "
-                "(1,'demo-002','蓝色笔记本','封面有星形贴纸','星图图书馆','found'),"
-                "(2,'demo-002','银色水杯','杯套带深蓝色挂绳','星轨教学楼','lost')"
+                """INSERT OR IGNORE INTO lost_items
+                   (id,student_id,title,description,location,kind,category,area,occurred_at,
+                    contact_preference,created_at,expires_at) VALUES
+                   (1,'demo-002','蓝色笔记本','封面有星形贴纸','星图图书馆','found','书籍',
+                    '图书馆','2026-12-02T13:30:00','通过校园平台联系',?,?),
+                   (2,'demo-002','银色水杯','杯套带深蓝色挂绳','星轨教学楼','lost','水杯',
+                    '星轨教学楼','2026-12-01T10:00:00','校内公共地点交接',?,?)""",
+                (created_at.isoformat(timespec="seconds"), expires_at.isoformat(timespec="seconds"),
+                 created_at.isoformat(timespec="seconds"), expires_at.isoformat(timespec="seconds")),
             )
             db.execute(
                 "INSERT OR IGNORE INTO posts VALUES "
                 "(1,'demo-002','欢迎来到星云大学广场','一起分享学习计划与校园活动。')"
             )
             db.execute("INSERT OR IGNORE INTO post_tags VALUES (1,'校园生活')")
+
+
+def migrate_lost_items(db):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(lost_items)")}
+    additions = {
+        "category": "TEXT NOT NULL DEFAULT '其他'",
+        "area": "TEXT NOT NULL DEFAULT '校园其他区域'",
+        "occurred_at": "TEXT NOT NULL DEFAULT '2026-01-01T00:00:00'",
+        "photo_data": "TEXT",
+        "contact_preference": "TEXT NOT NULL DEFAULT '应用内沟通'",
+        "contact_detail": "TEXT",
+        "created_at": "TEXT NOT NULL DEFAULT ''",
+        "expires_at": "TEXT NOT NULL DEFAULT ''",
+        "is_expired": "INTEGER NOT NULL DEFAULT 0 CHECK(is_expired IN (0,1))",
+    }
+    for name, definition in additions.items():
+        if name not in columns:
+            db.execute(f"ALTER TABLE lost_items ADD COLUMN {name} {definition}")
+
+    created_at = datetime.now(UTC)
+    expires_at = created_at + timedelta(days=30)
+    db.execute(
+        "UPDATE lost_items SET created_at = ?, expires_at = ? WHERE created_at = '' OR expires_at = ''",
+        (created_at.isoformat(timespec="seconds"), expires_at.isoformat(timespec="seconds")),
+    )
+    db.execute(
+        "UPDATE lost_items SET category = '书籍', area = '图书馆' WHERE id = 1 AND title = '蓝色笔记本'"
+    )
+    db.execute(
+        "UPDATE lost_items SET category = '水杯', area = '星轨教学楼' WHERE id = 2 AND title = '银色水杯'"
+    )

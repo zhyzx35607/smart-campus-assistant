@@ -1,4 +1,8 @@
-import { demoChat, demoTool, initialState, type ChatReply, type DemoState, type Fields, type ToolReply } from './demo'
+import {
+  demoChat, demoCompleteLostFoundHandoff, demoCreateLostFoundClaim, demoCreateLostFoundItem,
+  demoDecideLostFoundClaim, demoListLostFoundItems, demoTool, initialState,
+  type ChatReply, type DemoState, type Fields, type ToolReply,
+} from './demo'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
 const storageKey = 'nebula-campus-demo-v2'
@@ -8,8 +12,10 @@ function loadState(): DemoState {
   try {
     const raw = localStorage.getItem(storageKey)
     if (raw) {
-      const state = JSON.parse(raw)
-      if (Array.isArray(state.bookings) && Array.isArray(state.lostItems)) return state
+      const state = JSON.parse(raw) as Partial<DemoState>
+      if (Array.isArray(state.bookings) && Array.isArray(state.lostItems)) {
+        return { ...initialState(), ...state, lostClaims: Array.isArray(state.lostClaims) ? state.lostClaims : [] }
+      }
     }
   } catch {
     // Storage can be unavailable in a private browser session.
@@ -30,6 +36,96 @@ async function request<T>(path: string, payload: unknown): Promise<T> {
     throw Error(typeof problem?.detail === 'string' ? problem.detail : `请求未完成（${response.status}）。`)
   }
   return response.json()
+}
+
+async function read<T>(path: string): Promise<T> {
+  const response = await fetch(baseUrl + path)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `请求未完成（${response.status}）。`)
+  }
+  return response.json()
+}
+
+async function saveDemo<T>(update: () => T): Promise<T> {
+  const run = () => {
+    try {
+      if (localStorage.getItem(storageKey) !== null) state = loadState()
+    } catch {
+      // Continue with in-memory demo state.
+    }
+    const result = update()
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(state))
+    } catch {
+      // This session still retains the updated state.
+    }
+    return result
+  }
+  return typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request(storageKey, run)
+    : run()
+}
+
+export interface LostFoundFilters {
+  query?: string
+  area?: string
+  from_date?: string
+  to_date?: string
+  status?: string
+}
+
+export interface LostFoundClaim {
+  id: number
+  question: string
+  status: string
+  claimant_id?: string
+  contact_detail?: string
+}
+
+export interface LostFoundItem extends Record<string, string | number | boolean | object | null | undefined> {
+  id: number
+  kind: 'lost' | 'found'
+  title: string
+  description: string
+  category: string
+  area: string
+  location: string
+  occurred_at: string
+  photo_data?: string
+  contact_preference: string
+  status: 'open' | 'pending_review' | 'handoff' | 'resolved' | 'expired' | string
+  is_owner: boolean
+  my_claim?: LostFoundClaim | null
+  claim_requests?: LostFoundClaim[]
+  contact_exchange?: { owner?: string; claimant?: string } | null
+}
+
+export async function listLostFoundItems(student_id: string, filters: LostFoundFilters = {}) {
+  if (isOffline) return demoListLostFoundItems({ ...filters, student_id }, state) as { items: LostFoundItem[] }
+  const params = new URLSearchParams({ student_id })
+  Object.entries(filters).forEach(([name, value]) => { if (value) params.set(name, value) })
+  return read<{ items: LostFoundItem[] }>(`/api/lost-found/items?${params}`)
+}
+
+export async function createLostFoundItem(fields: Fields) {
+  if (isOffline) return saveDemo(() => demoCreateLostFoundItem(fields, state))
+  return request<{ item: LostFoundItem }>('/api/lost-found/items', fields)
+}
+
+export async function createLostFoundClaim(itemId: number, fields: Fields) {
+  if (isOffline) return saveDemo(() => demoCreateLostFoundClaim(itemId, fields, state))
+  return request<{ item: LostFoundItem; claim: LostFoundClaim }>(`/api/lost-found/items/${itemId}/claims`, fields)
+}
+
+export async function decideLostFoundClaim(claimId: number, fields: Fields) {
+  if (isOffline) return saveDemo(() => demoDecideLostFoundClaim(claimId, fields, state))
+  return request<{ item: LostFoundItem; claim: LostFoundClaim }>(`/api/lost-found/claims/${claimId}/decision`, fields)
+}
+
+export async function completeLostFoundHandoff(itemId: number, fields: Fields) {
+  if (isOffline) return saveDemo(() => demoCompleteLostFoundHandoff(itemId, fields, state))
+  return request<{ item: LostFoundItem }>(`/api/lost-found/items/${itemId}/handoff`, fields)
 }
 
 export async function chat(message: string, student_id: string): Promise<ChatReply> {
