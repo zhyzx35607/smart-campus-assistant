@@ -63,6 +63,25 @@ CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id),
     student_id TEXT NOT NULL, body TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS textbook_listings (
+    id INTEGER PRIMARY KEY, seller_id TEXT NOT NULL, title TEXT NOT NULL, course_code TEXT NOT NULL,
+    isbn TEXT, condition TEXT NOT NULL, price NUMERIC NOT NULL CHECK(price >= 0),
+    pickup_area TEXT NOT NULL, cover_image TEXT,
+    status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','reserved','sold')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS textbook_search ON textbook_listings(status, course_code, title);
+CREATE TABLE IF NOT EXISTS textbook_reservations (
+    id INTEGER PRIMARY KEY, listing_id INTEGER NOT NULL REFERENCES textbook_listings(id),
+    buyer_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','cancelled','released','completed')),
+    reserved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    completed_at TEXT, handover_summary TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_textbook_reservation
+    ON textbook_reservations(listing_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS textbook_reservation_buyer
+    ON textbook_reservations(buyer_id, status, reserved_at);
 """
 
 CLASSROOMS = (

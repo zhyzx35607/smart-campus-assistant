@@ -1,20 +1,35 @@
-import { chat, isOffline, tool } from './api'
+import { chat, isOffline, textbookRequest, tool } from './api'
+import type { Textbook, TextbookReservationView } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
+import {
+  dailyMinutes as assignmentDailyMinutes, exportAssignmentCalendar, newAssignmentId, parseAssignmentCsv,
+  planAssignments, remainingMinutes, unscheduledWork, validDate,
+} from './assignment_planner'
+import type { Assignment, AssignmentBlock } from './assignment_planner'
 import {
   exportCalendar, findStudySuggestions, mondayOf, newId, overlappingClasses, parseTimetableCsv,
   validTime,
 } from './timetable_planner'
 import type { ClassMeeting, PlannerData, StudySuggestion } from './timetable_planner'
+import {
+  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
+} from './semester_calendar'
+import type {
+  CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions,
+} from './semester_calendar'
 import './style.css'
 
 const tabs = [
   ['chat', '问答', '✦'],
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
+  ['assignments', '作业计划', '✓'],
+  ['class-calendar', '日历导入', '▣'],
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['lost', '失物广场', '⌕'],
+  ['textbooks', '二手教材', '📚'],
 ]
 
 const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -25,6 +40,37 @@ const localDate = new Date()
 localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset())
 const today = localDate.toISOString().slice(0, 10)
 const plannerStorageKey = 'nebula-study-planner-v1'
+const assignmentStorageKey = 'nebula-assignment-planner-v1'
+
+interface AssignmentPlannerData {
+  assignments: Assignment[]
+  blocks: AssignmentBlock[]
+  dailyMinutes: number
+}
+
+function loadAssignmentPlanner(): AssignmentPlannerData {
+  try {
+    const saved = localStorage.getItem(assignmentStorageKey)
+    if (saved) {
+      const data = JSON.parse(saved) as AssignmentPlannerData
+      if (Array.isArray(data.assignments) && Array.isArray(data.blocks)) {
+        return { assignments: data.assignments, blocks: data.blocks, dailyMinutes: Number(data.dailyMinutes) || 90 }
+      }
+    }
+  } catch {
+    // Start fresh when browser storage is empty or invalid.
+  }
+  return { assignments: [], blocks: [], dailyMinutes: 90 }
+}
+
+const assignmentPlanner = loadAssignmentPlanner()
+const saveAssignmentPlanner = () => {
+  try {
+    localStorage.setItem(assignmentStorageKey, JSON.stringify(assignmentPlanner))
+  } catch {
+    // Keep edits in memory if browser storage is unavailable.
+  }
+}
 
 function loadPlanner(): PlannerData {
   try {
@@ -63,7 +109,7 @@ app.innerHTML = `
   </div></header>
   <main>
     <section class="hero"><div><h1>校园助手</h1><p>查规章、看课表、找教室，办理日常校务。</p></div>
-      <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示学号 demo-001</small></label>
+      <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示账号 demo-001 / demo-002，可切换买家和卖家</small></label>
     </section>
     <nav aria-label="校园服务">${tabs.map(([id, name, symbol]) =>
       `<button type="button" data-tab="${id}" aria-controls="${id}"><span aria-hidden="true">${symbol}</span>${name}</button>`,
@@ -122,6 +168,79 @@ app.innerHTML = `
         </table>
       </div>
     </section>
+    <section class="panel" id="assignments" hidden>
+      <h2>作业与每日学习计划</h2>
+      <p class="planner-intro">按截止日期安排剩余工作。计划保存在此浏览器中；已完成的工作不会再次安排。</p>
+      <form id="assignment-form" class="fields assignment-entry">
+        <label>作业名称<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
+        <label>截止日期<input name="deadline" type="date" min="${today}" required value="${today}"></label>
+        <label>预计总时长（分钟）<input name="estimated_minutes" type="number" min="1" step="1" required placeholder="180"></label>
+        <button>添加作业</button>
+      </form>
+      <form id="assignment-import" class="planner-import">
+        <label>作业 CSV 文件<input type="file" name="assignments" accept=".csv,text/csv" required></label>
+        <button class="secondary">导入作业</button>
+      </form>
+      <div id="assignment-status" role="status" aria-live="polite"></div>
+      <div class="assignment-toolbar">
+        <label>每天可学习（分钟）<input id="assignment-daily-minutes" type="number" min="1" step="1" value="${assignmentPlanner.dailyMinutes}"></label>
+        <div class="assignment-actions">
+          <button type="button" id="replan-assignments">重新安排剩余工作</button>
+          <button type="button" class="secondary" id="export-assignment-calendar">导出 iCalendar</button>
+          <button type="button" class="secondary" id="print-assignment-checklist">打印清单</button>
+        </div>
+      </div>
+      <h3>作业清单 · 按截止日期</h3>
+      <div id="assignment-list" class="results"></div>
+      <div id="assignment-unscheduled" role="status" aria-live="polite"></div>
+      <h3>每日工作块</h3>
+      <div id="assignment-blocks" class="assignment-blocks"></div>
+    </section>
+    <section class="panel" id="class-calendar" hidden>
+      <h2>课表转手机日历</h2>
+      <p class="calendar-intro">导入课程 CSV，设置学期与时区，检查每周或整学期安排后下载 .ics 文件。</p>
+      <form id="calendar-upload" class="planner-import">
+        <label>课程 CSV 文件<input id="calendar-file" type="file" accept=".csv,text/csv" required></label>
+      </form>
+      <div id="calendar-import-status" role="status"></div>
+      <form id="calendar-setup-form" hidden>
+        <h3>对应 CSV 列</h3>
+        <div id="calendar-column-mapping" class="fields calendar-fields"></div>
+        <h3>学期设置</h3>
+        <div class="fields calendar-fields calendar-term-fields">
+          <label>学期开始<input id="calendar-term-start" name="termStart" type="date" required></label>
+          <label>学期结束<input id="calendar-term-end" name="termEnd" type="date" required></label>
+          <label>教学周数<input id="calendar-week-count" name="teachingWeeks" type="number" min="1" max="52" value="16" required></label>
+          <label>时区<select id="calendar-timezone" name="timeZone" required></select></label>
+        </div>
+        <button id="build-calendar-preview">生成学期预览</button>
+      </form>
+      <section id="calendar-preview-area" hidden aria-label="学期日历预览">
+        <div id="calendar-boundaries" class="calendar-boundaries"></div>
+        <div class="calendar-preview-toolbar">
+          <div class="calendar-view-switch" aria-label="预览范围">
+            <button type="button" id="calendar-view-week" class="secondary" aria-pressed="true">每周</button>
+            <button type="button" id="calendar-view-semester" class="secondary" aria-pressed="false">整学期</button>
+          </div>
+          <label id="calendar-week-label">查看教学周<select id="calendar-week"></select></label>
+          <button type="button" id="download-semester-calendar">下载整学期日历 (.ics)</button>
+        </div>
+        <div id="calendar-download-status" role="status"></div>
+        <div id="calendar-preview" class="semester-preview" aria-live="polite"></div>
+        <section class="skipped-dates">
+          <h3>已跳过的日期</h3>
+          <div id="calendar-skipped-dates" role="status"></div>
+        </section>
+      </section>
+      <details class="calendar-reimport">
+        <summary>更新或重新导入课表</summary>
+        <ol>
+          <li>选择修订后的 CSV 并重新对应列，生成的新预览会替换当前预览。</li>
+          <li>下载新的 .ics 文件。</li>
+          <li>在手机日历中删除上次导入的课程日历，再导入新文件，避免重复事件。</li>
+        </ol>
+      </details>
+    </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
       <form id="classroom-form" class="fields">
@@ -144,6 +263,47 @@ app.innerHTML = `
     <section class="panel" id="lost" hidden>
       <h2>失物广场</h2>
       <div id="lost-app"></div>
+    </section>
+    <section class="panel" id="textbooks" hidden>
+      <div class="subheading textbook-heading"><div><h2>校园二手教材</h2><p>按课程或书名查找，预约后在校内约定地点当面交接。</p></div>
+        <div class="textbook-views" aria-label="教材视图">
+          <button type="button" class="secondary" data-book-view="search" aria-pressed="true">找教材</button>
+          <button type="button" class="secondary" data-book-view="mine" aria-pressed="false">我的发布</button>
+          <button type="button" class="secondary" data-book-view="reservations" aria-pressed="false">我的预约</button>
+        </div>
+      </div>
+      <div id="textbook-search-view">
+        <form id="textbook-search" class="fields textbook-search">
+          <label>书名或课程代码<input name="query" placeholder="例如：数据结构 / CS201"></label>
+          <label>状态<select name="status"><option value="">全部状态</option><option value="available">可预约</option><option value="reserved">已预约</option><option value="sold">已售出</option></select></label>
+          <button>搜索教材</button>
+        </form>
+        <div id="textbook-search-status" role="status"></div>
+        <div id="textbook-results" class="textbook-grid" role="list"></div>
+      </div>
+      <div id="textbook-mine-view" hidden>
+        <div class="subheading"><h3>我的发布</h3><button type="button" class="secondary" id="refresh-my-textbooks">刷新</button></div>
+        <div id="my-textbook-results" class="textbook-grid" role="list"></div>
+      </div>
+      <div id="textbook-reservations-view" hidden>
+        <div class="subheading"><h3>我的预约</h3><button type="button" class="secondary" id="refresh-textbook-reservations">刷新</button></div>
+        <div id="my-textbook-reservations" class="textbook-grid" role="list"></div>
+      </div>
+      <details class="textbook-create">
+        <summary>发布一本教材</summary>
+        <form id="textbook-create" class="fields">
+          <label>书名<input name="title" maxlength="100" required></label>
+          <label>课程代码<input name="course_code" maxlength="32" placeholder="例如 CS201" required></label>
+          <label>ISBN（可选）<input name="isbn" maxlength="20"></label>
+          <label>成色<select name="condition" required><option value="">请选择</option><option value="new">近全新</option><option value="good">良好</option><option value="fair">有使用痕迹</option></select></label>
+          <label>价格（元）<input name="price" type="number" min="0" step="0.01" required></label>
+          <label>校内交接地点<input name="pickup_area" maxlength="100" placeholder="例如图书馆东门" required></label>
+          <label class="wide">封面图片链接（可选）<input name="cover_image" type="url" placeholder="https://..."></label>
+          <button>发布教材</button>
+        </form>
+        <div id="textbook-create-status" role="status"></div>
+      </details>
+      <section id="textbook-detail" class="textbook-detail" aria-live="polite" hidden></section>
     </section>
   </main>
   <footer>星云大学 · Nebula University</footer>
@@ -371,6 +531,396 @@ find('export-calendar').addEventListener('click', () => {
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   status('planner-status', `已导出 ${weekStart} 这一周的课程和自习日历。`)
+})
+
+function renderAssignmentPlanner() {
+  assignmentPlanner.assignments.sort((a, b) => a.deadline.localeCompare(b.deadline) || a.title.localeCompare(b.title))
+  const byId = new Map(assignmentPlanner.assignments.map((assignment) => [assignment.id, assignment]))
+  const assignmentList = find('assignment-list')
+  assignmentList.innerHTML = assignmentPlanner.assignments.length ? assignmentPlanner.assignments.map((assignment) => {
+    const remaining = remainingMinutes(assignment, assignmentPlanner.blocks)
+    const completed = assignment.completedMinutes + assignmentPlanner.blocks
+      .filter((block) => block.assignmentId === assignment.id && block.completed)
+      .reduce((total, block) => total + block.minutes, 0)
+    return `<article class="result assignment-row" data-assignment="${text(assignment.id)}">
+      <div><strong>${text(assignment.title)}</strong><p>截止 ${text(assignment.deadline)} · 已完成 ${completed} / ${text(assignment.estimatedMinutes)} 分钟 · 剩余 ${remaining} 分钟</p></div>
+      <label>预计总时长（分钟）<input type="number" min="1" step="1" value="${text(assignment.estimatedMinutes)}" data-assignment-field="estimate" aria-label="${text(assignment.title)}预计总时长"></label>
+    </article>`
+  }).join('') : '<p class="notice">还没有作业。可手动添加或导入 CSV。</p>'
+
+  const pending = unscheduledWork(assignmentPlanner.assignments, assignmentPlanner.blocks)
+  const pendingLabels = pending.map(({ assignmentId, minutes }) => {
+    const assignment = byId.get(assignmentId)
+    return assignment ? `<li><strong>${text(assignment.title)}</strong>：${minutes} 分钟</li>` : ''
+  }).join('')
+  const lateMinutes = assignmentPlanner.blocks.filter((block) => !block.completed && Boolean(byId.get(block.assignmentId)?.deadline && byId.get(block.assignmentId)!.deadline < block.date))
+    .reduce((total, block) => total + block.minutes, 0)
+  const allocatedBeyondEstimate = assignmentPlanner.assignments.map((assignment) => {
+    const allocated = assignmentPlanner.blocks.filter((block) => block.assignmentId === assignment.id && !block.completed)
+      .reduce((total, block) => total + block.minutes, 0)
+    return Math.max(0, allocated - remainingMinutes(assignment, assignmentPlanner.blocks))
+  }).reduce((total, minutes) => total + minutes, 0)
+  const warningParts = []
+  if (pending.length) warningParts.push(`<p class="notice warning">尚有工作未安排，截止日前每日预算不足或尚未重新规划：</p><ul>${pendingLabels}</ul>`)
+  else warningParts.push('<p class="notice">剩余工作已安排或完成。</p>')
+  if (lateMinutes) warningParts.push(`<p class="notice warning">有 ${lateMinutes} 分钟的工作块安排在截止日期之后。</p>`)
+  if (allocatedBeyondEstimate) warningParts.push(`<p class="notice warning">当前工作块比剩余估计多 ${allocatedBeyondEstimate} 分钟；重新规划会按剩余估计重排。</p>`)
+  find('assignment-unscheduled').innerHTML = warningParts.join('')
+
+  const totals = assignmentDailyMinutes(assignmentPlanner.blocks, true)
+  const grouped = new Map<string, AssignmentBlock[]>()
+  for (const block of [...assignmentPlanner.blocks].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
+    const group = grouped.get(block.date) ?? []
+    group.push(block)
+    grouped.set(block.date, group)
+  }
+  find('assignment-blocks').innerHTML = grouped.size ? [...grouped.entries()].map(([date, blocks]) => {
+    const total = totals.get(date) ?? 0
+    const overBudget = total > assignmentPlanner.dailyMinutes
+    return `<section class="assignment-day ${overBudget ? 'over-budget' : ''}" data-day="${text(date)}">
+      <h4>${text(date)} <span>${total} / ${text(assignmentPlanner.dailyMinutes)} 分钟${overBudget ? ' · 超出每日预算' : ''}</span></h4>
+      ${blocks.map((block) => {
+        const assignment = byId.get(block.assignmentId)
+        if (!assignment) return ''
+        const late = block.date > assignment.deadline
+        return `<article class="assignment-block ${block.completed ? 'completed' : ''} ${late ? 'late' : ''}" data-block="${text(block.id)}" data-assignment-id="${text(block.assignmentId)}">
+          <div class="assignment-block-title"><span class="checklist-mark" aria-hidden="true">${block.completed ? '☑' : '☐'}</span><strong>${text(assignment.title)}</strong>${late ? '<span class="late-label">晚于截止日期</span>' : ''}${block.completed ? '<span class="done-label">已完成</span>' : ''}</div>
+          <label>日期<input type="date" min="${today}" value="${text(block.date)}" data-block-field="date" aria-label="${text(assignment.title)}工作日期" ${block.completed ? 'disabled' : ''}></label>
+          <label>时长（分钟）<input type="number" min="1" step="1" value="${text(block.minutes)}" data-block-field="minutes" aria-label="${text(assignment.title)}工作时长" ${block.completed ? 'disabled' : ''}></label>
+          <button type="button" class="secondary" data-complete-block="${text(block.id)}">${block.completed ? '恢复为未完成' : '标记完成'}</button>
+        </article>`
+      }).join('')}
+    </section>`
+  }).join('') : '<p class="notice">尚未生成每日工作块。添加作业后选择每日预算并重新规划。</p>'
+}
+
+find<HTMLInputElement>('assignment-daily-minutes').value = String(assignmentPlanner.dailyMinutes)
+renderAssignmentPlanner()
+
+form('assignment-form', 'assignment-status', async (element) => {
+  const fields = values(element)
+  const title = String(fields.title ?? '').trim()
+  const deadline = String(fields.deadline ?? '')
+  const estimatedMinutes = Number(fields.estimated_minutes)
+  if (!title || !validDate(deadline) || !Number.isInteger(estimatedMinutes) || estimatedMinutes < 1) {
+    throw Error('请填写作业名称、有效截止日期和正整数分钟数。')
+  }
+  assignmentPlanner.assignments.push({ id: newAssignmentId(), title, deadline, estimatedMinutes, completedMinutes: 0 })
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  status('assignment-status', '已添加作业。重新规划后会生成每日工作块。')
+  element.reset()
+  document.querySelector<HTMLInputElement>('#assignment-form [name="deadline"]')!.value = today
+})
+
+form('assignment-import', 'assignment-status', async (element) => {
+  const file = new FormData(element).get('assignments')
+  if (!(file instanceof File) || !file.size) throw Error('请选择 CSV 文件。')
+  assignmentPlanner.assignments = parseAssignmentCsv(await file.text())
+  assignmentPlanner.blocks = []
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  status('assignment-status', `已导入 ${assignmentPlanner.assignments.length} 项作业。`)
+  element.reset()
+})
+
+find('assignment-daily-minutes').addEventListener('change', (event) => {
+  const input = event.currentTarget as HTMLInputElement
+  const value = Number(input.value)
+  if (!Number.isInteger(value) || value < 1) {
+    status('assignment-status', '每日预算必须是正整数分钟数。', true)
+    input.value = String(assignmentPlanner.dailyMinutes)
+    return
+  }
+  assignmentPlanner.dailyMinutes = value
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  find('assignment-status').replaceChildren()
+})
+
+find('replan-assignments').addEventListener('click', () => {
+  const dailyInput = find<HTMLInputElement>('assignment-daily-minutes')
+  const budget = Number(dailyInput.value)
+  if (!Number.isInteger(budget) || budget < 1) {
+    status('assignment-status', '每日预算必须是正整数分钟数。', true)
+    dailyInput.focus()
+    return
+  }
+  assignmentPlanner.dailyMinutes = budget
+  const result = planAssignments(assignmentPlanner.assignments, assignmentPlanner.blocks, budget, today)
+  assignmentPlanner.blocks = result.blocks
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  const remaining = result.unscheduled.reduce((total, item) => total + item.minutes, 0)
+  status('assignment-status', remaining ? `计划已更新；仍有 ${remaining} 分钟无法在截止日期前安排。` : '计划已更新；剩余工作均已安排。')
+})
+
+find('assignment-list').addEventListener('change', (event) => {
+  const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-assignment-field="estimate"]')
+  const row = input?.closest<HTMLElement>('[data-assignment]')
+  const assignment = assignmentPlanner.assignments.find((item) => item.id === row?.dataset.assignment)
+  const value = Number(input?.value)
+  if (!input || !assignment) return
+  if (!Number.isInteger(value) || value < 1) {
+    status('assignment-status', '预计总时长必须是正整数分钟数。', true)
+    renderAssignmentPlanner()
+    return
+  }
+  assignment.estimatedMinutes = value
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  status('assignment-status', '已更新预计总时长。重新规划以调整尚未完成的工作块。')
+})
+
+find('assignment-blocks').addEventListener('change', (event) => {
+  const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-block-field]')
+  const row = input?.closest<HTMLElement>('[data-block]')
+  const block = assignmentPlanner.blocks.find((item) => item.id === row?.dataset.block)
+  if (!input || !block || block.completed) return
+  if (input.dataset.blockField === 'date') {
+    if (!validDate(input.value) || input.value < today) {
+      status('assignment-status', '工作日期必须是今天或未来的有效日期。', true)
+      renderAssignmentPlanner()
+      return
+    }
+    block.date = input.value
+  } else {
+    const minutes = Number(input.value)
+    const assignment = assignmentPlanner.assignments.find((item) => item.id === block.assignmentId)
+    const otherBlocks = assignmentPlanner.blocks.filter((item) => item.assignmentId === block.assignmentId && !item.completed && item.id !== block.id)
+      .reduce((total, item) => total + item.minutes, 0)
+    const available = assignment ? Math.max(0, remainingMinutes(assignment, assignmentPlanner.blocks) - otherBlocks) : 0
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > available) {
+      status('assignment-status', `工作块时长必须为正整数，且不超过该作业剩余估计（${available} 分钟）。`, true)
+      renderAssignmentPlanner()
+      return
+    }
+    block.minutes = minutes
+  }
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  status('assignment-status', '已更新工作块；每日预算和截止日期提醒已刷新。')
+})
+
+find('assignment-blocks').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-complete-block]')
+  if (!button) return
+  const block = assignmentPlanner.blocks.find((item) => item.id === button.dataset.completeBlock)
+  if (!block) return
+  block.completed = !block.completed
+  saveAssignmentPlanner()
+  renderAssignmentPlanner()
+  status('assignment-status', block.completed ? '工作块已完成，剩余估计已更新。' : '工作块已恢复为未完成。')
+})
+
+find('export-assignment-calendar').addEventListener('click', () => {
+  const calendar = exportAssignmentCalendar(assignmentPlanner.blocks, assignmentPlanner.assignments)
+  if (!assignmentPlanner.blocks.some((block) => !block.completed)) {
+    status('assignment-status', '当前没有未完成的工作块可导出。', true)
+    return
+  }
+  const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'assignment-study-plan.ics'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  status('assignment-status', '已导出未完成工作块的 iCalendar 文件。')
+})
+
+find('print-assignment-checklist').addEventListener('click', () => window.print())
+
+type SemesterPlan = { meetings: CalendarMeeting[]; options: SemesterOptions; skippedDates: Set<string> }
+let calendarRows: string[][] = []
+let calendarPlan: SemesterPlan | null = null
+let calendarView: 'week' | 'semester' = 'week'
+
+const calendarFieldLabels: Record<keyof ColumnMapping, string> = {
+  course: '课程名称', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周（可选）',
+}
+const calendarAliases: Record<keyof ColumnMapping, string[]> = {
+  course: ['course', 'coursename', '课程', '课程名称'],
+  weekday: ['weekday', 'day', '星期', '周几'],
+  start: ['start', 'starttime', '开始时间'],
+  end: ['end', 'endtime', '结束时间'],
+  room: ['room', 'classroom', 'location', '教室', '地点'],
+  weeks: ['weeks', 'week', 'teachingweeks', '教学周', '周次'],
+}
+
+const calendarStart = mondayOf(today)
+find<HTMLInputElement>('calendar-term-start').value = calendarStart
+find<HTMLInputElement>('calendar-term-end').value = dateInWeek(calendarStart, 111)
+const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const timeZones = [...new Set(['Asia/Shanghai', 'America/New_York', 'Europe/London', 'UTC', browserTimeZone])]
+const timeZoneSelect = find<HTMLSelectElement>('calendar-timezone')
+timeZoneSelect.innerHTML = timeZones.map((zone) => `<option value="${text(zone)}" ${zone === (timeZones.includes(browserTimeZone) ? browserTimeZone : 'Asia/Shanghai') ? 'selected' : ''}>${text(zone)}</option>`).join('')
+
+function renderColumnMapping(headers: string[]) {
+  const requiredColumns: (keyof ColumnMapping)[] = ['course', 'weekday', 'start', 'end', 'room', 'weeks']
+  find('calendar-column-mapping').innerHTML = requiredColumns.map((key) => {
+    const normalized = (header: string) => header.toLowerCase().replace(/[\s_-]/g, '')
+    const match = headers.find((header) => calendarAliases[key].includes(normalized(header)))
+    const options = headers.map((header) => `<option value="${text(header)}" ${header === match ? 'selected' : ''}>${text(header)}</option>`).join('')
+    return `<label>${calendarFieldLabels[key]}<select id="map-${key}" name="${key}" ${key === 'weeks' ? '' : 'required'}>
+      ${key === 'weeks' ? '<option value="">不使用此列</option>' : ''}${options}</select></label>`
+  }).join('')
+}
+
+function calendarOccurrences(): CalendarOccurrence[] {
+  if (!calendarPlan) return []
+  return expandSemester(calendarPlan.meetings, calendarPlan.options)
+    .filter((event) => !calendarPlan!.skippedDates.has(event.date))
+}
+
+function renderSkippedDates() {
+  if (!calendarPlan) return
+  const dates = [...calendarPlan.skippedDates].sort()
+  find('calendar-skipped-dates').innerHTML = dates.length ? `<ul class="skipped-list">${dates.map((date) => `<li data-calendar-date="${text(date)}">
+    <time>${text(date)}</time><span>该日期的课程已跳过</span><button type="button" class="secondary" data-calendar-restore="${text(date)}">恢复</button>
+  </li>`).join('')}</ul>` : '<p class="notice">没有跳过的课程日期。</p>'
+}
+
+function renderCalendarPreview() {
+  if (!calendarPlan) return
+  const { meetings, options } = calendarPlan
+  const occurrences = calendarOccurrences()
+  const firstMonday = mondayOf(options.termStart)
+  const weekNumber = Number(find<HTMLSelectElement>('calendar-week').value || 1)
+  const shown = calendarView === 'week' ? occurrences.filter((event) => event.week === weekNumber) : occurrences
+  const weekdayOptions = dayOptionsText.map((label, index) => `<option value="${index + 1}">${label}</option>`).join('')
+  find('calendar-preview').innerHTML = shown.length ? shown.map((event) => {
+    const meeting = meetings.find((item) => item.id === event.id)!
+    const chosenDay = weekdayOptions.replace(`value="${event.weekday}"`, `value="${event.weekday}" selected`)
+    return `<article class="calendar-occurrence" data-calendar-event="${text(event.id)}" data-calendar-date="${text(event.date)}">
+      <div class="calendar-occurrence-date"><time>${text(event.date)}</time><span>第 ${event.week} 周 · ${dayOptionsText[event.weekday - 1]}</span>
+        <button type="button" class="secondary" data-calendar-skip="${text(event.date)}">跳过此日</button></div>
+      <label>课程<input data-calendar-edit="course" data-meeting-id="${text(event.id)}" value="${text(event.course)}" maxlength="100"></label>
+      <label>星期<select data-calendar-edit="weekday" data-meeting-id="${text(event.id)}">${chosenDay}</select></label>
+      <label>开始<input type="time" data-calendar-edit="start" data-meeting-id="${text(event.id)}" value="${text(event.start)}"></label>
+      <label>结束<input type="time" data-calendar-edit="end" data-meeting-id="${text(event.id)}" value="${text(event.end)}"></label>
+      <label>教室<input data-calendar-edit="room" data-meeting-id="${text(event.id)}" value="${text(event.room)}" maxlength="100"></label>
+      <small>${meeting.weeks ? `教学周 ${meeting.weeks.join(', ')}` : '每个教学周'}</small>
+    </article>`
+  }).join('') : '<p class="notice">当前范围没有课程。更改学期、周次或教学周后可继续检查。</p>'
+  find('calendar-boundaries').textContent = `学期边界 ${options.termStart} 至 ${options.termEnd} · 预览周次按 ${firstMonday} 所在周起算 · ${options.teachingWeeks} 个教学周 · ${options.timeZone}`
+  find('calendar-week-label').hidden = calendarView !== 'week'
+  find<HTMLButtonElement>('calendar-view-week').setAttribute('aria-pressed', String(calendarView === 'week'))
+  find<HTMLButtonElement>('calendar-view-semester').setAttribute('aria-pressed', String(calendarView === 'semester'))
+  renderSkippedDates()
+}
+
+find<HTMLInputElement>('calendar-file').addEventListener('change', async (event) => {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    calendarRows = parseCsv(await file.text())
+    renderColumnMapping(calendarRows[0])
+    find('calendar-setup-form').removeAttribute('hidden')
+    status('calendar-import-status', `已读取 ${calendarRows.length - 1} 行课程，请确认列对应关系和学期设置。`)
+  } catch (error) {
+    calendarRows = []
+    find('calendar-setup-form').setAttribute('hidden', '')
+    status('calendar-import-status', error instanceof Error ? error.message : 'CSV 无法读取。', true)
+  }
+})
+
+find<HTMLFormElement>('calendar-setup-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const formElement = event.currentTarget as HTMLFormElement
+  const button = find<HTMLButtonElement>('build-calendar-preview')
+  button.disabled = true
+  try {
+    const mappingValues = new FormData(formElement)
+    const mapping: ColumnMapping = {
+      course: String(mappingValues.get('course') ?? ''), weekday: String(mappingValues.get('weekday') ?? ''),
+      start: String(mappingValues.get('start') ?? ''), end: String(mappingValues.get('end') ?? ''),
+      room: String(mappingValues.get('room') ?? ''), weeks: String(mappingValues.get('weeks') ?? ''),
+    }
+    const options: SemesterOptions = {
+      termStart: String(mappingValues.get('termStart') ?? ''), termEnd: String(mappingValues.get('termEnd') ?? ''),
+      teachingWeeks: Number(mappingValues.get('teachingWeeks')), timeZone: String(mappingValues.get('timeZone') ?? ''),
+    }
+    validateSemesterOptions(options)
+    const meetings = mapTimetableRows(calendarRows, mapping)
+    expandSemester(meetings, options)
+    calendarPlan = { meetings, options, skippedDates: new Set() }
+    calendarView = 'week'
+    find<HTMLSelectElement>('calendar-week').innerHTML = Array.from({ length: options.teachingWeeks }, (_, index) => {
+      const firstMonday = mondayOf(options.termStart)
+      const monday = dateInWeek(firstMonday, index * 7)
+      return `<option value="${index + 1}">第 ${index + 1} 周 · ${monday}</option>`
+    }).join('')
+    find('calendar-preview-area').removeAttribute('hidden')
+    find('calendar-download-status').replaceChildren()
+    renderCalendarPreview()
+    status('calendar-import-status', `预览已更新，共 ${meetings.length} 门课程，当前日历可按周或整学期检查。`)
+  } catch (error) {
+    status('calendar-import-status', error instanceof Error ? error.message : '请检查 CSV 与学期设置。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
+find<HTMLSelectElement>('calendar-week').addEventListener('change', renderCalendarPreview)
+find('calendar-view-week').addEventListener('click', () => {
+  calendarView = 'week'
+  renderCalendarPreview()
+})
+find('calendar-view-semester').addEventListener('click', () => {
+  calendarView = 'semester'
+  renderCalendarPreview()
+})
+
+find('calendar-preview').addEventListener('change', (event) => {
+  const input = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-calendar-edit]')
+  if (!input || !calendarPlan) return
+  const meeting = calendarPlan.meetings.find((item) => item.id === input.dataset.meetingId)
+  if (!meeting) return
+  const field = input.dataset.calendarEdit as 'course' | 'weekday' | 'start' | 'end' | 'room'
+  const value = input.value.trim()
+  const nextStart = field === 'start' ? value : meeting.start
+  const nextEnd = field === 'end' ? value : meeting.end
+  if ((field === 'course' && !value) || (field === 'start' || field === 'end') && (!validTime(value) || nextStart >= nextEnd)) {
+    status('calendar-import-status', field === 'course' ? '课程名称不能为空。' : '课程时间无效，且结束时间必须晚于开始时间。', true)
+    renderCalendarPreview()
+    return
+  }
+  if (field === 'weekday') meeting.weekday = Number(value)
+  else if (field === 'course' || field === 'room') meeting[field] = value
+  else meeting[field] = value
+  renderCalendarPreview()
+  find('calendar-import-status').replaceChildren()
+})
+
+find('calendar-preview').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-calendar-skip]')
+  if (!button || !calendarPlan) return
+  calendarPlan.skippedDates.add(button.dataset.calendarSkip!)
+  renderCalendarPreview()
+})
+
+find('calendar-skipped-dates').addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-calendar-restore]')
+  if (!button || !calendarPlan) return
+  calendarPlan.skippedDates.delete(button.dataset.calendarRestore!)
+  renderCalendarPreview()
+})
+
+find('download-semester-calendar').addEventListener('click', () => {
+  if (!calendarPlan) return
+  const occurrences = calendarOccurrences()
+  if (!occurrences.length) {
+    status('calendar-download-status', '当前没有可下载的课程日期。', true)
+    return
+  }
+  const calendar = exportSemesterCalendar(occurrences, calendarPlan.options)
+  const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `class-timetable-${calendarPlan.options.termStart}-${calendarPlan.options.termEnd}.ics`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  status('calendar-download-status', `已下载 ${occurrences.length} 个课程事件。手机中已有旧日历时，请先删除旧日历再导入此文件。`)
 })
 
 function cards(name: string, rows: Row[] = [], actions = false) {
