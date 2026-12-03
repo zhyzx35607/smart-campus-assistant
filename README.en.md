@@ -1,8 +1,8 @@
 # Nebula University · 星云大学
 
-Smart Campus Assistant v2.0 is an open-source campus services platform for a fictional university. The browser demo provides policy Q&A, course and exam schedules, classroom availability, study-room reservations, and lost and found. The WeChat mini program can use the same API or answer sample questions offline. All bundled campus information and records are fictional.
+Smart Campus Assistant v2.0 is an open-source campus services platform for a fictional university. The browser demo provides policy Q&A, course and exam schedules, classroom availability, study-room reservations, lost and found, and deadline-based assignment planning. The WeChat mini program can use the same API or answer sample questions offline. All bundled campus information and records are fictional.
 
-[Browser demo](https://zhyzx35607.github.io/smart-campus-assistant/) · [中文文档](README.md)
+[Browser demo](https://zhyzx35607.github.io/smart-campus-assistant/) · [Assignment planner quickstart](smart_campus_assistant/assignment_planner/README.md) · [中文文档](README.md)
 
 ## Browser and WeChat
 

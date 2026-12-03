@@ -92,6 +92,50 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
 .class-table button { min-height: 2.35rem; padding: .35rem .6rem; }
 .suggestion { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .8rem; }
 .suggestion p { margin: 0; flex: 1; }
+.assignment-toolbar { display: flex; align-items: end; justify-content: space-between; gap: .8rem; padding: .8rem 0; margin: .8rem 0; border-block: 1px solid var(--border); }
+.assignment-toolbar > label { width: min(100%, 13rem); }
+.assignment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.assignment-actions .secondary { background: #edf3ff; color: #1f4aa9; }
+.assignment-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem); align-items: center; gap: .7rem; }
+.assignment-row p { color: var(--muted); margin-top: .2rem; }
+.assignment-row label { font-size: .8rem; }
+.assignment-row input, .assignment-block input { padding: .45rem .55rem; }
+.assignment-day { margin: .7rem 0; padding: .8rem; border: 1px solid var(--border); border-radius: .7rem; background: #fafbff; }
+.assignment-day h4 { display: flex; justify-content: space-between; gap: .7rem; margin: 0; font-size: .92rem; }
+.assignment-day h4 span { color: var(--muted); font-size: .82rem; font-weight: 500; }
+.assignment-day.over-budget { border-color: #d89a34; background: #fffaf0; }
+.assignment-day.over-budget h4 span, .warning, .late-label { color: #935a00 !important; }
+.assignment-blocks { display: grid; gap: .55rem; }
+.assignment-block { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 11rem) minmax(8rem, 10rem) auto; align-items: end; gap: .6rem; padding: .65rem; border: 1px solid var(--border); border-radius: .6rem; background: white; }
+.assignment-block-title { align-self: center; display: grid; gap: .18rem; overflow-wrap: anywhere; }
+.checklist-mark { display: none; }
+.assignment-block label { font-size: .78rem; }
+.assignment-block button { min-height: 2.4rem; padding: .35rem .6rem; }
+.assignment-block.completed { background: #f5faf7; }
+.assignment-block.completed strong, .done-label { color: #24734d; }
+.done-label, .late-label { font-size: .75rem; }
+#assignment-unscheduled ul { margin: .25rem 0 .5rem; padding-left: 1.4rem; color: #8c3434; }
+#assignment-unscheduled .warning { color: #8c3434 !important; }
+@media (max-width: 720px) {
+  .assignment-toolbar { align-items: stretch; flex-direction: column; }
+  .assignment-toolbar > label, .assignment-actions, .assignment-actions button { width: 100%; }
+  .assignment-block { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assignment-block-title { grid-column: 1 / -1; }
+  .assignment-block button { justify-self: start; }
+}
+@media print {
+  body { background: white; }
+  .site-header, .hero, nav, footer, main > .panel:not(#assignments), #assignments > form, #assignments > .assignment-toolbar, #assignment-status, #assignment-list, #assignment-unscheduled, #assignments > h3:first-of-type, #assignments button, #assignments input { display: none !important; }
+  main, #assignments { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+  #assignments h2 { margin-bottom: .5rem; }
+  #assignments h3 { margin-top: .8rem; }
+  .assignment-day, .assignment-block { break-inside: avoid; }
+  .assignment-block { grid-template-columns: 1fr auto; border-color: #bbb; }
+  .assignment-block label { display: none; }
+  .assignment-block button { display: none; }
+  .assignment-block-title { display: flex; grid-column: auto; align-items: flex-start; gap: .35rem; }
+  .checklist-mark { display: inline; }
+}
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 520px) {
   .header-inner, main, footer { width: calc(100% - 1.2rem); }
