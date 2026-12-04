@@ -2,8 +2,9 @@
 
 import re
 import unicodedata
+from datetime import UTC, datetime
 from datetime import date as Date
-from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -253,3 +254,34 @@ class TextbookReservation(Request):
 
 class TextbookSeller(Request):
     seller_id: Actor
+
+
+class StudySessionCreate(Request):
+    student_id: Actor
+    course: Short
+    starts_at: datetime
+    location: Short
+    capacity: Annotated[int, Field(ge=2, le=30)]
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+    @field_validator("course", "location")
+    @classmethod
+    def filter_session_text(cls, text):
+        return moderate(text)
+
+    @field_validator("note")
+    @classmethod
+    def filter_note(cls, note):
+        return moderate(note) if note else note
+
+    @model_validator(mode="after")
+    def future_session(self):
+        if self.starts_at.tzinfo is None:
+            raise ValueError("自习时间须包含时区。")
+        if self.starts_at <= datetime.now(UTC):
+            raise ValueError("自习时间必须晚于当前时间。")
+        return self
+
+
+class StudySessionMember(Request):
+    student_id: Actor

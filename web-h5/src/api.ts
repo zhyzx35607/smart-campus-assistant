@@ -1,6 +1,7 @@
 import {
   demoChat, demoCompleteLostFoundHandoff, demoCreateLostFoundClaim, demoCreateLostFoundItem,
   demoDecideLostFoundClaim, demoListLostFoundItems, demoTool, initialState,
+  demoCreateStudySession, demoJoinStudySession, demoLeaveStudySession, demoListStudySessions,
   type ChatReply, type DemoState, type Fields, type ToolReply,
 } from './demo'
 
@@ -56,13 +57,52 @@ export interface TextbookReservationView extends TextbookReservation {
   handover_summary?: string | null
 }
 
+export interface StudySession {
+  id: number
+  student_id: string
+  course: string
+  starts_at: string
+  location: string
+  capacity: number
+  note?: string | null
+  participant_count: number
+  joined_by_me: boolean
+  status: 'open' | 'full'
+}
+
+export async function listStudySessions(student_id: string, query = ''): Promise<{ items: StudySession[] }> {
+  if (isOffline) return demoListStudySessions(student_id, query, state)
+  const params = new URLSearchParams({ student_id })
+  if (query.trim()) params.set('query', query.trim())
+  return read<{ items: StudySession[] }>(`/api/study-groups?${params}`)
+}
+
+export async function createStudySession(fields: Fields): Promise<{ item: StudySession }> {
+  if (isOffline) return saveDemo(() => demoCreateStudySession(fields, state))
+  return request<{ item: StudySession }>('/api/study-groups', fields)
+}
+
+export async function joinStudySession(id: number, student_id: string): Promise<{ item: StudySession }> {
+  if (isOffline) return saveDemo(() => demoJoinStudySession(id, student_id, state))
+  return request<{ item: StudySession }>(`/api/study-groups/${id}/members`, { student_id })
+}
+
+export async function leaveStudySession(id: number, student_id: string): Promise<{ item: StudySession }> {
+  if (isOffline) return saveDemo(() => demoLeaveStudySession(id, student_id, state))
+  return request<{ item: StudySession }>(`/api/study-groups/${id}/leave`, { student_id })
+}
+
 function loadState(): DemoState {
   try {
     const raw = localStorage.getItem(storageKey)
     if (raw) {
       const state = JSON.parse(raw) as Partial<DemoState>
       if (Array.isArray(state.bookings) && Array.isArray(state.lostItems)) {
-        return { ...initialState(), ...state, lostClaims: Array.isArray(state.lostClaims) ? state.lostClaims : [] }
+        return {
+          ...initialState(), ...state,
+          lostClaims: Array.isArray(state.lostClaims) ? state.lostClaims : [],
+          studySessions: Array.isArray(state.studySessions) ? state.studySessions : [],
+        }
       }
     }
   } catch {

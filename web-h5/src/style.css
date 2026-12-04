@@ -193,6 +193,23 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
 .skipped-list button { min-height: 2.3rem; }
 .calendar-reimport ol { color: var(--muted); padding-left: 1.3rem; margin-bottom: 0; }
 .calendar-reimport li + li { margin-top: .25rem; }
+.study-groups-heading { margin: 0 0 .9rem; }
+.study-groups-heading p { margin-top: .15rem; color: var(--muted); font-size: .9rem; }
+.study-group-list { display: grid; gap: .7rem; margin-top: .9rem; }
+.study-session-card { padding: .85rem; border: 1px solid var(--border); border-radius: .75rem; background: #fbfcff; }
+.study-session-title { display: flex; align-items: flex-start; justify-content: space-between; gap: .7rem; }
+.study-session-title h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.study-session-status { flex: 0 0 auto; padding: .2rem .55rem; border-radius: 1rem; background: #e9f7f1; color: #17664e; font-size: .78rem; }
+.study-session-status[data-status="full"] { background: #fff4df; color: #805d14; }
+.study-session-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .55rem; margin: .75rem 0 0; }
+.study-session-details div { min-width: 0; }
+.study-session-details dt { color: var(--muted); font-size: .76rem; }
+.study-session-details dd { margin: .1rem 0 0; font-size: .88rem; overflow-wrap: anywhere; }
+.study-session-note { margin-top: .65rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.study-session-actions { margin-top: .7rem; }
+.study-group-create { margin-top: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.study-group-create h3 { font-size: 1rem; }
+.study-group-create textarea { resize: vertical; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 520px) {
   .header-inner, main, footer { width: calc(100% - 1.2rem); }

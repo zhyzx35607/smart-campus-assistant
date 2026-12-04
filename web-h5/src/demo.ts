@@ -101,10 +101,90 @@ export interface DemoState {
   bookings: Row[]
   lostItems: Row[]
   lostClaims: Row[]
+  studySessions: DemoStudySession[]
+}
+
+export interface DemoStudySession {
+  id: number
+  student_id: string
+  course: string
+  starts_at: string
+  location: string
+  capacity: number
+  note: string
+  member_ids: string[]
+  status: 'open' | 'full'
+}
+
+export interface DemoStudySessionView extends DemoStudySession {
+  participant_count: number
+  joined_by_me: boolean
 }
 
 export function initialState(): DemoState {
-  return { bookings: [], lostItems: seedItems.map((item) => ({ ...item })), lostClaims: [] }
+  return { bookings: [], lostItems: seedItems.map((item) => ({ ...item })), lostClaims: [], studySessions: [] }
+}
+
+function studySessionView(session: DemoStudySession, student_id: string): DemoStudySessionView {
+  const member_ids = Array.isArray(session.member_ids) ? session.member_ids : []
+  const capacity = session.capacity
+  const status = member_ids.length >= capacity ? 'full' : 'open'
+  return {
+    ...session,
+    member_ids,
+    participant_count: member_ids.length,
+    joined_by_me: member_ids.includes(student_id),
+    status,
+  }
+}
+
+export function demoListStudySessions(student_id: string, query: string, state: DemoState) {
+  const normalized = query.trim().toLocaleLowerCase()
+  const items = state.studySessions
+    .filter((session) => Date.parse(session.starts_at) > Date.now())
+    .filter((session) => !normalized || [session.course, session.location, session.note]
+      .some((value) => String(value ?? '').toLocaleLowerCase().includes(normalized)))
+    .sort((left, right) => String(left.starts_at).localeCompare(String(right.starts_at)))
+    .map((session) => studySessionView(session, student_id))
+  return { items }
+}
+
+export function demoCreateStudySession(fields: Fields, state: DemoState) {
+  const student_id = required(fields.student_id)
+  const course = required(fields.course)
+  const starts_at = required(fields.starts_at)
+  const location = required(fields.location)
+  const capacity = Number(fields.capacity)
+  if (Number.isNaN(Date.parse(starts_at)) || Date.parse(starts_at) <= Date.now()) throw Error('请选择未来的自习时间。')
+  if (!Number.isInteger(capacity) || capacity < 2 || capacity > 30) throw Error('人数上限须为 2 到 30 人。')
+  const item: DemoStudySession = {
+    id: 1 + Math.max(0, ...state.studySessions.map((session) => session.id)), student_id, course, starts_at, location,
+    capacity, note: String(fields.note ?? '').trim(), member_ids: [student_id], status: 'open',
+  }
+  state.studySessions.push(item)
+  return { item: studySessionView(item, student_id) }
+}
+
+export function demoJoinStudySession(id: number, student_id: string, state: DemoState) {
+  const session = state.studySessions.find((item) => Number(item.id) === id)
+  if (!session) throw Error('自习小组不存在。')
+  if (Date.parse(session.starts_at) <= Date.now()) throw Error('自习小组已开始，无法加入。')
+  const view = studySessionView(session, student_id)
+  const member_ids = view.member_ids
+  if (member_ids.includes(student_id)) throw Error('你已加入该小组。')
+  if (view.status !== 'open') throw Error('该小组人数已满。')
+  member_ids.push(student_id)
+  session.member_ids = member_ids
+  return { item: studySessionView(session, student_id) }
+}
+
+export function demoLeaveStudySession(id: number, student_id: string, state: DemoState) {
+  const session = state.studySessions.find((item) => Number(item.id) === id)
+  if (!session) throw Error('自习小组不存在。')
+  const member_ids = Array.isArray(session.member_ids) ? session.member_ids : []
+  if (!member_ids.includes(student_id)) throw Error('你尚未加入该小组。')
+  session.member_ids = member_ids.filter((member) => member !== student_id)
+  return { item: studySessionView(session, student_id) }
 }
 
 function ensureLostClaims(state: DemoState) {

@@ -1,5 +1,8 @@
-import { chat, isOffline, textbookRequest, tool } from './api'
-import type { Textbook, TextbookReservationView } from './api'
+import {
+  chat, createStudySession, isOffline, joinStudySession, leaveStudySession,
+  listStudySessions, tool,
+} from './api'
+import type { StudySession, Textbook, TextbookReservationView } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import {
@@ -28,6 +31,7 @@ const tabs = [
   ['class-calendar', '日历导入', '▣'],
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
+  ['study-groups', '学习小组', '◎'],
   ['lost', '失物广场', '⌕'],
   ['textbooks', '二手教材', '📚'],
 ]
@@ -39,6 +43,9 @@ const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (charac
 const localDate = new Date()
 localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset())
 const today = localDate.toISOString().slice(0, 10)
+const nextHour = new Date()
+nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
+const defaultStudyTime = new Date(nextHour.getTime() - nextHour.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 const plannerStorageKey = 'nebula-study-planner-v1'
 const assignmentStorageKey = 'nebula-assignment-planner-v1'
 
@@ -259,6 +266,26 @@ app.innerHTML = `
       <div id="booking-action" role="status"></div>
       <div class="subheading"><h3>我的预约</h3><button type="button" class="secondary" id="refresh-booking">刷新</button></div>
       <div id="booking-results" role="status"></div>
+    </section>
+    <section class="panel" id="study-groups" hidden>
+      <div class="subheading study-groups-heading"><div><h2>课程自习小组</h2><p>找到同一门课、时间合适的同学，一起开始自习。</p></div>
+        <button type="button" class="secondary" id="refresh-study-groups">刷新</button>
+      </div>
+      <form id="study-group-search" class="fields study-group-search">
+        <label>搜索课程、地点或备注<input name="query" maxlength="100" placeholder="例如：数据结构"></label>
+        <button>搜索小组</button>
+      </form>
+      <div id="study-group-results" class="study-group-list" role="list" aria-live="polite"></div>
+      <div id="study-group-action" role="status" aria-live="polite"></div>
+      <form id="study-group-create" class="fields study-group-create">
+        <h3 class="wide">发起自习</h3>
+        <label>课程<input name="course" maxlength="100" required placeholder="例如：数据结构"></label>
+        <label>自习时间<input name="starts_at" type="datetime-local" value="${defaultStudyTime}" required></label>
+        <label>自习地点<input name="location" maxlength="100" required placeholder="例如：图书馆二楼"></label>
+        <label>人数上限<input name="capacity" type="number" min="2" max="30" value="4" required></label>
+        <label class="wide">备注（可选）<textarea name="note" maxlength="500" rows="2" placeholder="例如：复习第三章习题"></textarea></label>
+        <button>发布自习小组</button>
+      </form>
     </section>
     <section class="panel" id="lost" hidden>
       <h2>失物广场</h2>
@@ -990,6 +1017,75 @@ form('booking-form', 'booking-action', async (element) => {
 
 find('refresh-booking').addEventListener('click', bookings)
 
+function renderStudySession(session: StudySession) {
+  const startsAt = new Date(session.starts_at)
+  const time = Number.isNaN(startsAt.getTime())
+    ? session.starts_at
+    : startsAt.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const statusLabel = session.status === 'full' ? '人数已满' : '招募中'
+  const action = session.joined_by_me
+    ? `<button type="button" class="secondary" data-study-action="leave" data-session-id="${session.id}">退出小组</button>`
+    : session.status === 'open'
+      ? `<button type="button" data-study-action="join" data-session-id="${session.id}">加入小组</button>`
+      : ''
+  return `<article class="study-session-card" role="listitem">
+    <div class="study-session-title"><h3>${text(session.course)}</h3><span class="study-session-status" data-status="${text(session.status)}">${statusLabel}</span></div>
+    <dl class="study-session-details">
+      <div><dt>时间</dt><dd>${text(time)}</dd></div>
+      <div><dt>地点</dt><dd>${text(session.location)}</dd></div>
+      <div><dt>参与人数</dt><dd>${session.participant_count} / ${session.capacity} 人</dd></div>
+    </dl>
+    ${session.note ? `<p class="study-session-note">${text(session.note)}</p>` : ''}
+    ${action ? `<div class="study-session-actions">${action}</div>` : ''}
+  </article>`
+}
+
+async function studyGroups(query?: string) {
+  try {
+    const search = find<HTMLFormElement>('study-group-search').querySelector<HTMLInputElement>('[name="query"]')!
+    const result = await listStudySessions(student(), query ?? search.value)
+    find('study-group-results').innerHTML = result.items.length
+      ? result.items.map(renderStudySession).join('')
+      : '<p class="notice">没有符合条件的自习小组。</p>'
+  } catch (error) {
+    status('study-group-results', error instanceof Error ? error.message : '自习小组加载失败。', true)
+  }
+}
+
+form('study-group-search', 'study-group-action', async (element) => {
+  await studyGroups(String(new FormData(element).get('query') ?? ''))
+})
+
+form('study-group-create', 'study-group-action', async (element) => {
+  const fields = values(element)
+  fields.starts_at = new Date(String(fields.starts_at)).toISOString()
+  await createStudySession({ ...fields, student_id: student() })
+  status('study-group-action', '自习小组已发布。')
+  await studyGroups('')
+})
+
+find('refresh-study-groups').addEventListener('click', () => void studyGroups())
+find('study-group-results').addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-study-action]')
+  if (!button) return
+  button.disabled = true
+  try {
+    const sessionId = Number(button.dataset.sessionId)
+    if (button.dataset.studyAction === 'join') {
+      await joinStudySession(sessionId, student())
+      status('study-group-action', '已加入自习小组。')
+    } else {
+      await leaveStudySession(sessionId, student())
+      status('study-group-action', '已退出自习小组。')
+    }
+    await studyGroups()
+  } catch (error) {
+    status('study-group-action', error instanceof Error ? error.message : '操作未完成。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
 function handleAction(container: string, output: string, callback: (dataset: DOMStringMap) => Promise<void>) {
   find(container).addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]')
@@ -1017,6 +1113,7 @@ async function show(section: string) {
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
   if (section === 'booking') await bookings()
+  if (section === 'study-groups') await studyGroups()
   if (section === 'lost') {
     try {
       await lostFound.refresh()
