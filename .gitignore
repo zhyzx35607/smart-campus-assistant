@@ -5,6 +5,8 @@ miniprogram_npm/
 # Build outputs
 dist/
 build/
+web-h5/test-results/
+web-h5/playwright-report/
 
 # IDE
 .idea/
