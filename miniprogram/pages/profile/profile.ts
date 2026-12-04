@@ -118,6 +118,9 @@ Component({
     goToEditProfile() {
       wx.navigateTo({ url: '/pages/edit-profile/edit-profile' })
     },
+    goToClassTimetable() {
+      wx.navigateTo({ url: '/pages/class-timetable/class-timetable' })
+    },
     goToNotificationSettings() {
       wx.navigateTo({ url: '/pages/notification-settings/notification-settings' })
     },

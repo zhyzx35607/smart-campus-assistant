@@ -1,0 +1,474 @@
+import {
+  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
+} from './semester_calendar'
+import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
+import './class_timetable.css'
+
+type View = 'week' | 'agenda'
+interface Exclusion { date: string; reason: string }
+interface SavedTimetable {
+  meetings: CalendarMeeting[]
+  options: SemesterOptions
+  exclusions: Exclusion[]
+  view: View
+  week: number
+}
+
+const storageKey = 'nebula-class-timetable-v1'
+const days = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日']
+const dayOptions = days.map((day, index) => `<option value="${index + 1}">${day}</option>`).join('')
+const labels: Record<keyof ColumnMapping, string> = {
+  course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周（可选）',
+}
+const aliases: Record<keyof ColumnMapping, string[]> = {
+  course: ['course', 'coursename', 'classname', 'subject', '课程', '课程名称'],
+  weekday: ['weekday', 'day', '星期', '周几'],
+  start: ['start', 'starttime', 'from', '开始时间', '开始'],
+  end: ['end', 'endtime', 'to', '结束时间', '结束'],
+  room: ['room', 'classroom', 'location', '教室', '地点'],
+  weeks: ['weeks', 'teachingweeks', 'week', 'weektype', 'weekparity', 'parity', '单双周', '教学周', '周次'],
+}
+const clean = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[character] ?? character))
+const validTime = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+
+function localDate(date = new Date()): string {
+  const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return adjusted.toISOString().slice(0, 10)
+}
+
+function addDays(date: string, amount: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10)
+}
+
+function weekStart(date: string): string {
+  const [year, month, day] = date.split('-').map(Number)
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7
+  return addDays(date, 1 - weekday)
+}
+
+function defaults(): SavedTimetable {
+  const start = weekStart(localDate())
+  return {
+    meetings: [],
+    options: {
+      termStart: start,
+      termEnd: addDays(start, 111),
+      teachingWeeks: 16,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+    },
+    exclusions: [], view: 'week', week: 1,
+  }
+}
+
+function load(): SavedTimetable {
+  try {
+    const saved = localStorage.getItem(storageKey)
+    if (saved) {
+      const value = JSON.parse(saved) as SavedTimetable
+      if (Array.isArray(value.meetings) && value.options && Array.isArray(value.exclusions)) {
+        return { ...defaults(), ...value, view: value.view === 'agenda' ? 'agenda' : 'week' }
+      }
+    }
+  } catch {
+    // A fresh timetable is ready when storage is empty or unreadable.
+  }
+  return defaults()
+}
+
+function parseWeeks(value: string): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
+  const normalized = value.trim().toLowerCase()
+  if (!normalized) return { weeks: null, parity: null }
+  if (['odd', 'odd week', 'odd weeks', '单周', '奇数周'].includes(normalized)) return { weeks: null, parity: 'odd' }
+  if (['even', 'even week', 'even weeks', '双周', '偶数周'].includes(normalized)) return { weeks: null, parity: 'even' }
+  const weeks = new Set<number>()
+  for (const part of value.split(/[;,，、]/).map((item) => item.trim()).filter(Boolean)) {
+    const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part)
+    if (!match) throw new Error('教学周请使用 1-4,6 这样的范围。')
+    const first = Number(match[1])
+    const last = Number(match[2] ?? match[1])
+    if (first < 1 || last < first || last > 52) throw new Error('教学周需在 1 到 52 之间。')
+    for (let week = first; week <= last; week += 1) weeks.add(week)
+  }
+  return { weeks: [...weeks].sort((first, second) => first - second), parity: null }
+}
+
+function readOptions(form: HTMLFormElement): SemesterOptions {
+  const values = new FormData(form)
+  return {
+    termStart: String(values.get('termStart') ?? ''),
+    termEnd: String(values.get('termEnd') ?? ''),
+    teachingWeeks: Number(values.get('teachingWeeks')),
+    timeZone: String(values.get('timeZone') ?? ''),
+  }
+}
+
+function makeId(): string {
+  return `class-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function mountClassTimetable(root: HTMLElement): void {
+  const state = load()
+  let csvRows: string[][] = []
+  let editingId = ''
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
+  const zones = [...new Set([browserZone, 'Asia/Shanghai', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Australia/Sydney', 'UTC'])]
+  const template = 'course,weekday,start,end,room,weeks\nCalculus,1,09:00,10:30,Science 204,1-16\nWriting seminar,3,13:00,14:30,Arts 12,2-16\n'
+
+  root.innerHTML = `
+    <div class="ct-app">
+      <h2>课表转手机日历</h2>
+      <p class="ct-intro">导入课程 CSV，核对实际上课日期、单双周和例外日期，再下载手机日历。</p>
+      <section class="ct-card" aria-labelledby="ct-import-title">
+        <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；教学周可留空。</p></div>
+          <a class="ct-template" download="class-timetable-template.csv">下载 CSV 模板</a></div>
+        <label class="ct-file">选择课程 CSV<input id="ct-file" type="file" accept=".csv,text/csv"></label>
+        <div id="ct-import-status" role="status" aria-live="polite"></div>
+        <div id="ct-mapping-area" hidden>
+          <h4>对应 CSV 列</h4>
+          <div id="ct-mapping" class="ct-fields"></div>
+          <button id="ct-import" type="button">导入并保存课表</button>
+        </div>
+        <form id="ct-options" class="ct-options">
+          <h4>学期设置</h4>
+          <div class="ct-fields">
+            <label>学期开始<input name="termStart" type="date" required></label>
+            <label>学期结束<input name="termEnd" type="date" required></label>
+            <label>教学周数<input name="teachingWeeks" type="number" min="1" max="52" required></label>
+            <label>时区<select name="timeZone" required>${zones.map((zone) => `<option value="${clean(zone)}">${clean(zone)}</option>`).join('')}</select></label>
+          </div>
+          <button type="submit" class="ct-secondary">保存学期设置</button>
+        </form>
+      </section>
+
+      <section class="ct-card" aria-labelledby="ct-exceptions-title">
+        <div class="ct-heading"><div><h3 id="ct-exceptions-title">考试与假期例外</h3><p>添加日期并说明原因，该日所有课程都会从预览和导出中排除。</p></div></div>
+        <form id="ct-exclusion-form" class="ct-exclusion-form">
+          <label>例外日期<input name="date" type="date" required></label>
+          <label>原因<input name="reason" maxlength="100" placeholder="例如：国庆节 / 期中考试" required></label>
+          <button type="submit">添加例外</button>
+        </form>
+        <div id="ct-exclusions" aria-live="polite"></div>
+      </section>
+
+      <section class="ct-card" aria-labelledby="ct-classes-title">
+        <div class="ct-heading"><div><h3 id="ct-classes-title">课程（可手动添加和修改）</h3><p>教学周支持 1-8,10-16；留空表示每个教学周都上课。</p></div></div>
+        <form id="ct-class-form" class="ct-class-form">
+          <input type="hidden" name="id">
+          <label>课程<input name="course" maxlength="100" required></label>
+          <label>星期<select name="weekday" required>${dayOptions}</select></label>
+          <label>开始<input name="start" type="time" required></label>
+          <label>结束<input name="end" type="time" required></label>
+          <label>教室<input name="room" maxlength="100"></label>
+          <label>教学周<input name="weeks" placeholder="1-16 / odd / even"></label>
+          <div class="ct-class-actions"><button type="submit" id="ct-class-save">添加课程</button><button type="button" id="ct-class-cancel" class="ct-secondary" hidden>取消编辑</button></div>
+        </form>
+        <div id="ct-overlaps" role="status" aria-live="polite"></div>
+        <div id="ct-class-list"></div>
+      </section>
+
+      <section class="ct-card" aria-labelledby="ct-calendar-title">
+        <div class="ct-heading"><div><h3 id="ct-calendar-title">学期预览</h3><p id="ct-boundaries"></p></div>
+          <button id="ct-export" type="button">下载整学期日历 (.ics)</button></div>
+        <div id="ct-export-status" role="status" aria-live="polite"></div>
+        <div class="ct-toolbar">
+          <div class="ct-view-switch" aria-label="课表视图">
+            <button type="button" data-ct-view="week" class="ct-secondary">每周</button>
+            <button type="button" data-ct-view="agenda" class="ct-secondary">日程</button>
+          </div>
+          <label id="ct-week-label">教学周<select id="ct-week"></select></label>
+        </div>
+        <div id="ct-calendar" aria-live="polite"></div>
+      </section>
+    </div>`
+
+  const find = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!
+  const optionForm = find<HTMLFormElement>('ct-options')
+  const classForm = find<HTMLFormElement>('ct-class-form')
+  const escapeStatus = (message: string, error = false) => {
+    const target = find('ct-import-status')
+    target.innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
+  }
+  const save = () => {
+    try { localStorage.setItem(storageKey, JSON.stringify(state)) } catch { /* Keep this session usable if storage is full. */ }
+  }
+  const setOptions = () => {
+    const form = optionForm
+    ;(form.elements.namedItem('termStart') as HTMLInputElement).value = state.options.termStart
+    ;(form.elements.namedItem('termEnd') as HTMLInputElement).value = state.options.termEnd
+    ;(form.elements.namedItem('teachingWeeks') as HTMLInputElement).value = String(state.options.teachingWeeks)
+    ;(form.elements.namedItem('timeZone') as HTMLSelectElement).value = state.options.timeZone
+    if (!(form.elements.namedItem('timeZone') as HTMLSelectElement).value) {
+      const select = form.elements.namedItem('timeZone') as HTMLSelectElement
+      const custom = document.createElement('option')
+      custom.value = state.options.timeZone
+      custom.textContent = state.options.timeZone
+      select.add(custom)
+      select.value = state.options.timeZone
+    }
+  }
+  const occurrences = (): CalendarOccurrence[] => {
+    if (!state.meetings.length) return []
+    const excluded = new Set(state.exclusions.map(({ date }) => date))
+    return expandSemester(state.meetings, state.options).filter(({ date }) => !excluded.has(date))
+  }
+  const renderExclusions = () => {
+    const target = find('ct-exclusions')
+    target.innerHTML = state.exclusions.length ? `<ul class="ct-exclusion-list">${state.exclusions.slice().sort((a, b) => a.date.localeCompare(b.date)).map(({ date, reason }) =>
+      `<li><time>${clean(date)}</time><span>${clean(reason)}</span><button type="button" class="ct-secondary" data-ct-restore="${clean(date)}">恢复课程</button></li>`,
+    ).join('')}</ul>` : '<p class="ct-muted">没有设置例外日期。</p>'
+  }
+  const renderClasses = () => {
+    const target = find('ct-class-list')
+    if (!state.meetings.length) {
+      target.innerHTML = '<p class="ct-muted">尚未导入或添加课程。</p>'
+      return
+    }
+    const ordered = state.meetings.slice().sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start))
+    target.innerHTML = `<div class="ct-meeting-list">${ordered.map((meeting) => `<article class="ct-meeting">
+      <div><strong>${clean(meeting.course)}</strong><p>${days[meeting.weekday - 1]} · ${clean(meeting.start)}–${clean(meeting.end)} · ${clean(meeting.room || '未填写教室')}</p>
+        <small>${meeting.parity === 'odd' ? '单周' : meeting.parity === 'even' ? '双周' : meeting.weeks ? `第 ${meeting.weeks.join(', ')} 周` : '每个教学周'}</small></div>
+      <div class="ct-row-actions"><button type="button" class="ct-secondary" data-ct-edit="${clean(meeting.id)}">修改</button><button type="button" class="ct-secondary" data-ct-delete="${clean(meeting.id)}">删除</button></div>
+    </article>`).join('')}</div>`
+  }
+  const overlapPairs = (items: CalendarOccurrence[]) => {
+    const sorted = items.slice().sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+    const pairs: { first: CalendarOccurrence; second: CalendarOccurrence }[] = []
+    for (let index = 0; index < sorted.length; index += 1) {
+      for (let next = index + 1; next < sorted.length && sorted[next].date === sorted[index].date; next += 1) {
+        if (sorted[next].start < sorted[index].end && sorted[next].end > sorted[index].start) {
+          pairs.push({ first: sorted[index], second: sorted[next] })
+        }
+      }
+    }
+    return pairs
+  }
+  const eventHtml = (event: CalendarOccurrence) => `<article class="ct-event">
+    <div class="ct-event-main"><strong>${clean(event.course)}</strong><time>${clean(event.start)}–${clean(event.end)}</time><span>${clean(event.room || '未填写教室')}</span></div>
+    <small>第 ${event.week} 周 · ${days[event.weekday - 1]}</small>
+    <button type="button" class="ct-secondary" data-ct-skip="${clean(event.date)}">跳过此日</button>
+  </article>`
+  const renderCalendar = () => {
+    const target = find('ct-calendar')
+    const all = occurrences()
+    const selected = all.filter((event) => event.week === state.week)
+    const overlaps = overlapPairs(all)
+    const overlapTarget = find('ct-overlaps')
+    overlapTarget.innerHTML = overlaps.length
+      ? `<p class="ct-overlap-warning"><strong>发现 ${overlaps.length} 组时间重叠</strong><span>${overlaps.slice(0, 4).map(({ first, second }) => `${clean(first.date)}：${clean(first.course)} 与 ${clean(second.course)}`).join('；')}${overlaps.length > 4 ? '；…' : ''}</span></p>`
+      : '<p class="ct-no-overlap">当前课程没有时间重叠。</p>'
+    find('ct-boundaries').textContent = `学期 ${state.options.termStart} 至 ${state.options.termEnd} · ${state.options.teachingWeeks} 个教学周 · ${state.options.timeZone}`
+    root.querySelector<HTMLButtonElement>('[data-ct-view="week"]')!.setAttribute('aria-pressed', String(state.view === 'week'))
+    root.querySelector<HTMLButtonElement>('[data-ct-view="agenda"]')!.setAttribute('aria-pressed', String(state.view === 'agenda'))
+    find('ct-week-label').hidden = state.view !== 'week'
+    find<HTMLSelectElement>('ct-week').innerHTML = Array.from({ length: state.options.teachingWeeks }, (_, index) =>
+      `<option value="${index + 1}" ${state.week === index + 1 ? 'selected' : ''}>第 ${index + 1} 周</option>`,
+    ).join('')
+    if (!state.meetings.length) {
+      target.innerHTML = '<p class="ct-muted">导入或添加课程后，这里会显示完整学期的每周课表和日程。</p>'
+      return
+    }
+    if (state.view === 'agenda') {
+      target.innerHTML = all.length ? `<div class="ct-agenda">${all.map((event) => `<section class="ct-agenda-day"><h4>${clean(event.date)} <small>第 ${event.week} 周 · ${days[event.weekday - 1]}</small></h4>${eventHtml(event)}</section>`).join('')}</div>` : '<p class="ct-muted">当前没有可导出的课程日期。</p>'
+      return
+    }
+    const firstMonday = weekStart(state.options.termStart)
+    const monday = addDays(firstMonday, (state.week - 1) * 7)
+    target.innerHTML = `<div class="ct-week-grid">${days.map((day, index) => {
+      const date = addDays(monday, index)
+      const dayEvents = selected.filter((event) => event.date === date)
+      const exclusion = state.exclusions.find((item) => item.date === date)
+      return `<section class="ct-week-day${exclusion ? ' ct-excluded-day' : ''}"><h4>${day}<small>${date}</small></h4>
+        ${exclusion ? `<p class="ct-excluded-label">${clean(exclusion.reason)}</p>` : ''}
+        ${dayEvents.length ? dayEvents.map(eventHtml).join('') : '<p class="ct-empty-day">没有课程</p>'}
+      </section>`
+    }).join('')}</div>`
+  }
+  const render = () => { renderExclusions(); renderClasses(); renderCalendar() }
+
+  root.querySelector<HTMLAnchorElement>('.ct-template')!.href = `data:text/csv;charset=utf-8,${encodeURIComponent(template)}`
+  setOptions()
+  ;(find<HTMLFormElement>('ct-exclusion-form').elements.namedItem('date') as HTMLInputElement).value = state.options.termStart
+  find<HTMLInputElement>('ct-file').addEventListener('change', async (event) => {
+    const file = (event.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    try {
+      csvRows = parseCsv(await file.text())
+      const headers = csvRows[0]
+      const normalized = (header: string) => header.toLowerCase().replace(/[\s_-]/g, '')
+      find('ct-mapping').innerHTML = (Object.keys(labels) as (keyof ColumnMapping)[]).map((key) => {
+        const match = headers.find((header) => aliases[key].includes(normalized(header)))
+        const options = headers.map((header) => `<option value="${clean(header)}" ${header === match ? 'selected' : ''}>${clean(header)}</option>`).join('')
+        return `<label>${labels[key]}<select data-ct-column="${key}" ${key === 'weeks' ? '' : 'required'}>${key === 'weeks' ? '<option value="">不使用此列</option>' : ''}${options}</select></label>`
+      }).join('')
+      find('ct-mapping-area').removeAttribute('hidden')
+      escapeStatus(`已读取 ${csvRows.length - 1} 行课程，请确认列对应关系和学期设置。`)
+    } catch (error) {
+      csvRows = []
+      find('ct-mapping-area').setAttribute('hidden', '')
+      escapeStatus(error instanceof Error ? error.message : 'CSV 无法读取。', true)
+    }
+  })
+
+  find<HTMLButtonElement>('ct-import').addEventListener('click', () => {
+    if (!csvRows.length) return
+    try {
+      const mapping = {} as ColumnMapping
+      for (const key of Object.keys(labels) as (keyof ColumnMapping)[]) {
+        mapping[key] = root.querySelector<HTMLSelectElement>(`[data-ct-column="${key}"]`)!.value
+      }
+      const options = readOptions(optionForm)
+      validateSemesterOptions(options)
+      const meetings = mapTimetableRows(csvRows, mapping)
+      expandSemester(meetings, options)
+      state.meetings = meetings
+      state.options = options
+      state.exclusions = []
+      state.week = 1
+      state.view = 'week'
+      save()
+      render()
+      escapeStatus(`已导入 ${meetings.length} 门课程并保存到此浏览器。`)
+    } catch (error) {
+      escapeStatus(error instanceof Error ? error.message : '请检查 CSV 和学期设置。', true)
+    }
+  })
+
+  optionForm.addEventListener('submit', (event) => {
+    event.preventDefault()
+    try {
+      const options = readOptions(optionForm)
+      validateSemesterOptions(options)
+      expandSemester(state.meetings, options)
+      state.options = options
+      state.week = Math.min(state.week, options.teachingWeeks)
+      save()
+      render()
+      escapeStatus('学期设置已保存。')
+    } catch (error) {
+      escapeStatus(error instanceof Error ? error.message : '请检查学期设置。', true)
+    }
+  })
+
+  classForm.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const values = new FormData(classForm)
+    const course = String(values.get('course') ?? '').trim()
+    const start = String(values.get('start') ?? '')
+    const end = String(values.get('end') ?? '')
+    if (!course || !validTime(start) || !validTime(end) || start >= end) {
+      escapeStatus('请填写课程名称，并确认结束时间晚于开始时间。', true)
+      return
+    }
+    try {
+      const id = String(values.get('id') ?? '')
+      const meeting: CalendarMeeting = {
+        id: id || makeId(), course, weekday: Number(values.get('weekday')), start, end,
+        room: String(values.get('room') ?? '').trim(), ...parseWeeks(String(values.get('weeks') ?? '')),
+      }
+      const next = id ? state.meetings.map((item) => item.id === id ? meeting : item) : [...state.meetings, meeting]
+      expandSemester(next, state.options)
+      state.meetings = next
+      save()
+      classForm.reset()
+      editingId = ''
+      find('ct-class-save').textContent = '添加课程'
+      find('ct-class-cancel').setAttribute('hidden', '')
+      render()
+      escapeStatus(id ? '课程已更新。' : '课程已添加。')
+    } catch (error) {
+      escapeStatus(error instanceof Error ? error.message : '课程无法保存。', true)
+    }
+  })
+  find('ct-class-cancel').addEventListener('click', () => {
+    classForm.reset()
+    editingId = ''
+    find('ct-class-save').textContent = '添加课程'
+    find('ct-class-cancel').setAttribute('hidden', '')
+  })
+
+  find('ct-class-list').addEventListener('click', (event) => {
+    const target = event.target as HTMLElement
+    const edit = target.closest<HTMLButtonElement>('[data-ct-edit]')
+    const remove = target.closest<HTMLButtonElement>('[data-ct-delete]')
+    if (edit) {
+      const meeting = state.meetings.find((item) => item.id === edit.dataset.ctEdit)
+      if (!meeting) return
+      editingId = meeting.id
+      ;(classForm.elements.namedItem('id') as HTMLInputElement).value = meeting.id
+      ;(classForm.elements.namedItem('course') as HTMLInputElement).value = meeting.course
+      ;(classForm.elements.namedItem('weekday') as HTMLSelectElement).value = String(meeting.weekday)
+      ;(classForm.elements.namedItem('start') as HTMLInputElement).value = meeting.start
+      ;(classForm.elements.namedItem('end') as HTMLInputElement).value = meeting.end
+      ;(classForm.elements.namedItem('room') as HTMLInputElement).value = meeting.room
+      ;(classForm.elements.namedItem('weeks') as HTMLInputElement).value = meeting.parity ?? meeting.weeks?.join(',') ?? ''
+      find('ct-class-save').textContent = '保存修改'
+      find('ct-class-cancel').removeAttribute('hidden')
+      ;(classForm.elements.namedItem('course') as HTMLInputElement).focus()
+    } else if (remove) {
+      state.meetings = state.meetings.filter((item) => item.id !== remove.dataset.ctDelete)
+      if (editingId === remove.dataset.ctDelete) find('ct-class-cancel').click()
+      save()
+      render()
+    }
+  })
+
+  find<HTMLFormElement>('ct-exclusion-form').addEventListener('submit', (event) => {
+    event.preventDefault()
+    const form = event.currentTarget as HTMLFormElement
+    const values = new FormData(form)
+    const date = String(values.get('date') ?? '')
+    const reason = String(values.get('reason') ?? '').trim()
+    if (!date || !reason) return
+    state.exclusions = [...state.exclusions.filter((item) => item.date !== date), { date, reason }].sort((a, b) => a.date.localeCompare(b.date))
+    save()
+    form.reset()
+    ;(form.elements.namedItem('date') as HTMLInputElement).value = state.options.termStart
+    render()
+  })
+  find('ct-exclusions').addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-ct-restore]')
+    if (!button) return
+    state.exclusions = state.exclusions.filter(({ date }) => date !== button.dataset.ctRestore)
+    save()
+    render()
+  })
+  find('ct-calendar').addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-ct-skip]')
+    if (!button) return
+    const date = button.dataset.ctSkip!
+    state.exclusions = [...state.exclusions.filter((item) => item.date !== date), { date, reason: '手动跳过' }]
+    save()
+    render()
+  })
+  root.querySelectorAll<HTMLButtonElement>('[data-ct-view]').forEach((button) => button.addEventListener('click', () => {
+    state.view = button.dataset.ctView === 'agenda' ? 'agenda' : 'week'
+    save()
+    renderCalendar()
+  }))
+  find<HTMLSelectElement>('ct-week').addEventListener('change', (event) => {
+    state.week = Number((event.currentTarget as HTMLSelectElement).value)
+    save()
+    renderCalendar()
+  })
+  find('ct-export').addEventListener('click', () => {
+    try {
+      const events = occurrences()
+      if (!events.length) throw new Error('当前没有可导出的课程日期。')
+      const calendar = exportSemesterCalendar(events, state.options)
+      const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `class-timetable-${state.options.termStart}-${state.options.termEnd}.ics`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      find('ct-export-status').innerHTML = `<p class="ct-notice">已下载 ${events.length} 个课程事件，时区为 ${clean(state.options.timeZone)}。</p>`
+    } catch (error) {
+      find('ct-export-status').innerHTML = `<p class="ct-notice ct-error">${clean(error instanceof Error ? error.message : '无法导出日历。')}</p>`
+    }
+  })
+
+  render()
+}

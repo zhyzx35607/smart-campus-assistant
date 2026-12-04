@@ -27,10 +27,24 @@ describe('semester class calendar', () => {
       termStart: '2026-01-05', termEnd: '2026-01-05', teachingWeeks: 1, timeZone: 'America/New_York',
     })
 
-    expect(calendar).toContain('DTSTART:20260105T140000Z')
-    expect(calendar).toContain('DTEND:20260105T153000Z')
+    expect(calendar).toContain('BEGIN:VTIMEZONE')
+    expect(calendar).toContain('TZID:America/New_York')
+    expect(calendar).toContain('DTSTART;TZID=America/New_York:20260105T090000')
+    expect(calendar).toContain('DTEND;TZID=America/New_York:20260105T103000')
     expect(calendar).toContain('SUMMARY:Biology')
     expect(calendar).toContain('LOCATION:Science 204')
     expect(calendar).toContain('X-WR-TIMEZONE:America/New_York')
+  })
+
+  it('expands an even-week course only on even teaching weeks', () => {
+    const rows = parseCsv('Course,Day,From,To,Room,Weeks\nChemistry,2,10:00,11:00,Lab 4,even')
+    const meetings = mapTimetableRows(rows, {
+      course: 'Course', weekday: 'Day', start: 'From', end: 'To', room: 'Room', weeks: 'Weeks',
+    })
+    const events = expandSemester(meetings, {
+      termStart: '2026-01-05', termEnd: '2026-01-27', teachingWeeks: 4, timeZone: 'America/New_York',
+    })
+
+    expect(events.map(({ week, date }) => [week, date])).toEqual([[2, '2026-01-13'], [4, '2026-01-27']])
   })
 })
