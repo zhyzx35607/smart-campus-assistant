@@ -6,6 +6,7 @@ export interface CalendarMeeting {
   end: string
   room: string
   weeks: number[] | null
+  parity?: 'odd' | 'even' | null
 }
 
 export interface CalendarOccurrence extends Omit<CalendarMeeting, 'weeks'> {
@@ -71,8 +72,11 @@ export function parseCsv(source: string): string[][] {
 
 const timeIsValid = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 
-function parseWeekSelection(value: string, rowNumber: number): number[] | null {
-  if (!value.trim()) return null
+function parseWeekSelection(value: string, rowNumber: number): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
+  const normalized = value.trim().toLowerCase()
+  if (!normalized) return { weeks: null, parity: null }
+  if (['odd', 'odd week', 'odd weeks', '单周', '奇数周'].includes(normalized)) return { weeks: null, parity: 'odd' }
+  if (['even', 'even week', 'even weeks', '双周', '偶数周'].includes(normalized)) return { weeks: null, parity: 'even' }
   const weeks = new Set<number>()
   for (const part of value.split(/[;,，、]/).map((item) => item.trim()).filter(Boolean)) {
     const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part)
@@ -82,7 +86,7 @@ function parseWeekSelection(value: string, rowNumber: number): number[] | null {
     if (first < 1 || last < first || last > 52) throw new Error(`第 ${rowNumber} 行教学周必须是 1 到 52 之间的范围。`)
     for (let week = first; week <= last; week += 1) weeks.add(week)
   }
-  return [...weeks].sort((first, second) => first - second)
+  return { weeks: [...weeks].sort((first, second) => first - second), parity: null }
 }
 
 export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): CalendarMeeting[] {
@@ -105,6 +109,7 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): Cale
     if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) throw new Error(`第 ${rowNumber} 行 weekday 必须是 1 到 7（周一到周日）。`)
     if (!timeIsValid(start) || !timeIsValid(end) || start >= end) throw new Error(`第 ${rowNumber} 行需要有效时间，且结束时间晚于开始时间。`)
     if (!course) throw new Error(`第 ${rowNumber} 行缺少课程名称。`)
+    const selection = parseWeekSelection(value('weeks'), rowNumber)
     return {
       id: `meeting-${index + 1}`,
       course,
@@ -112,7 +117,7 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): Cale
       start,
       end,
       room: value('room'),
-      weeks: parseWeekSelection(value('weeks'), rowNumber),
+      ...selection,
     }
   })
 }
@@ -157,29 +162,106 @@ export function expandSemester(meetings: CalendarMeeting[], options: SemesterOpt
     const { weeks, ...eventDetails } = meeting
     for (let week = 1; week <= options.teachingWeeks; week += 1) {
       const date = addDays(firstMonday, (week - 1) * 7 + meeting.weekday - 1)
-      if ((weeks && !weeks.includes(week)) || date < options.termStart || date > options.termEnd) continue
-      occurrences.push({ ...eventDetails, date, week })
+      const parity = meeting.parity
+      if ((weeks && !weeks.includes(week)) || (parity === 'odd' && week % 2 === 0) || (parity === 'even' && week % 2 === 1)
+        || date < options.termStart || date > options.termEnd) continue
+      occurrences.push({ ...eventDetails, parity, date, week })
     }
   }
   return occurrences.sort((first, second) => first.date.localeCompare(second.date) || first.start.localeCompare(second.start))
 }
 
-function localTimeAsUtc(date: string, time: string, timeZone: string): string {
-  const [year, month, day] = date.split('-').map(Number)
-  const [hour, minute] = time.split(':').map(Number)
-  const desired = Date.UTC(year, month - 1, day, hour, minute)
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  })
-  let instant = desired
-  for (let pass = 0; pass < 3; pass += 1) {
-    const parts = Object.fromEntries(formatter.formatToParts(new Date(instant)).map(({ type, value }) => [type, Number(value)]))
-    const renderedAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
-    instant += desired - renderedAsUtc
+type ZoneParts = { year: number; month: number; day: number; hour: number; minute: number; second: number }
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>()
+
+function zonePartsAt(instant: number, timeZone: string): ZoneParts {
+  let formatter = zoneFormatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    })
+    zoneFormatters.set(timeZone, formatter)
   }
-  return new Date(instant).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+  const values = Object.fromEntries(formatter.formatToParts(new Date(instant)).map(({ type, value }) => [type, Number(value)]))
+  return values as ZoneParts
+}
+
+function offsetAt(instant: number, timeZone: string): number {
+  const parts = zonePartsAt(instant, timeZone)
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+    - Math.floor(instant / 1000) * 1000
+}
+
+function offsetText(offsetMs: number): string {
+  const seconds = Math.round(offsetMs / 1000)
+  const sign = seconds < 0 ? '-' : '+'
+  const absolute = Math.abs(seconds)
+  const hours = Math.floor(absolute / 3600)
+  const minutes = Math.floor((absolute % 3600) / 60)
+  const remainder = absolute % 60
+  return `${sign}${String(hours).padStart(2, '0')}${String(minutes).padStart(2, '0')}${remainder ? String(remainder).padStart(2, '0') : ''}`
+}
+
+function compactDateTime(parts: ZoneParts): string {
+  return `${String(parts.year).padStart(4, '0')}${String(parts.month).padStart(2, '0')}${String(parts.day).padStart(2, '0')}T${String(parts.hour).padStart(2, '0')}${String(parts.minute).padStart(2, '0')}${String(parts.second).padStart(2, '0')}`
+}
+
+function vtimezoneLines(options: SemesterOptions): string[] {
+  const startYear = Number(options.termStart.slice(0, 4)) - 1
+  const endYear = Number(options.termEnd.slice(0, 4)) + 1
+  const start = Date.UTC(startYear, 0, 1)
+  const end = Date.UTC(endYear + 1, 0, 1)
+  const step = 6 * 60 * 60 * 1000
+  let previousInstant = start
+  let previousOffset = offsetAt(previousInstant, options.timeZone)
+  const transitions: { instant: number; from: number; to: number }[] = []
+  for (let sample = start + step; sample <= end; sample += step) {
+    const nextOffset = offsetAt(sample, options.timeZone)
+    if (nextOffset !== previousOffset) {
+      let low = previousInstant
+      let high = sample
+      while (high - low > 1000) {
+        const middle = Math.floor((low + high) / 2000) * 1000
+        if (offsetAt(middle, options.timeZone) === previousOffset) low = middle
+        else high = middle
+      }
+      const instant = Math.ceil(high / 1000) * 1000
+      const from = offsetAt(instant - 1000, options.timeZone)
+      const to = offsetAt(instant, options.timeZone)
+      transitions.push({ instant, from, to })
+      previousOffset = nextOffset
+    }
+    previousInstant = sample
+  }
+  const lines = ['BEGIN:VTIMEZONE', `TZID:${escapeIcs(options.timeZone)}`, `X-LIC-LOCATION:${escapeIcs(options.timeZone)}`]
+  if (!transitions.length) {
+    const parts = zonePartsAt(start, options.timeZone)
+    const offset = offsetAt(start, options.timeZone)
+    lines.push('BEGIN:STANDARD', `DTSTART:${compactDateTime(parts)}`, `TZOFFSETFROM:${offsetText(offset)}`, `TZOFFSETTO:${offsetText(offset)}`, 'END:STANDARD')
+  } else {
+    for (const transition of transitions) {
+      const localBefore = new Date(transition.instant + transition.from)
+      const parts = {
+        year: localBefore.getUTCFullYear(), month: localBefore.getUTCMonth() + 1, day: localBefore.getUTCDate(),
+        hour: localBefore.getUTCHours(), minute: localBefore.getUTCMinutes(), second: localBefore.getUTCSeconds(),
+      }
+      const daylight = transition.to > transition.from
+      const zoneName = new Intl.DateTimeFormat('en', { timeZone: options.timeZone, timeZoneName: 'short' })
+        .formatToParts(new Date(transition.instant)).find(({ type }) => type === 'timeZoneName')?.value ?? options.timeZone
+      lines.push(
+        `BEGIN:${daylight ? 'DAYLIGHT' : 'STANDARD'}`, `DTSTART:${compactDateTime(parts)}`,
+        `TZOFFSETFROM:${offsetText(transition.from)}`, `TZOFFSETTO:${offsetText(transition.to)}`,
+        `TZNAME:${escapeIcs(zoneName)}`, `END:${daylight ? 'DAYLIGHT' : 'STANDARD'}`,
+      )
+    }
+  }
+  lines.push('END:VTIMEZONE')
+  return lines
+}
+
+function localDateTime(date: string, time: string): string {
+  return `${date.replace(/-/g, '')}T${time.replace(':', '')}00`
 }
 
 function escapeIcs(value: string): string {
@@ -213,14 +295,15 @@ export function exportSemesterCalendar(
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula University//Class Calendar//EN',
     'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Class timetable',
     `X-WR-TIMEZONE:${escapeIcs(options.timeZone)}`,
+    ...vtimezoneLines(options),
   ]
   for (const event of occurrences) {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${escapeIcs(`${event.id}-${event.date}`)}@smart-campus-assistant`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}`,
-      `DTSTART:${localTimeAsUtc(event.date, event.start, options.timeZone)}`,
-      `DTEND:${localTimeAsUtc(event.date, event.end, options.timeZone)}`,
+      `DTSTART;TZID=${options.timeZone}:${localDateTime(event.date, event.start)}`,
+      `DTEND;TZID=${options.timeZone}:${localDateTime(event.date, event.end)}`,
       `SUMMARY:${escapeIcs(event.course)}`,
     )
     if (event.room) lines.push(`LOCATION:${escapeIcs(event.room)}`)

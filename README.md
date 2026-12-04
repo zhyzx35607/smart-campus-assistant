@@ -2,13 +2,14 @@
 
 Smart Campus Assistant v2.0 是一个虚构大学的开源校园服务平台。浏览器演示包含政策问答、课表和考试查询、空教室筛选、研讨间预约、失物招领，以及按截止日期规划作业。微信小程序可连接同一后端，也可独立体验本地问答。项目内的政策、人员、地点与演示记录均为虚构。
 
-[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
+[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
 ## 浏览器与微信小程序
 
 - H5 打开即可操作，无须登录、API 或模型密钥。离线预约及失物招领数据保存在当前浏览器。
 - 本地开发 H5 时，在 `web-h5` 执行 `npm ci` 和 `npm run dev`。
 - 在微信开发者工具中导入仓库根目录，使用公开配置的 `touristappid`。默认使用离线资料。在开发者工具的调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页即可连接本地 API。开发工具可为本地联调关闭域名校验。真机需配置受信任的 HTTPS 请求域名。移除该存储项即可回到离线模式。聊天服务使用固定的演示学号。
+- 学生可从个人中心打开“课表与手机日历”，导入 CSV、检查单双周和假期/考试例外，并下载带时区的整学期 `.ics`。课表保存在当前浏览器存储中；微信小程序发布方需将 GitHub Pages 域名加入 web-view 业务域名。
 
 ## 启动后端
 

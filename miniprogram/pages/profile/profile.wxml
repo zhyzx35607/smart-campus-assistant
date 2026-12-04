@@ -128,6 +128,13 @@
 
   <!-- 设置列表 -->
   <view class="settings-card">
+    <view class="setting-item" bindtap="goToClassTimetable">
+      <view class="setting-left">
+        <text class="setting-icon">🗓️</text>
+        <text class="setting-label">课表与手机日历</text>
+      </view>
+      <text class="setting-arrow">›</text>
+    </view>
     <view class="setting-item" bindtap="goToNotificationSettings">
       <view class="setting-left">
         <text class="setting-icon">🔔</text>

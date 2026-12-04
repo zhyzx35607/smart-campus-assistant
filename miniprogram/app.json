@@ -4,6 +4,7 @@
     "pages/chat/chat",
     "pages/community/community",
     "pages/profile/profile",
+    "pages/class-timetable/class-timetable",
     "pages/login/login",
     "pages/complete-profile/complete-profile",
     "pages/my-feedback/my-feedback",

@@ -20,9 +20,10 @@ jobs:
           cache: pip
           cache-dependency-path: server/requirements*.txt
       - run: python -m pip install -r server/requirements-dev.txt
-      - run: python -m ruff check server smart_campus_assistant/study_groups
+      - run: python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable
       - run: python -m pytest -q server/tests
       - run: python -m pytest -q tests/test_textbook_exchange.py
+      - run: python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
 
   miniprogram:
     runs-on: ubuntu-latest
