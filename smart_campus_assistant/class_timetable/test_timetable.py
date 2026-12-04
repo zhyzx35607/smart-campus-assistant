@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from pathlib import Path
 
 from .timetable import (
     CalendarEvent,
@@ -32,6 +33,20 @@ class TimetableTests(unittest.TestCase):
         self.assertEqual(expand_timetable([meeting], "2026-09-08", "2026-09-13"), [])
         with self.assertRaises(ValueError):
             expand_timetable([meeting], "2026-09-22", "2026-09-21")
+
+    def test_original_sample_keeps_alternating_weeks_and_holiday_exclusion(self):
+        source = Path(__file__).with_name("sample_timetable.csv").read_text(encoding="utf-8")
+        meetings = parse_timetable_csv(source)
+        events = expand_timetable(meetings, "2026-09-07", "2026-12-18", {"2026-10-05"})
+        odd_lab = [event.date for event in events if event.course == "Data Structures Lab"]
+        even_seminar = [event.date for event in events if event.course == "Physics Seminar"]
+
+        self.assertEqual(len(events), 58)
+        self.assertEqual(odd_lab[0], date(2026, 9, 9))
+        self.assertEqual(odd_lab[-1], date(2026, 12, 16))
+        self.assertEqual(even_seminar[0], date(2026, 9, 17))
+        self.assertEqual(even_seminar[-1], date(2026, 12, 10))
+        self.assertNotIn(date(2026, 10, 5), [event.date for event in events])
 
     def test_ics_preserves_local_timezone_and_daylight_transitions(self):
         events = [
