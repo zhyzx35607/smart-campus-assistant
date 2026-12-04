@@ -82,6 +82,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_textbook_reservation
     ON textbook_reservations(listing_id) WHERE status = 'active';
 CREATE INDEX IF NOT EXISTS textbook_reservation_buyer
     ON textbook_reservations(buyer_id, status, reserved_at);
+CREATE TABLE IF NOT EXISTS study_sessions (
+    id INTEGER PRIMARY KEY, creator_id TEXT NOT NULL, course TEXT NOT NULL,
+    starts_at TEXT NOT NULL, location TEXT NOT NULL, capacity INTEGER NOT NULL CHECK(capacity BETWEEN 2 AND 30),
+    note TEXT, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS study_session_search ON study_sessions(starts_at, id);
+CREATE TABLE IF NOT EXISTS study_session_members (
+    session_id INTEGER NOT NULL REFERENCES study_sessions(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL, joined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY(session_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS study_session_member_student ON study_session_members(student_id, session_id);
 """
 
 CLASSROOMS = (

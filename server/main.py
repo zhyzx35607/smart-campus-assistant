@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from . import textbooks
+from . import study_groups, textbooks
 from .agent import Agent
 from .models import (
     Chat,
@@ -21,6 +21,11 @@ from .models import (
     LostFoundSearch,
     LostHandoff,
     Post,
+    StudySessionCreate,
+    StudySessionMember,
+    TextbookListing,
+    TextbookReservation,
+    TextbookSeller,
 )
 from .provider import Provider
 from .services import (
@@ -188,6 +193,29 @@ def create_app(db_path=None, provider=None):
     def textbook_confirm_handover(listing_id: int, reservation_id: int, args: TextbookSeller):
         with store.connection(write=True) as db:
             return textbooks.confirm_handover(db, listing_id, reservation_id, args.seller_id)
+
+    @application.get("/api/study-groups")
+    def study_group_search(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        query: str | None = Query(default=None, max_length=100),
+    ):
+        with store.connection() as db:
+            return study_groups.search_sessions(db, student_id, query)
+
+    @application.post("/api/study-groups", status_code=201)
+    def study_group_create(args: StudySessionCreate):
+        with store.connection(write=True) as db:
+            return study_groups.create_session(db, args)
+
+    @application.post("/api/study-groups/{session_id}/members")
+    def study_group_join(session_id: int, args: StudySessionMember):
+        with store.connection(write=True) as db:
+            return study_groups.join_session(db, session_id, args.student_id)
+
+    @application.post("/api/study-groups/{session_id}/leave")
+    def study_group_leave(session_id: int, args: StudySessionMember):
+        with store.connection(write=True) as db:
+            return study_groups.leave_session(db, session_id, args.student_id)
 
     return application
 
