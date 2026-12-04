@@ -1,9 +1,14 @@
-from datetime import date
-from pathlib import Path
 import tempfile
 import unittest
+from datetime import date
+from pathlib import Path
 
-from smart_campus_assistant.assignment_planner import Assignment, load_assignments, plan_assignments, to_icalendar
+from smart_campus_assistant.assignment_planner import (
+    Assignment,
+    load_assignments,
+    plan_assignments,
+    to_icalendar,
+)
 
 
 class AssignmentPlannerTests(unittest.TestCase):

@@ -4,22 +4,25 @@ export interface Assignment {
   deadline: string
   estimatedMinutes: number
   completedMinutes: number
+  dueAt?: string
+  course?: string
+  courseId?: string
+  kind?: 'assignment' | 'exam' | string
+  type?: string
+  notes?: string
+  steps?: AssignmentStep[]
+  priority?: number
+  completed?: boolean
 }
 
-export interface AssignmentBlock {
+export interface AssignmentStep {
   id: string
-  assignmentId: string
-  date: string
-  minutes: number
+  text: string
   completed: boolean
 }
 
-export interface UnscheduledWork {
-  assignmentId: string
-  minutes: number
-}
-
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
+const dateTimePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 const positiveMinutes = (value: unknown) => Number.isInteger(Number(value)) && Number(value) > 0
 
 export function validDate(value: string): boolean {
@@ -28,12 +31,24 @@ export function validDate(value: string): boolean {
   return !Number.isNaN(+parsed) && parsed.toISOString().slice(0, 10) === value
 }
 
+/** Validate a datetime-local value as a real local wall time. */
+export function validDateTime(value: string): boolean {
+  const match = dateTimePattern.exec(value)
+  if (!match) return false
+  const [, year, month, day, hour, minute] = match.map(Number)
+  const parsed = new Date(0)
+  parsed.setFullYear(year, month - 1, day)
+  parsed.setHours(hour, minute, 0, 0)
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1
+    && parsed.getDate() === day && parsed.getHours() === hour && parsed.getMinutes() === minute
+}
+
 export function newAssignmentId(): string {
   return `assignment-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export function newBlockId(): string {
-  return `block-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+export function newAssignmentStepId(): string {
+  return `step-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 export function parseAssignmentCsv(csv: string): Assignment[] {
@@ -44,6 +59,14 @@ export function parseAssignmentCsv(csv: string): Assignment[] {
   const deadlineColumn = headers.indexOf('deadline')
   const estimateColumn = headers.indexOf('estimated_minutes')
   const completedColumn = headers.indexOf('completed_minutes')
+  const dueAtColumn = headers.indexOf('due_at')
+  const courseColumn = headers.indexOf('course')
+  const courseIdColumn = headers.indexOf('course_id')
+  const kindColumn = headers.indexOf('kind')
+  const typeColumn = headers.indexOf('type')
+  const notesColumn = headers.indexOf('notes')
+  const priorityColumn = headers.indexOf('priority')
+  const stepsColumn = headers.indexOf('steps')
   if (titleColumn < 0 || deadlineColumn < 0 || estimateColumn < 0) {
     throw new Error('CSV 表头必须包含 title、deadline、estimated_minutes，可选 completed_minutes。')
   }
@@ -52,10 +75,28 @@ export function parseAssignmentCsv(csv: string): Assignment[] {
     const deadline = row[deadlineColumn]?.trim() ?? ''
     const estimatedMinutes = Number(row[estimateColumn])
     const completedMinutes = completedColumn < 0 || !row[completedColumn]?.trim() ? 0 : Number(row[completedColumn])
+    const dueAt = dueAtColumn < 0 ? '' : row[dueAtColumn]?.trim() ?? ''
+    const priority = priorityColumn < 0 || !row[priorityColumn]?.trim() ? 3 : Number(row[priorityColumn])
+    const kind = kindColumn >= 0 ? row[kindColumn]?.trim() : row[typeColumn]?.trim()
     if (!title || !validDate(deadline) || !positiveMinutes(estimatedMinutes) || !Number.isInteger(completedMinutes) || completedMinutes < 0 || completedMinutes > estimatedMinutes) {
       throw new Error(`CSV 第 ${index + 2} 行无效：请检查标题、日期和分钟数。`)
     }
-    return { id: newAssignmentId(), title, deadline, estimatedMinutes, completedMinutes }
+    if ((dueAt && !validDateTime(dueAt)) || !Number.isInteger(priority) || priority < 1 || priority > 5) {
+      throw new Error(`CSV 第 ${index + 2} 行无效：请检查截止时间和优先级（1–5）。`)
+    }
+    return {
+      id: newAssignmentId(), title, deadline, estimatedMinutes, completedMinutes,
+      ...(dueAt ? { dueAt } : {}),
+      ...(courseColumn >= 0 && row[courseColumn]?.trim() ? { course: row[courseColumn].trim() } : {}),
+      ...(courseIdColumn >= 0 && row[courseIdColumn]?.trim() ? { courseId: row[courseIdColumn].trim() } : {}),
+      ...(kind ? { kind } : {}),
+      ...(typeColumn >= 0 && row[typeColumn]?.trim() ? { type: row[typeColumn].trim() } : {}),
+      ...(notesColumn >= 0 && row[notesColumn]?.trim() ? { notes: row[notesColumn].trim() } : {}),
+      priority,
+      completed: false,
+      steps: stepsColumn < 0 ? [] : (row[stepsColumn] ?? '').split('|').map((text) => text.trim()).filter(Boolean)
+        .map((text) => ({ id: newAssignmentStepId(), text, completed: false })),
+    }
   })
 }
 
@@ -92,80 +133,95 @@ function parseCsvRows(csv: string): string[][] {
   return rows
 }
 
-export function remainingMinutes(assignment: Assignment, blocks: AssignmentBlock[]): number {
-  const completedInBlocks = blocks
-    .filter((block) => block.assignmentId === assignment.id && block.completed)
-    .reduce((total, block) => total + block.minutes, 0)
-  return Math.max(0, assignment.estimatedMinutes - assignment.completedMinutes - completedInBlocks)
-}
-
-export function unscheduledWork(assignments: Assignment[], blocks: AssignmentBlock[]): UnscheduledWork[] {
-  return assignments.flatMap((assignment) => {
-    const openMinutes = blocks
-      .filter((block) => block.assignmentId === assignment.id && !block.completed)
-      .reduce((total, block) => total + block.minutes, 0)
-    const minutes = Math.max(0, remainingMinutes(assignment, blocks) - openMinutes)
-    return minutes ? [{ assignmentId: assignment.id, minutes }] : []
-  })
-}
-
-export function dailyMinutes(blocks: AssignmentBlock[], includeCompleted = false): Map<string, number> {
-  const totals = new Map<string, number>()
-  for (const block of blocks) {
-    if (!includeCompleted && block.completed) continue
-    totals.set(block.date, (totals.get(block.date) ?? 0) + block.minutes)
-  }
-  return totals
-}
-
-export function planAssignments(
-  assignments: Assignment[],
-  blocks: AssignmentBlock[],
-  budget: number,
-  startDate: string,
-): { blocks: AssignmentBlock[]; unscheduled: UnscheduledWork[] } {
-  if (!positiveMinutes(budget) || !validDate(startDate)) throw new Error('请填写有效的每日分钟数和开始日期。')
-  const completed = blocks.filter((block) => block.completed)
-  const used = dailyMinutes(completed, true)
-  const planned: AssignmentBlock[] = [...completed]
-  const ordered = [...assignments].sort((a, b) => a.deadline.localeCompare(b.deadline) || a.title.localeCompare(b.title))
-  for (const assignment of ordered) {
-    let remaining = remainingMinutes(assignment, completed)
-    for (let date = startDate; date <= assignment.deadline && remaining > 0; date = nextDate(date)) {
-      const available = Math.max(0, budget - (used.get(date) ?? 0))
-      if (!available) continue
-      const minutes = Math.min(available, remaining)
-      planned.push({ id: newBlockId(), assignmentId: assignment.id, date, minutes, completed: false })
-      used.set(date, (used.get(date) ?? 0) + minutes)
-      remaining -= minutes
-    }
-  }
-  return { blocks: planned, unscheduled: unscheduledWork(assignments, planned) }
-}
-
 function nextDate(date: string): string {
   const next = new Date(`${date}T12:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
   return next.toISOString().slice(0, 10)
 }
 
+export type AssignmentFilter = 'upcoming' | 'overdue' | 'completed'
+
+function dueDate(assignment: Assignment): Date {
+  const localDateTime = (year: number, month: number, day: number, hour: number, minute: number) => {
+    const value = new Date(0)
+    value.setFullYear(year, month - 1, day)
+    value.setHours(hour, minute, 0, 0)
+    return value
+  }
+  if (assignment.dueAt && validDateTime(assignment.dueAt)) {
+    const [date, time] = assignment.dueAt.split('T')
+    const [year, month, day] = date.split('-').map(Number)
+    const [hour, minute] = time.split(':').map(Number)
+    return localDateTime(year, month, day, hour, minute)
+  }
+  if (!validDate(assignment.deadline)) return new Date(Number.NaN)
+  const [year, month, day] = assignment.deadline.split('-').map(Number)
+  // A date-only legacy deadline remains due through the end of that local day.
+  const value = localDateTime(year, month, day, 23, 59)
+  value.setSeconds(59, 999)
+  return value
+}
+
+export function assignmentOverdue(assignment: Assignment, now = new Date()): boolean {
+  return !assignment.completed && dueDate(assignment).getTime() < now.getTime()
+}
+
+export function filterAssignments(
+  assignments: Assignment[], filter: AssignmentFilter, now = new Date(),
+): Assignment[] {
+  const filtered = assignments.filter((assignment) => {
+    if (filter === 'completed') return Boolean(assignment.completed)
+    if (assignment.completed) return false
+    return filter === 'overdue'
+      ? assignmentOverdue(assignment, now)
+      : dueDate(assignment).getTime() >= now.getTime()
+  })
+  return filtered.sort((a, b) => dueDate(a).getTime() - dueDate(b).getTime()
+    || (b.priority ?? 3) - (a.priority ?? 3) || a.title.localeCompare(b.title))
+}
+
 function escapeIcs(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
 }
 
-export function exportAssignmentCalendar(blocks: AssignmentBlock[], assignments: Assignment[]): string {
-  const byId = new Map(assignments.map((assignment) => [assignment.id, assignment]))
-  const events = blocks.filter((block) => !block.completed).map((block) => {
-    const assignment = byId.get(block.assignmentId)
-    if (!assignment) return ''
-    const [year, month, day] = block.date.split('-')
-    const start = `${year}${month}${day}`
-    const endDate = nextDate(block.date)
-    const [endYear, endMonth, endDay] = endDate.split('-')
-    const end = `${endYear}${endMonth}${endDay}`
-    return `BEGIN:VEVENT\r\nUID:${escapeIcs(block.id)}@nebula-campus\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}\r\nDTSTART;VALUE=DATE:${start}\r\nDTEND;VALUE=DATE:${end}\r\nSUMMARY:${escapeIcs(`学习：${assignment.title}（${block.minutes} 分钟）`)}\r\nDESCRIPTION:${escapeIcs(`截止日期：${assignment.deadline}`)}\r\nEND:VEVENT`
-  }).filter(Boolean)
-  return foldIcsLines(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Nebula Campus//Assignment Study Plan//ZH\r\nCALSCALE:GREGORIAN\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`)
+function formatUtc(value: Date): string {
+  return `${value.getUTCFullYear()}${String(value.getUTCMonth() + 1).padStart(2, '0')}`
+    + `${String(value.getUTCDate()).padStart(2, '0')}T${String(value.getUTCHours()).padStart(2, '0')}`
+    + `${String(value.getUTCMinutes()).padStart(2, '0')}00Z`
+}
+
+/** Export selected coursework deadlines. Timed entries encode the browser's local wall time as UTC. */
+export function exportDeadlinesCalendar(assignments: Assignment[], selectedIds?: Iterable<string>): string {
+  const selected = selectedIds === undefined ? null : new Set(selectedIds)
+  const timestamp = formatUtc(new Date())
+  const events = assignments.filter((assignment) => !selected || selected.has(assignment.id)).map((assignment) => {
+    const due = dueDate(assignment)
+    if (Number.isNaN(due.getTime())) throw new Error(`作业“${assignment.title}”的截止日期无效。`)
+    const timed = Boolean(assignment.dueAt && validDateTime(assignment.dueAt))
+    const [year, month, day] = assignment.deadline.split('-')
+    const next = nextDate(assignment.deadline)
+    const [endYear, endMonth, endDay] = next.split('-')
+    const dateLines = timed
+      ? `DTSTART:${formatUtc(due)}`
+      : `DTSTART;VALUE=DATE:${year}${month}${day}\r\nDTEND;VALUE=DATE:${endYear}${endMonth}${endDay}`
+    const description = [
+      assignment.course ? `课程：${assignment.course}` : '',
+      assignment.notes?.trim() ?? '',
+    ].filter(Boolean).join('\n')
+    return [
+      'BEGIN:VEVENT',
+      `UID:${escapeIcs(encodeURIComponent(assignment.id))}@nebula-campus`,
+      `DTSTAMP:${timestamp}`,
+      dateLines,
+      `SUMMARY:${escapeIcs(`作业截止：${assignment.title}`)}`,
+      ...(description ? [`DESCRIPTION:${escapeIcs(description)}`] : []),
+      'END:VEVENT',
+    ].join('\r\n')
+  })
+  return foldIcsLines([
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula Campus//Coursework Deadlines//ZH',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR', '',
+  ].join('\r\n'))
 }
 
 function foldIcsLines(calendar: string): string {
