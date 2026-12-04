@@ -48,9 +48,9 @@ export function policy(query: string): ChatReply {
 }
 
 const schedules = [
-  { student_id: 'demo-001', weekday: 1, kind: 'course', title: '计算思维', start: '09:00', end: '10:30', location: '星辰教学楼 A101' },
-  { student_id: 'demo-001', weekday: 3, kind: 'course', title: '数字媒介与社会', start: '14:00', end: '15:30', location: '极光教学楼 B201' },
-  { student_id: 'demo-001', weekday: 5, kind: 'exam', title: '高等数学', start: '10:00', end: '12:00', location: '星辰教学楼 A203' },
+  { id: 1, student_id: 'demo-001', weekday: 1, kind: 'course', title: '计算思维', start: '09:00', end: '10:30', location: '星辰教学楼 A101' },
+  { id: 2, student_id: 'demo-001', weekday: 3, kind: 'course', title: '数字媒介与社会', start: '14:00', end: '15:30', location: '极光教学楼 B201' },
+  { id: 3, student_id: 'demo-001', weekday: 5, kind: 'exam', title: '高等数学', start: '10:00', end: '12:00', location: '星辰教学楼 A203' },
 ]
 
 const classrooms = [

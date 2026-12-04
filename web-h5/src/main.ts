@@ -7,10 +7,10 @@ import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
 import {
-  dailyMinutes as assignmentDailyMinutes, exportAssignmentCalendar, newAssignmentId, parseAssignmentCsv,
-  planAssignments, remainingMinutes, unscheduledWork, validDate,
+  assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
+  parseAssignmentCsv, validDateTime,
 } from './assignment_planner'
-import type { Assignment, AssignmentBlock } from './assignment_planner'
+import type { Assignment } from './assignment_planner'
 import {
   exportCalendar, findStudySuggestions, mondayOf, newId, overlappingClasses, parseTimetableCsv,
   validTime,
@@ -42,33 +42,83 @@ const nextHour = new Date()
 nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
 const defaultStudyTime = new Date(nextHour.getTime() - nextHour.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 const plannerStorageKey = 'nebula-study-planner-v1'
-const assignmentStorageKey = 'nebula-assignment-planner-v1'
+const assignmentStoragePrefix = 'nebula-coursework-v1:'
+const legacyAssignmentStorageKey = 'nebula-assignment-planner-v1'
 
 interface AssignmentPlannerData {
   assignments: Assignment[]
-  blocks: AssignmentBlock[]
-  dailyMinutes: number
 }
 
-function loadAssignmentPlanner(): AssignmentPlannerData {
+function sampleDeadline(daysAhead: number, hour: number): string {
+  const due = new Date()
+  due.setDate(due.getDate() + daysAhead)
+  due.setHours(hour, 0, 0, 0)
+  return new Date(due.getTime() - due.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+function fictionalCoursework(): Assignment[] {
+  const writingDue = sampleDeadline(2, 23)
+  const examDue = sampleDeadline(5, 9)
+  return [
+    {
+      id: 'sample-writing-reflection', title: '媒介观察短文', course: '数字媒介与社会', kind: 'assignment',
+      dueAt: writingDue, deadline: writingDue.slice(0, 10), estimatedMinutes: 90, completedMinutes: 0,
+      notes: '选一个日常平台功能，结合课堂概念进行分析。', priority: 4, completed: false,
+      steps: [
+        { id: 'sample-writing-notes', text: '记录三个观察例子', completed: false },
+        { id: 'sample-writing-draft', text: '写出分析初稿', completed: false },
+        { id: 'sample-writing-submit', text: '检查并提交', completed: false },
+      ],
+    },
+    {
+      id: 'sample-computing-exam', title: '期中复习', course: '计算思维', kind: 'exam',
+      dueAt: examDue, deadline: examDue.slice(0, 10), estimatedMinutes: 120, completedMinutes: 0,
+      notes: '复习课堂练习和算法基础。', priority: 3, completed: false,
+      steps: [
+        { id: 'sample-computing-review', text: '整理错题', completed: false },
+        { id: 'sample-computing-practice', text: '完成一套练习题', completed: false },
+      ],
+    },
+  ]
+}
+
+function loadAssignmentPlanner(studentId: string): AssignmentPlannerData {
   try {
-    const saved = localStorage.getItem(assignmentStorageKey)
+    const saved = localStorage.getItem(assignmentStoragePrefix + encodeURIComponent(studentId))
     if (saved) {
       const data = JSON.parse(saved) as AssignmentPlannerData
-      if (Array.isArray(data.assignments) && Array.isArray(data.blocks)) {
-        return { assignments: data.assignments, blocks: data.blocks, dailyMinutes: Number(data.dailyMinutes) || 90 }
+      if (Array.isArray(data.assignments)) return { assignments: data.assignments }
+    }
+    if (studentId === 'demo-001') {
+      const legacy = localStorage.getItem(legacyAssignmentStorageKey)
+      if (legacy) {
+        const data = JSON.parse(legacy) as { assignments?: Assignment[] }
+        if (Array.isArray(data.assignments)) {
+          return {
+            assignments: data.assignments.map((item) => ({
+              ...item,
+              kind: item.kind ?? 'assignment',
+              course: item.course ?? '',
+              dueAt: item.dueAt ?? `${item.deadline}T23:59`,
+              steps: item.steps ?? [],
+              priority: item.priority ?? 3,
+              completed: item.completed ?? item.completedMinutes >= item.estimatedMinutes,
+            })),
+          }
+        }
       }
     }
   } catch {
-    // Start fresh when browser storage is empty or invalid.
+    // Keep a fresh student agenda available when local storage is unavailable.
   }
-  return { assignments: [], blocks: [], dailyMinutes: 90 }
+  return { assignments: studentId === 'demo-001' ? fictionalCoursework() : [] }
 }
 
-const assignmentPlanner = loadAssignmentPlanner()
+let assignmentOwner = 'demo-001'
+const assignmentPlanner = loadAssignmentPlanner(assignmentOwner)
 const saveAssignmentPlanner = () => {
   try {
-    localStorage.setItem(assignmentStorageKey, JSON.stringify(assignmentPlanner))
+    localStorage.setItem(assignmentStoragePrefix + encodeURIComponent(assignmentOwner), JSON.stringify(assignmentPlanner))
   } catch {
     // Keep edits in memory if browser storage is unavailable.
   }
@@ -171,32 +221,32 @@ app.innerHTML = `
       </div>
     </section>
     <section class="panel" id="assignments" hidden>
-      <h2>作业与每日学习计划</h2>
-      <p class="planner-intro">按截止日期安排剩余工作。计划保存在此浏览器中；已完成的工作不会再次安排。</p>
+      <h2>课程截止日程</h2>
+      <p class="planner-intro">把作业、考试和下一步行动放在一起。课程截止事项保存在此浏览器中，并按学号分别记录。</p>
       <form id="assignment-form" class="fields assignment-entry">
-        <label>作业名称<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
-        <label>截止日期<input name="deadline" type="date" min="${today}" required value="${today}"></label>
-        <label>预计总时长（分钟）<input name="estimated_minutes" type="number" min="1" step="1" required placeholder="180"></label>
-        <button>添加作业</button>
+        <label>课程<input name="course" list="assignment-courses" maxlength="100" required placeholder="选择或输入课程"><datalist id="assignment-courses"></datalist></label>
+        <label>事项<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
+        <label>类型<select name="kind"><option value="assignment">作业</option><option value="exam">考试</option></select></label>
+        <label>截止日期和时间<input name="dueAt" type="datetime-local" required value="${defaultStudyTime}"></label>
+        <label>预计用时（分钟）<input name="estimated_minutes" type="number" min="1" step="1" required placeholder="例如 90"></label>
+        <label>优先级<select name="priority"><option value="1">1 · 较低</option><option value="2">2</option><option value="3" selected>3 · 普通</option><option value="4">4</option><option value="5">5 · 最高</option></select></label>
+        <label class="wide">备注（可选）<textarea name="notes" maxlength="1000" rows="2" placeholder="提交要求、复习范围等"></textarea></label>
+        <label class="wide">检查清单（每行一步，可选）<textarea name="steps" maxlength="1200" rows="3" placeholder="整理资料&#10;完成初稿&#10;检查并提交"></textarea></label>
+        <button>添加到日程</button>
       </form>
       <form id="assignment-import" class="planner-import">
-        <label>作业 CSV 文件<input type="file" name="assignments" accept=".csv,text/csv" required></label>
-        <button class="secondary">导入作业</button>
+        <label>导入课程作业 CSV<input type="file" name="assignments" accept=".csv,text/csv" required></label>
+        <button class="secondary">导入 CSV（替换当前学号的清单）</button>
       </form>
       <div id="assignment-status" role="status" aria-live="polite"></div>
       <div class="assignment-toolbar">
-        <label>每天可学习（分钟）<input id="assignment-daily-minutes" type="number" min="1" step="1" value="${assignmentPlanner.dailyMinutes}"></label>
+        <label>显示<select id="assignment-filter"><option value="upcoming">即将到期</option><option value="overdue">已逾期</option><option value="completed">已完成</option></select></label>
         <div class="assignment-actions">
-          <button type="button" id="replan-assignments">重新安排剩余工作</button>
-          <button type="button" class="secondary" id="export-assignment-calendar">导出 iCalendar</button>
-          <button type="button" class="secondary" id="print-assignment-checklist">打印清单</button>
+          <button type="button" class="secondary" id="export-assignment-calendar">导出已选择截止事项 (.ics)</button>
         </div>
       </div>
-      <h3>作业清单 · 按截止日期</h3>
+      <p class="agenda-hint">勾选要导出的截止事项。日程会包含对应的截止时间。</p>
       <div id="assignment-list" class="results"></div>
-      <div id="assignment-unscheduled" role="status" aria-live="polite"></div>
-      <h3>每日工作块</h3>
-      <div id="assignment-blocks" class="assignment-blocks"></div>
     </section>
     <section class="panel" id="class-calendar" hidden></section>
     <section class="panel" id="classrooms" hidden>
@@ -512,202 +562,160 @@ find('export-calendar').addEventListener('click', () => {
   status('planner-status', `已导出 ${weekStart} 这一周的课程和自习日历。`)
 })
 
-function renderAssignmentPlanner() {
-  assignmentPlanner.assignments.sort((a, b) => a.deadline.localeCompare(b.deadline) || a.title.localeCompare(b.title))
-  const byId = new Map(assignmentPlanner.assignments.map((assignment) => [assignment.id, assignment]))
-  const assignmentList = find('assignment-list')
-  assignmentList.innerHTML = assignmentPlanner.assignments.length ? assignmentPlanner.assignments.map((assignment) => {
-    const remaining = remainingMinutes(assignment, assignmentPlanner.blocks)
-    const completed = assignment.completedMinutes + assignmentPlanner.blocks
-      .filter((block) => block.assignmentId === assignment.id && block.completed)
-      .reduce((total, block) => total + block.minutes, 0)
-    return `<article class="result assignment-row" data-assignment="${text(assignment.id)}">
-      <div><strong>${text(assignment.title)}</strong><p>截止 ${text(assignment.deadline)} · 已完成 ${completed} / ${text(assignment.estimatedMinutes)} 分钟 · 剩余 ${remaining} 分钟</p></div>
-      <label>预计总时长（分钟）<input type="number" min="1" step="1" value="${text(assignment.estimatedMinutes)}" data-assignment-field="estimate" aria-label="${text(assignment.title)}预计总时长"></label>
-    </article>`
-  }).join('') : '<p class="notice">还没有作业。可手动添加或导入 CSV。</p>'
-
-  const pending = unscheduledWork(assignmentPlanner.assignments, assignmentPlanner.blocks)
-  const pendingLabels = pending.map(({ assignmentId, minutes }) => {
-    const assignment = byId.get(assignmentId)
-    return assignment ? `<li><strong>${text(assignment.title)}</strong>：${minutes} 分钟</li>` : ''
-  }).join('')
-  const lateMinutes = assignmentPlanner.blocks.filter((block) => !block.completed && Boolean(byId.get(block.assignmentId)?.deadline && byId.get(block.assignmentId)!.deadline < block.date))
-    .reduce((total, block) => total + block.minutes, 0)
-  const allocatedBeyondEstimate = assignmentPlanner.assignments.map((assignment) => {
-    const allocated = assignmentPlanner.blocks.filter((block) => block.assignmentId === assignment.id && !block.completed)
-      .reduce((total, block) => total + block.minutes, 0)
-    return Math.max(0, allocated - remainingMinutes(assignment, assignmentPlanner.blocks))
-  }).reduce((total, minutes) => total + minutes, 0)
-  const warningParts = []
-  if (pending.length) warningParts.push(`<p class="notice warning">尚有工作未安排，截止日前每日预算不足或尚未重新规划：</p><ul>${pendingLabels}</ul>`)
-  else warningParts.push('<p class="notice">剩余工作已安排或完成。</p>')
-  if (lateMinutes) warningParts.push(`<p class="notice warning">有 ${lateMinutes} 分钟的工作块安排在截止日期之后。</p>`)
-  if (allocatedBeyondEstimate) warningParts.push(`<p class="notice warning">当前工作块比剩余估计多 ${allocatedBeyondEstimate} 分钟；重新规划会按剩余估计重排。</p>`)
-  find('assignment-unscheduled').innerHTML = warningParts.join('')
-
-  const totals = assignmentDailyMinutes(assignmentPlanner.blocks, true)
-  const grouped = new Map<string, AssignmentBlock[]>()
-  for (const block of [...assignmentPlanner.blocks].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
-    const group = grouped.get(block.date) ?? []
-    group.push(block)
-    grouped.set(block.date, group)
+async function refreshAssignmentCourses() {
+  const owner = assignmentOwner
+  const list = find<HTMLDataListElement>('assignment-courses')
+  try {
+    const result = await tool('query_course_schedule', { student_id: owner })
+    if (owner !== assignmentOwner || owner !== student()) return
+    const courses = new Map<string, string>()
+    for (const row of result.items ?? []) {
+      const name = String(row.title ?? row.course ?? row.course_name ?? row.name ?? '').trim()
+      if (name) courses.set(name, String(row.id ?? name))
+    }
+    list.innerHTML = [...courses.keys()].sort((a, b) => a.localeCompare(b))
+      .map((course) => `<option value="${text(course)}"></option>`).join('')
+    list.dataset.courseIds = JSON.stringify(Object.fromEntries(courses))
+    let linked = false
+    for (const assignment of assignmentPlanner.assignments) {
+      const courseId = courses.get(assignment.course ?? '')
+      if (courseId && assignment.courseId !== courseId) {
+        assignment.courseId = courseId
+        linked = true
+      }
+    }
+    if (linked) saveAssignmentPlanner()
+  } catch {
+    if (owner === assignmentOwner && owner === student()) {
+      list.replaceChildren()
+      list.dataset.courseIds = '{}'
+    }
   }
-  find('assignment-blocks').innerHTML = grouped.size ? [...grouped.entries()].map(([date, blocks]) => {
-    const total = totals.get(date) ?? 0
-    const overBudget = total > assignmentPlanner.dailyMinutes
-    return `<section class="assignment-day ${overBudget ? 'over-budget' : ''}" data-day="${text(date)}">
-      <h4>${text(date)} <span>${total} / ${text(assignmentPlanner.dailyMinutes)} 分钟${overBudget ? ' · 超出每日预算' : ''}</span></h4>
-      ${blocks.map((block) => {
-        const assignment = byId.get(block.assignmentId)
-        if (!assignment) return ''
-        const late = block.date > assignment.deadline
-        return `<article class="assignment-block ${block.completed ? 'completed' : ''} ${late ? 'late' : ''}" data-block="${text(block.id)}" data-assignment-id="${text(block.assignmentId)}">
-          <div class="assignment-block-title"><span class="checklist-mark" aria-hidden="true">${block.completed ? '☑' : '☐'}</span><strong>${text(assignment.title)}</strong>${late ? '<span class="late-label">晚于截止日期</span>' : ''}${block.completed ? '<span class="done-label">已完成</span>' : ''}</div>
-          <label>日期<input type="date" min="${today}" value="${text(block.date)}" data-block-field="date" aria-label="${text(assignment.title)}工作日期" ${block.completed ? 'disabled' : ''}></label>
-          <label>时长（分钟）<input type="number" min="1" step="1" value="${text(block.minutes)}" data-block-field="minutes" aria-label="${text(assignment.title)}工作时长" ${block.completed ? 'disabled' : ''}></label>
-          <button type="button" class="secondary" data-complete-block="${text(block.id)}">${block.completed ? '恢复为未完成' : '标记完成'}</button>
-        </article>`
-      }).join('')}
-    </section>`
-  }).join('') : '<p class="notice">尚未生成每日工作块。添加作业后选择每日预算并重新规划。</p>'
 }
 
-find<HTMLInputElement>('assignment-daily-minutes').value = String(assignmentPlanner.dailyMinutes)
+function renderAssignmentPlanner() {
+  const filter = find<HTMLSelectElement>('assignment-filter').value as 'upcoming' | 'overdue' | 'completed'
+  const assignments = filterAssignments(assignmentPlanner.assignments, filter)
+  const list = find('assignment-list')
+  list.innerHTML = assignments.length ? assignments.map((assignment) => {
+    const dueAt = assignment.dueAt ?? `${assignment.deadline}T23:59`
+    const steps = assignment.steps ?? []
+    const overdue = assignmentOverdue(assignment)
+    const selected = !assignment.completed ? 'checked' : ''
+    return `<article class="result assignment-card ${overdue ? 'is-overdue' : ''} ${assignment.completed ? 'is-completed' : ''}" data-assignment="${text(assignment.id)}" data-course-id="${text(assignment.courseId ?? '')}">
+      <div class="assignment-card-head">
+        <label class="assignment-export"><input type="checkbox" data-export-assignment="${text(assignment.id)}" ${selected} aria-label="导出${text(assignment.title)}截止事项"></label>
+        <div class="assignment-card-title"><span class="assignment-kind">${assignment.kind === 'exam' ? '考试' : '作业'}</span><h3>${text(assignment.title)}</h3><p>${text(assignment.course || '未关联课程')} · <time>${text(dueAt.replace('T', ' '))}</time> · 预计 ${text(assignment.estimatedMinutes)} 分钟</p></div>
+        ${overdue ? '<strong class="assignment-status overdue-label">已逾期</strong>' : assignment.completed ? '<strong class="assignment-status done-label">已完成</strong>' : ''}
+      </div>
+      <div class="assignment-card-controls"><label>优先级<select data-assignment-field="priority" aria-label="${text(assignment.title)}优先级">${[1, 2, 3, 4, 5].map((value) => `<option value="${value}" ${value === (assignment.priority ?? 3) ? 'selected' : ''}>${value}${value === 5 ? ' · 最高' : value === 1 ? ' · 较低' : ''}</option>`).join('')}</select></label>
+        <button type="button" class="secondary" data-assignment-complete="${text(assignment.id)}">${assignment.completed ? '恢复为未完成' : '标记完成'}</button></div>
+      ${assignment.notes ? `<p class="assignment-notes">${text(assignment.notes)}</p>` : ''}
+      <div class="assignment-steps"><strong>下一步 · ${steps.filter((step) => step.completed).length}/${steps.length}</strong>
+        ${steps.length ? `<ul>${steps.map((step, index) => `<li><input type="checkbox" data-step-complete="${text(step.id)}" ${step.completed ? 'checked' : ''} aria-label="${text(assignment.title)}：完成步骤 ${text(step.text)}" ${assignment.completed ? 'disabled' : ''}><input type="text" data-step-text="${text(step.id)}" value="${text(step.text)}" maxlength="160" aria-label="${text(assignment.title)}：检查清单步骤 ${index + 1}" ${assignment.completed ? 'disabled' : ''}><button type="button" class="step-remove" data-step-remove="${text(step.id)}" aria-label="${text(assignment.title)}：删除步骤 ${index + 1}" ${assignment.completed ? 'disabled' : ''}>删除</button></li>`).join('')}</ul>` : '<p class="assignment-empty-steps">还没有步骤，可以添加一个具体的下一步。</p>'}
+        <button type="button" class="secondary add-assignment-step" data-step-add="${text(assignment.id)}" ${assignment.completed ? 'disabled' : ''}>添加一步</button>
+      </div>
+    </article>`
+  }).join('') : `<p class="notice">${filter === 'overdue' ? '没有逾期事项。' : filter === 'completed' ? '还没有已完成事项。' : '没有即将到期的事项。可在上方添加作业或考试。'}</p>`
+}
+
 renderAssignmentPlanner()
+void refreshAssignmentCourses()
 
 form('assignment-form', 'assignment-status', async (element) => {
-  const fields = values(element)
+  const fields = Object.fromEntries(new FormData(element))
   const title = String(fields.title ?? '').trim()
-  const deadline = String(fields.deadline ?? '')
+  const course = String(fields.course ?? '').trim()
+  const dueAt = String(fields.dueAt ?? '')
   const estimatedMinutes = Number(fields.estimated_minutes)
-  if (!title || !validDate(deadline) || !Number.isInteger(estimatedMinutes) || estimatedMinutes < 1) {
-    throw Error('请填写作业名称、有效截止日期和正整数分钟数。')
+  const priority = Number(fields.priority)
+  if (!course || !title || !validDateTime(dueAt) || !Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || !Number.isInteger(priority) || priority < 1 || priority > 5) {
+    throw Error('请填写课程、事项、有效截止时间和正整数预计分钟数。')
   }
-  assignmentPlanner.assignments.push({ id: newAssignmentId(), title, deadline, estimatedMinutes, completedMinutes: 0 })
+  const date = dueAt.slice(0, 10)
+  let courseIds: Record<string, string> = {}
+  try { courseIds = JSON.parse(find<HTMLDataListElement>('assignment-courses').dataset.courseIds ?? '{}') as Record<string, string> } catch { /* no course records loaded */ }
+  const steps = String(fields.steps ?? '').split(/\r?\n/).map((step) => step.trim()).filter(Boolean)
+  assignmentPlanner.assignments.push({
+    id: newAssignmentId(), title, course, courseId: courseIds[course], kind: String(fields.kind),
+    deadline: date, dueAt, estimatedMinutes, completedMinutes: 0,
+    notes: String(fields.notes ?? '').trim(), priority, completed: false,
+    steps: steps.map((step) => ({ id: newAssignmentStepId(), text: step, completed: false })),
+  })
   saveAssignmentPlanner()
   renderAssignmentPlanner()
-  status('assignment-status', '已添加作业。重新规划后会生成每日工作块。')
+  status('assignment-status', '已添加到课程日程。')
   element.reset()
-  document.querySelector<HTMLInputElement>('#assignment-form [name="deadline"]')!.value = today
+  element.querySelector<HTMLInputElement>('[name="dueAt"]')!.value = defaultStudyTime
 })
 
 form('assignment-import', 'assignment-status', async (element) => {
+  const owner = assignmentOwner
   const file = new FormData(element).get('assignments')
-  if (!(file instanceof File) || !file.size) throw Error('请选择 CSV 文件。')
-  assignmentPlanner.assignments = parseAssignmentCsv(await file.text())
-  assignmentPlanner.blocks = []
+  if (!(file instanceof File) || !file.size) throw Error('请选择课程作业 CSV 文件。')
+  const assignments = parseAssignmentCsv(await file.text())
+  if (owner !== assignmentOwner) throw Error('学号已切换，请为当前学号重新导入。')
+  assignmentPlanner.assignments = assignments
+  await refreshAssignmentCourses()
   saveAssignmentPlanner()
   renderAssignmentPlanner()
-  status('assignment-status', `已导入 ${assignmentPlanner.assignments.length} 项作业。`)
+  status('assignment-status', `已导入 ${assignmentPlanner.assignments.length} 项课程作业。`)
   element.reset()
 })
 
-find('assignment-daily-minutes').addEventListener('change', (event) => {
-  const input = event.currentTarget as HTMLInputElement
-  const value = Number(input.value)
-  if (!Number.isInteger(value) || value < 1) {
-    status('assignment-status', '每日预算必须是正整数分钟数。', true)
-    input.value = String(assignmentPlanner.dailyMinutes)
-    return
-  }
-  assignmentPlanner.dailyMinutes = value
-  saveAssignmentPlanner()
-  renderAssignmentPlanner()
-  find('assignment-status').replaceChildren()
-})
-
-find('replan-assignments').addEventListener('click', () => {
-  const dailyInput = find<HTMLInputElement>('assignment-daily-minutes')
-  const budget = Number(dailyInput.value)
-  if (!Number.isInteger(budget) || budget < 1) {
-    status('assignment-status', '每日预算必须是正整数分钟数。', true)
-    dailyInput.focus()
-    return
-  }
-  assignmentPlanner.dailyMinutes = budget
-  const result = planAssignments(assignmentPlanner.assignments, assignmentPlanner.blocks, budget, today)
-  assignmentPlanner.blocks = result.blocks
-  saveAssignmentPlanner()
-  renderAssignmentPlanner()
-  const remaining = result.unscheduled.reduce((total, item) => total + item.minutes, 0)
-  status('assignment-status', remaining ? `计划已更新；仍有 ${remaining} 分钟无法在截止日期前安排。` : '计划已更新；剩余工作均已安排。')
-})
-
+find('assignment-filter').addEventListener('change', renderAssignmentPlanner)
 find('assignment-list').addEventListener('change', (event) => {
-  const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-assignment-field="estimate"]')
-  const row = input?.closest<HTMLElement>('[data-assignment]')
+  const target = event.target as HTMLInputElement | HTMLSelectElement
+  const row = target.closest<HTMLElement>('[data-assignment]')
   const assignment = assignmentPlanner.assignments.find((item) => item.id === row?.dataset.assignment)
-  const value = Number(input?.value)
-  if (!input || !assignment) return
-  if (!Number.isInteger(value) || value < 1) {
-    status('assignment-status', '预计总时长必须是正整数分钟数。', true)
-    renderAssignmentPlanner()
-    return
-  }
-  assignment.estimatedMinutes = value
-  saveAssignmentPlanner()
-  renderAssignmentPlanner()
-  status('assignment-status', '已更新预计总时长。重新规划以调整尚未完成的工作块。')
-})
-
-find('assignment-blocks').addEventListener('change', (event) => {
-  const input = (event.target as HTMLElement).closest<HTMLInputElement>('[data-block-field]')
-  const row = input?.closest<HTMLElement>('[data-block]')
-  const block = assignmentPlanner.blocks.find((item) => item.id === row?.dataset.block)
-  if (!input || !block || block.completed) return
-  if (input.dataset.blockField === 'date') {
-    if (!validDate(input.value) || input.value < today) {
-      status('assignment-status', '工作日期必须是今天或未来的有效日期。', true)
-      renderAssignmentPlanner()
+  if (!assignment) return
+  if (target.matches('[data-assignment-field="priority"]')) assignment.priority = Number(target.value)
+  else if (target.matches('[data-export-assignment]')) return
+  else {
+    const stepId = target.dataset.stepComplete ?? target.dataset.stepText
+    const step = assignment.steps?.find((item) => item.id === stepId)
+    if (!step) return
+    if (target.matches('[data-step-complete]')) step.completed = (target as HTMLInputElement).checked
+    else {
+      step.text = target.value.trim() || '未命名步骤'
+      saveAssignmentPlanner()
       return
     }
-    block.date = input.value
-  } else {
-    const minutes = Number(input.value)
-    const assignment = assignmentPlanner.assignments.find((item) => item.id === block.assignmentId)
-    const otherBlocks = assignmentPlanner.blocks.filter((item) => item.assignmentId === block.assignmentId && !item.completed && item.id !== block.id)
-      .reduce((total, item) => total + item.minutes, 0)
-    const available = assignment ? Math.max(0, remainingMinutes(assignment, assignmentPlanner.blocks) - otherBlocks) : 0
-    if (!Number.isInteger(minutes) || minutes < 1 || minutes > available) {
-      status('assignment-status', `工作块时长必须为正整数，且不超过该作业剩余估计（${available} 分钟）。`, true)
-      renderAssignmentPlanner()
-      return
-    }
-    block.minutes = minutes
   }
   saveAssignmentPlanner()
   renderAssignmentPlanner()
-  status('assignment-status', '已更新工作块；每日预算和截止日期提醒已刷新。')
 })
 
-find('assignment-blocks').addEventListener('click', (event) => {
-  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-complete-block]')
-  if (!button) return
-  const block = assignmentPlanner.blocks.find((item) => item.id === button.dataset.completeBlock)
-  if (!block) return
-  block.completed = !block.completed
+find('assignment-list').addEventListener('click', (event) => {
+  const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-assignment-complete], [data-step-add], [data-step-remove]')
+  if (!target) return
+  const row = target.closest<HTMLElement>('[data-assignment]')
+  const assignment = assignmentPlanner.assignments.find((item) => item.id === row?.dataset.assignment)
+  if (!assignment) return
+  if (target.dataset.assignmentComplete) assignment.completed = !assignment.completed
+  else if (target.dataset.stepAdd) assignment.steps = [...(assignment.steps ?? []), { id: newAssignmentStepId(), text: '', completed: false }]
+  else if (target.dataset.stepRemove) assignment.steps = (assignment.steps ?? []).filter((step) => step.id !== target.dataset.stepRemove)
   saveAssignmentPlanner()
   renderAssignmentPlanner()
-  status('assignment-status', block.completed ? '工作块已完成，剩余估计已更新。' : '工作块已恢复为未完成。')
 })
 
 find('export-assignment-calendar').addEventListener('click', () => {
-  const calendar = exportAssignmentCalendar(assignmentPlanner.blocks, assignmentPlanner.assignments)
-  if (!assignmentPlanner.blocks.some((block) => !block.completed)) {
-    status('assignment-status', '当前没有未完成的工作块可导出。', true)
+  const selectedIds = Array.from(find('assignment-list').querySelectorAll<HTMLInputElement>('[data-export-assignment]:checked'))
+    .map((input) => input.dataset.exportAssignment!).filter(Boolean)
+  if (!selectedIds.length) {
+    status('assignment-status', '请先选择要导出的截止事项。', true)
     return
   }
+  const selectedAssignments = assignmentPlanner.assignments.filter((item) => selectedIds.includes(item.id))
+  const calendar = exportDeadlinesCalendar(selectedAssignments, selectedIds)
   const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'assignment-study-plan.ics'
+  link.download = 'coursework-deadlines.ics'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  status('assignment-status', '已导出未完成工作块的 iCalendar 文件。')
+  status('assignment-status', `已导出 ${selectedIds.length} 个截止事项。`)
 })
-
-find('print-assignment-checklist').addEventListener('click', () => window.print())
 
 function cards(name: string, rows: Row[] = [], actions = false) {
   return rows.length ? `<div class="results">${rows.map((row) => rowCard(name, row, actions)).join('')}</div>` : '<p class="notice">暂无符合条件的记录。</p>'
@@ -873,6 +881,12 @@ async function show(section: string) {
   }
   if (section === 'booking') await bookings()
   if (section === 'study-groups') await studyGroups()
+  if (section === 'assignments') {
+    assignmentOwner = student()
+    assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
+    renderAssignmentPlanner()
+    await refreshAssignmentCourses()
+  }
   if (section === 'lost') {
     try {
       await lostFound.refresh()
@@ -894,6 +908,9 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
 
 find('student').addEventListener('change', () => {
   find('schedule-results').replaceChildren()
+  assignmentOwner = student()
+  assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
+  renderAssignmentPlanner()
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab)
 })
