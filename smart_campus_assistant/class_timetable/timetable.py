@@ -48,6 +48,7 @@ class Overlap:
 _FIELDS = {"course", "weekday", "start", "end", "room", "teaching_weeks"}
 _REQUIRED = {"course", "weekday", "start", "end", "room"}
 _DEFAULT_COLUMNS = {field: field for field in _FIELDS}
+_DEFAULT_COLUMNS["teaching_weeks"] = "Teaching Weeks"
 _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _DAY_NAMES = {
     "mon": 1, "monday": 1,
@@ -109,6 +110,8 @@ def parse_timetable_csv(source: str, columns: Mapping[str, str] | None = None) -
     resolved: dict[str, str] = {}
     for field, header_name in selected.items():
         header = headers.get(header_name.strip().casefold())
+        if header is None and field == "teaching_weeks" and header_name == "Teaching Weeks":
+            header = headers.get("teaching_weeks")
         if header is None and field in _REQUIRED:
             raise ValueError(f"CSV is missing the mapped {field} column '{header_name}'.")
         if header is not None:
