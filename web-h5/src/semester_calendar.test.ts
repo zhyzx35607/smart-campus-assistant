@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv } from './semester_calendar'
 
 describe('semester class calendar', () => {
@@ -46,5 +48,31 @@ describe('semester class calendar', () => {
     })
 
     expect(events.map(({ week, date }) => [week, date])).toEqual([[2, '2026-01-13'], [4, '2026-01-27']])
+  })
+
+  it('imports the original semester sample with named weekdays and odd/even weeks', async () => {
+    const source = await readFile(resolve(process.cwd(), '../smart_campus_assistant/class_timetable/sample_timetable.csv'), 'utf8')
+    const meetings = mapTimetableRows(parseCsv(source), {
+      course: 'Course', weekday: 'Weekday', start: 'Start', end: 'End', room: 'Room', weeks: 'Teaching Weeks',
+    })
+    const events = expandSemester(meetings, {
+      termStart: '2026-09-07', termEnd: '2026-12-18', teachingWeeks: 16, timeZone: 'Asia/Shanghai',
+    })
+
+    expect(meetings.map(({ course, weekday, parity }) => [course, weekday, parity])).toEqual([
+      ['Introduction to Computing', 1, null],
+      ['Calculus II', 1, null],
+      ['Data Structures Lab', 3, 'odd'],
+      ['Physics Seminar', 4, 'even'],
+      ['Academic Writing', 5, null],
+    ])
+    expect(events.filter(({ course }) => course === 'Data Structures Lab').map(({ week, date }) => [week, date])).toEqual([
+      [1, '2026-09-09'], [3, '2026-09-23'], [5, '2026-10-07'], [7, '2026-10-21'],
+      [9, '2026-11-04'], [11, '2026-11-18'], [13, '2026-12-02'], [15, '2026-12-16'],
+    ])
+    expect(events.filter(({ course }) => course === 'Physics Seminar').map(({ week, date }) => [week, date])).toEqual([
+      [2, '2026-09-17'], [4, '2026-10-01'], [6, '2026-10-15'], [8, '2026-10-29'],
+      [10, '2026-11-12'], [12, '2026-11-26'], [14, '2026-12-10'],
+    ])
   })
 })
