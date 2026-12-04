@@ -72,6 +72,21 @@ export function parseCsv(source: string): string[][] {
 
 const timeIsValid = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 
+const weekdayNames: Record<string, number> = {
+  mon: 1, monday: 1, '星期一': 1, '周一': 1,
+  tue: 2, tues: 2, tuesday: 2, '星期二': 2, '周二': 2,
+  wed: 3, wednesday: 3, '星期三': 3, '周三': 3,
+  thu: 4, thur: 4, thurs: 4, thursday: 4, '星期四': 4, '周四': 4,
+  fri: 5, friday: 5, '星期五': 5, '周五': 5,
+  sat: 6, saturday: 6, '星期六': 6, '周六': 6,
+  sun: 7, sunday: 7, '星期日': 7, '星期天': 7, '周日': 7, '周天': 7,
+}
+
+function parseWeekday(value: string): number {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '')
+  return /^[1-7]$/.test(normalized) ? Number(normalized) : weekdayNames[normalized] ?? 0
+}
+
 function parseWeekSelection(value: string, rowNumber: number): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
   const normalized = value.trim().toLowerCase()
   if (!normalized) return { weeks: null, parity: null }
@@ -102,11 +117,11 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): Cale
   return rows.slice(1).map((cells, index) => {
     const rowNumber = index + 2
     const value = (key: keyof ColumnMapping) => indexes[key] < 0 ? '' : (cells[indexes[key]] ?? '').trim()
-    const weekday = Number(value('weekday'))
+    const weekday = parseWeekday(value('weekday'))
     const start = value('start')
     const end = value('end')
     const course = value('course')
-    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) throw new Error(`第 ${rowNumber} 行 weekday 必须是 1 到 7（周一到周日）。`)
+    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) throw new Error(`第 ${rowNumber} 行星期请填写 1 到 7 或有效的星期名称。`)
     if (!timeIsValid(start) || !timeIsValid(end) || start >= end) throw new Error(`第 ${rowNumber} 行需要有效时间，且结束时间晚于开始时间。`)
     if (!course) throw new Error(`第 ${rowNumber} 行缺少课程名称。`)
     const selection = parseWeekSelection(value('weeks'), rowNumber)
