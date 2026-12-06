@@ -24,6 +24,7 @@ body { margin: 0; min-width: 280px; }
 .mode { gap: .38rem; font-size: .83rem; color: #245467; background: #eff9fb; border-radius: 1rem; padding: .35rem .65rem; white-space: nowrap; }
 .mode i { border-radius: 50%; width: .43rem; height: .43rem; background: #20906b; }
 .hero { margin: 2rem 0 1rem; padding: clamp(1.2rem, 5vw, 2.3rem); background: linear-gradient(115deg, #e8efff, #eef7fe); border: 1px solid #dae5fb; border-radius: 1.1rem; }
+.hero-office-link { flex: 0 0 auto; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(1.8rem, 5vw, 2.55rem); letter-spacing: -.035em; }
 .hero p, footer { color: var(--muted); }
@@ -60,6 +61,25 @@ nav button[aria-pressed="true"] { background: #e9efff; color: #234caf; }
 .result button { margin-top: .5rem; }
 .subheading { margin-top: 1.45rem; }
 .subheading h3 { font-size: 1rem; }
+.office-heading { align-items: flex-start; margin-top: 0; margin-bottom: 1rem; }
+.office-heading p, .office-create + p { color: var(--muted); margin-top: .2rem; }
+.office-view-toggle { display: flex; flex-wrap: wrap; gap: .35rem; }
+.office-view-toggle button[aria-pressed="true"] { background: #dce7ff; }
+.office-search { margin-bottom: .8rem; }
+.office-create { margin: 1rem 0 .7rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: #f8faff; }
+.office-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .7rem; margin-top: .75rem; }
+.office-card { min-width: 0; padding: .85rem; border: 1px solid var(--border); border-radius: .75rem; background: #fafbff; }
+.office-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .7rem; }
+.office-card-heading h3 { font-size: 1rem; }
+.office-card-heading p { margin-top: .12rem; color: var(--muted); font-size: .82rem; }
+.office-label { flex: 0 0 auto; border-radius: 1rem; padding: .16rem .5rem; background: #e9f7f1; color: #17664e; font-size: .76rem; }
+.office-details { display: grid; gap: .45rem; margin: .7rem 0; }
+.office-details div { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .4rem; }
+.office-details dt { color: var(--muted); font-size: .8rem; }
+.office-details dd { margin: 0; overflow-wrap: anywhere; font-size: .87rem; }
+.office-notes { padding: .5rem; border-radius: .5rem; background: #fff; color: var(--muted); font-size: .84rem; white-space: pre-line; }
+.course-office-link { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 1fr) auto; align-items: end; gap: .7rem; margin: 0 0 .9rem; padding: .85rem; border: 1px solid var(--border); border-radius: .75rem; background: #f7f9ff; }
+.course-office-link p { margin-top: .15rem; color: var(--muted); font-size: .85rem; }
 .notice { color: var(--muted); padding-top: .6rem; }
 .error { color: #9a272c; }
 details { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem; margin-top: .9rem; }
@@ -191,6 +211,9 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   .header-inner, main, footer { width: calc(100% - 1.2rem); }
   .hero { align-items: flex-start; flex-direction: column; margin-top: 1rem; }
   .hero label { width: 100%; }
+  .hero-office-link, .office-heading, .course-office-link { width: 100%; }
+  .office-heading { align-items: stretch; flex-direction: column; }
+  .course-office-link { grid-template-columns: 1fr; }
   nav { gap: .15rem; }
   nav { overflow-x: auto; }
   nav button { min-width: 4rem; font-size: .81rem; padding-inline: .15rem; }

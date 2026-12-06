@@ -285,3 +285,29 @@ class StudySessionCreate(Request):
 
 class StudySessionMember(Request):
     student_id: Actor
+
+
+class OfficeHourSlotCreate(Request):
+    instructor_id: Actor
+    instructor_name: Short
+    course_code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    course_title: Short
+    date: Date
+    start: Time
+    end: Time
+    location: Short
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+    @model_validator(mode="after")
+    def future_interval(self):
+        start = datetime.combine(self.date, datetime.strptime(self.start, "%H:%M").time())
+        end = datetime.combine(self.date, datetime.strptime(self.end, "%H:%M").time())
+        if end <= start or (end - start).total_seconds() > 7200:
+            raise ValueError("Office-hour slots must be positive and no longer than two hours.")
+        if start <= datetime.now():
+            raise ValueError("Office-hour slots must start in the future.")
+        return self
+
+
+class OfficeHourActor(Request):
+    student_id: Actor

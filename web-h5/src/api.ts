@@ -70,6 +70,142 @@ export interface StudySession {
   status: 'open' | 'full'
 }
 
+export interface OfficeHourSlot {
+  id: number
+  instructor_id: string
+  instructor_name: string
+  course_code: string
+  course_title: string
+  date: string
+  start: string
+  end: string
+  location: string
+  notes?: string | null
+  status?: 'available' | 'booked' | string
+  student_id?: string | null
+}
+
+export interface OfficeHourAppointment extends OfficeHourSlot {
+  appointment_id: number
+  student_id: string
+  appointment_status: 'booked' | 'cancelled' | string
+}
+
+interface OfflineOfficeHours {
+  slots: OfficeHourSlot[]
+  appointments: OfficeHourAppointment[]
+  nextSlotId: number
+  nextAppointmentId: number
+}
+
+const officeHoursStorageKey = 'nebula-office-hours-v1'
+
+function loadOfflineOfficeHours(): OfflineOfficeHours {
+  try {
+    const saved = localStorage.getItem(officeHoursStorageKey)
+    if (saved) {
+      const value = JSON.parse(saved) as Partial<OfflineOfficeHours>
+      if (Array.isArray(value.slots) && Array.isArray(value.appointments)) {
+        return {
+          slots: value.slots,
+          appointments: value.appointments,
+          nextSlotId: value.nextSlotId ?? 1,
+          nextAppointmentId: value.nextAppointmentId ?? 1,
+        }
+      }
+    }
+  } catch {
+    // Keep an empty local schedule when browser storage is unavailable.
+  }
+  return { slots: [], appointments: [], nextSlotId: 1, nextAppointmentId: 1 }
+}
+
+let offlineOfficeHours = loadOfflineOfficeHours()
+
+function officeHourIsUpcoming(slot: OfficeHourSlot) {
+  const now = new Date()
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset())
+  return `${slot.date} ${slot.start}` > now.toISOString().slice(0, 16).replace('T', ' ')
+}
+
+function saveOfflineOfficeHours<T>(update: () => T): T {
+  offlineOfficeHours = loadOfflineOfficeHours()
+  const result = update()
+  try {
+    localStorage.setItem(officeHoursStorageKey, JSON.stringify(offlineOfficeHours))
+  } catch {
+    // Keep the current session usable when local storage is unavailable.
+  }
+  return result
+}
+
+export async function listOfficeHourSlots(filters: { course_code?: string; instructor_id?: string } = {}) {
+  if (!isOffline) {
+    const params = new URLSearchParams()
+    if (filters.course_code?.trim()) params.set('course_code', filters.course_code.trim())
+    if (filters.instructor_id?.trim()) params.set('instructor_id', filters.instructor_id.trim())
+    const query = params.size ? `?${params}` : ''
+    return read<{ items: OfficeHourSlot[] }>(`/api/office-hours/slots${query}`)
+  }
+  const course = filters.course_code?.trim().toLocaleLowerCase()
+  const instructor = filters.instructor_id?.trim().toLocaleLowerCase()
+  return {
+    items: offlineOfficeHours.slots.filter((slot) => officeHourIsUpcoming(slot)
+      && (!course || `${slot.course_code} ${slot.course_title}`.toLocaleLowerCase().includes(course))
+      && (!instructor || slot.instructor_id.toLocaleLowerCase() === instructor)
+      && !offlineOfficeHours.appointments.some((appointment) => appointment.id === slot.id && appointment.appointment_status === 'booked')),
+  }
+}
+
+export async function createOfficeHourSlot(fields: Fields) {
+  if (!isOffline) return request<{ item: OfficeHourSlot }>('/api/office-hours/slots', fields)
+  return saveOfflineOfficeHours(() => {
+    const item = { ...fields, id: offlineOfficeHours.nextSlotId++ } as unknown as OfficeHourSlot
+    offlineOfficeHours.slots.push(item)
+    return { item }
+  })
+}
+
+export async function listOfficeHourAppointments(filters: { student_id?: string; instructor_id?: string }) {
+  if (!isOffline) {
+    const params = new URLSearchParams()
+    if (filters.student_id) params.set('student_id', filters.student_id)
+    if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
+    return read<{ items: OfficeHourAppointment[] }>(`/api/office-hours/appointments?${params}`)
+  }
+  return {
+    items: offlineOfficeHours.appointments.filter((appointment) => appointment.appointment_status === 'booked'
+      && officeHourIsUpcoming(appointment)
+      && (!filters.student_id || appointment.student_id === filters.student_id)
+      && (!filters.instructor_id || appointment.instructor_id === filters.instructor_id)),
+  }
+}
+
+export async function bookOfficeHourSlot(slotId: number, student_id: string) {
+  if (!isOffline) return request<{ item: OfficeHourAppointment }>(`/api/office-hours/slots/${slotId}/book`, { student_id })
+  return saveOfflineOfficeHours(() => {
+    const slot = offlineOfficeHours.slots.find((item) => item.id === slotId)
+    if (!slot || offlineOfficeHours.appointments.some((item) => item.id === slotId && item.appointment_status === 'booked')) {
+      throw Error('该时段已不可预约，请刷新列表。')
+    }
+    const appointment: OfficeHourAppointment = {
+      ...slot, id: slot.id, appointment_id: offlineOfficeHours.nextAppointmentId++, student_id, appointment_status: 'booked', status: 'booked',
+    }
+    offlineOfficeHours.appointments.push(appointment)
+    return { item: appointment }
+  })
+}
+
+export async function cancelOfficeHourAppointment(appointmentId: number, student_id: string) {
+  if (!isOffline) return request<{ item: OfficeHourAppointment }>(`/api/office-hours/appointments/${appointmentId}/cancel`, { student_id })
+  return saveOfflineOfficeHours(() => {
+    const appointment = offlineOfficeHours.appointments.find((item) => item.appointment_id === appointmentId && item.student_id === student_id && item.appointment_status === 'booked')
+    if (!appointment) throw Error('找不到可以取消的教师预约。')
+    appointment.appointment_status = 'cancelled'
+    return { item: appointment }
+  })
+}
+
 export async function listStudySessions(student_id: string, query = ''): Promise<{ items: StudySession[] }> {
   if (isOffline) return demoListStudySessions(student_id, query, state)
   const params = new URLSearchParams({ student_id })

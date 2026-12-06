@@ -1,8 +1,9 @@
 import {
-  chat, createStudySession, isOffline, joinStudySession, leaveStudySession,
+  bookOfficeHourSlot, cancelOfficeHourAppointment, chat, createOfficeHourSlot, createStudySession,
+  isOffline, joinStudySession, leaveStudySession, listOfficeHourAppointments, listOfficeHourSlots,
   listStudySessions, tool,
 } from './api'
-import type { StudySession, Textbook, TextbookReservationView } from './api'
+import type { OfficeHourAppointment, OfficeHourSlot, StudySession, Textbook, TextbookReservationView } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
@@ -24,6 +25,7 @@ const tabs = [
   ['planner', '自习计划', '◷'],
   ['assignments', '作业计划', '✓'],
   ['class-calendar', '我的课表', '▣'],
+  ['office-hours', '教师答疑', '◴'],
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['study-groups', '学习小组', '◎'],
@@ -38,6 +40,7 @@ const text = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (charac
 const localDate = new Date()
 localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset())
 const today = localDate.toISOString().slice(0, 10)
+const tomorrow = new Date(localDate.getTime() + 86_400_000).toISOString().slice(0, 10)
 const nextHour = new Date()
 nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0)
 const defaultStudyTime = new Date(nextHour.getTime() - nextHour.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
@@ -162,6 +165,7 @@ app.innerHTML = `
   <main>
     <section class="hero"><div><h1>校园助手</h1><p>查规章、看课表、找教室，办理日常校务。</p></div>
       <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示账号 demo-001 / demo-002，可切换买家和卖家</small></label>
+      <button type="button" class="secondary hero-office-link" data-open-office>我的教师预约</button>
     </section>
     <nav aria-label="校园服务">${tabs.map(([id, name, symbol]) =>
       `<button type="button" data-tab="${id}" aria-controls="${id}"><span aria-hidden="true">${symbol}</span>${name}</button>`,
@@ -249,6 +253,44 @@ app.innerHTML = `
       <div id="assignment-list" class="results"></div>
     </section>
     <section class="panel" id="class-calendar" hidden></section>
+    <section class="panel" id="office-hours" hidden>
+      <div class="subheading office-heading"><div><h2>教师答疑预约</h2><p>查看教师发布的课程答疑时段，也可以取消尚未开始的预约。</p></div>
+        <div class="office-view-toggle" aria-label="答疑预约视图">
+          <button type="button" class="secondary" data-office-view="student" aria-pressed="true">学生预约</button>
+          <button type="button" class="secondary" data-office-view="instructor" aria-pressed="false">教师管理</button>
+        </div>
+      </div>
+      <div id="office-student-view">
+        <form id="office-slot-search" class="fields office-search">
+          <label>课程代码或课程名称<input name="course_code" maxlength="100" placeholder="例如 CS201 或 数据结构"></label>
+          <button>查找可预约时段</button>
+        </form>
+        <div id="office-slots" class="office-list" role="list" aria-live="polite"></div>
+        <div id="office-student-status" role="status" aria-live="polite"></div>
+        <div class="subheading"><div><h3>我的即将到来的教师预约</h3><p>当前学生：<span id="office-student-name">demo-001</span></p></div><button type="button" class="secondary" id="refresh-office-student">刷新</button></div>
+        <div id="office-student-appointments" class="office-list" role="list" aria-live="polite"></div>
+      </div>
+      <div id="office-instructor-view" hidden>
+        <p class="planner-intro">发布可预约时间后，学生可以按课程查找。演示教师身份可以自行填写。</p>
+        <form id="office-slot-create" class="fields office-create">
+          <label>教师编号<input name="instructor_id" value="instructor-001" maxlength="32" required></label>
+          <label>教师姓名<input name="instructor_name" value="周老师" maxlength="100" required></label>
+          <label>课程代码<input name="course_code" maxlength="40" placeholder="例如 CS201" required></label>
+          <label>课程名称<input name="course_title" maxlength="100" placeholder="例如 数据结构" required></label>
+          <label>日期<input name="date" type="date" value="${tomorrow}" required></label>
+          <label>开始时间<input name="start" type="time" value="14:00" required></label>
+          <label>结束时间<input name="end" type="time" value="14:30" required></label>
+          <label>地点<input name="location" maxlength="100" placeholder="例如 理科楼 302" required></label>
+          <label class="wide">备注（可选）<textarea name="notes" maxlength="500" rows="2" placeholder="例如 请带上作业草稿"></textarea></label>
+          <button>发布答疑时段</button>
+        </form>
+        <div id="office-instructor-status" role="status" aria-live="polite"></div>
+        <div class="subheading"><div><h3>我的可预约时段</h3><p>刚发布的时段会出现在学生的课程搜索结果中。</p></div><button type="button" class="secondary" id="refresh-office-instructor">刷新</button></div>
+        <div id="office-instructor-slots" class="office-list" role="list" aria-live="polite"></div>
+        <div class="subheading"><h3>即将到来的学生预约</h3></div>
+        <div id="office-instructor-appointments" class="office-list" role="list" aria-live="polite"></div>
+      </div>
+    </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
       <form id="classroom-form" class="fields">
@@ -339,6 +381,9 @@ app.innerHTML = `
 
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 mountClassTimetable(find('class-calendar'))
+find('class-calendar').insertAdjacentHTML('afterbegin', `<div class="course-office-link"><div><strong>需要课程答疑？</strong><p>从课表中选择一门课，查看教师发布的答疑时间。</p></div>
+  <label>选择课程<select id="course-office-picker"><option value="">从我的课表选择</option></select></label>
+  <button type="button" class="secondary" id="open-course-office">查找教师答疑</button></div>`)
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
@@ -853,6 +898,174 @@ find('study-group-results').addEventListener('click', async (event) => {
   }
 })
 
+let officeView: 'student' | 'instructor' = 'student'
+
+function officeDetails(slot: OfficeHourSlot) {
+  return `<dl class="office-details">
+    <div><dt>教师</dt><dd>${text(slot.instructor_name)} · ${text(slot.instructor_id)}</dd></div>
+    <div><dt>时间</dt><dd><time>${text(slot.date)} ${text(slot.start)}–${text(slot.end)}</time></dd></div>
+    <div><dt>地点</dt><dd>${text(slot.location)}</dd></div>
+  </dl>${slot.notes ? `<p class="office-notes">${text(slot.notes)}</p>` : ''}`
+}
+
+function officeSlotCard(slot: OfficeHourSlot, bookedForStudent = false, appointmentId?: number) {
+  const action = bookedForStudent
+    ? `<button type="button" class="secondary" data-office-cancel="${text(appointmentId)}">取消预约</button>`
+    : slot.status === 'booked'
+      ? `<span class="office-label">已预约</span>`
+      : `<button type="button" data-office-book="${text(slot.id)}">预约此时段</button>`
+  return `<article class="office-card" role="listitem">
+    <div class="office-card-heading"><div><h3>${text(slot.course_title || slot.course_code)}</h3><p>${text(slot.course_code)}</p></div><span class="office-label">${bookedForStudent ? '已预约' : '可预约'}</span></div>
+    ${officeDetails(slot)}${action}
+  </article>`
+}
+
+function normalizeOfficeAppointment(value: OfficeHourAppointment): { slot: OfficeHourSlot; appointmentId: number; studentId: string } {
+  const appointment = value as OfficeHourAppointment & { slot?: OfficeHourSlot; slot_id?: number }
+  const slot = appointment.slot ?? appointment
+  return {
+    slot: { ...slot, id: Number(slot.id ?? appointment.slot_id ?? appointment.id) },
+    appointmentId: Number(appointment.appointment_id ?? appointment.id),
+    studentId: appointment.student_id,
+  }
+}
+
+async function loadStudentOfficeHours() {
+  find('office-student-name').textContent = student()
+  find('office-student-status').replaceChildren()
+  try {
+    const course = find<HTMLFormElement>('office-slot-search').elements.namedItem('course_code') as HTMLInputElement
+    const [slots, appointments] = await Promise.all([
+      listOfficeHourSlots({ course_code: course.value }),
+      listOfficeHourAppointments({ student_id: student() }),
+    ])
+    find('office-slots').innerHTML = slots.items.length
+      ? slots.items.map((slot) => officeSlotCard(slot)).join('')
+      : '<p class="notice">没有匹配的可预约时段。试试其他课程代码，或稍后再查看。</p>'
+    find('office-student-appointments').innerHTML = appointments.items.length
+      ? appointments.items.map((item) => {
+        const normalized = normalizeOfficeAppointment(item)
+        return officeSlotCard(normalized.slot, true, normalized.appointmentId)
+      }).join('')
+      : '<p class="notice">暂无即将到来的教师预约。</p>'
+  } catch (error) {
+    status('office-student-status', error instanceof Error ? error.message : '教师答疑信息加载失败。', true)
+  }
+}
+
+async function loadInstructorOfficeHours() {
+  const instructorId = find<HTMLFormElement>('office-slot-create').elements.namedItem('instructor_id') as HTMLInputElement
+  find('office-instructor-status').replaceChildren()
+  try {
+    const [slots, appointments] = await Promise.all([
+      listOfficeHourSlots({ instructor_id: instructorId.value.trim() }),
+      listOfficeHourAppointments({ instructor_id: instructorId.value.trim() }),
+    ])
+    find('office-instructor-slots').innerHTML = slots.items.length
+      ? slots.items.map((slot) => `<article class="office-card" role="listitem">
+        <div class="office-card-heading"><div><h3>${text(slot.course_title || slot.course_code)}</h3><p>${text(slot.course_code)}</p></div><span class="office-label">${slot.status === 'booked' ? `已预约 · ${text(slot.student_id ?? '')}` : '可预约'}</span></div>
+        <dl class="office-details"><div><dt>时间</dt><dd><time>${text(slot.date)} ${text(slot.start)}–${text(slot.end)}</time></dd></div><div><dt>地点</dt><dd>${text(slot.location)}</dd></div></dl>
+        ${slot.notes ? `<p class="office-notes">${text(slot.notes)}</p>` : ''}</article>`).join('')
+      : '<p class="notice">还没有可预约的时段。使用上方表单发布一个答疑时间。</p>'
+    find('office-instructor-appointments').innerHTML = appointments.items.length
+      ? appointments.items.map((item) => {
+        const normalized = normalizeOfficeAppointment(item)
+        return `<article class="office-card" role="listitem"><div class="office-card-heading"><div><h3>${text(normalized.slot.course_title || normalized.slot.course_code)}</h3><p>${text(normalized.slot.course_code)}</p></div><span class="office-label">学生 ${text(normalized.studentId)}</span></div>
+          <dl class="office-details"><div><dt>时间</dt><dd><time>${text(normalized.slot.date)} ${text(normalized.slot.start)}–${text(normalized.slot.end)}</time></dd></div><div><dt>地点</dt><dd>${text(normalized.slot.location)}</dd></div></dl>
+        </article>`
+      }).join('')
+      : '<p class="notice">暂无即将到来的学生预约。</p>'
+  } catch (error) {
+    status('office-instructor-status', error instanceof Error ? error.message : '教师时段加载失败。', true)
+  }
+}
+
+form('office-slot-search', 'office-student-status', async () => {
+  await loadStudentOfficeHours()
+})
+
+form('office-slot-create', 'office-instructor-status', async (element) => {
+  const fields = values(element)
+  if (String(fields.start) >= String(fields.end)) throw Error('结束时间必须晚于开始时间。')
+  await createOfficeHourSlot(fields)
+  await loadInstructorOfficeHours()
+  status('office-instructor-status', '答疑时段已发布。')
+})
+
+function setOfficeView(view: 'student' | 'instructor', reload = true) {
+  officeView = view
+  find('office-student-view').hidden = view !== 'student'
+  find('office-instructor-view').hidden = view !== 'instructor'
+  document.querySelectorAll<HTMLButtonElement>('[data-office-view]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.officeView === view))
+  })
+  if (reload) {
+    if (view === 'student') void loadStudentOfficeHours()
+    else void loadInstructorOfficeHours()
+  }
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-office-view]').forEach((button) => {
+  button.addEventListener('click', () => setOfficeView(button.dataset.officeView as 'student' | 'instructor'))
+})
+
+find('refresh-office-student').addEventListener('click', () => void loadStudentOfficeHours())
+find('refresh-office-instructor').addEventListener('click', () => void loadInstructorOfficeHours())
+
+find('office-slots').addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-office-book]')
+  if (!button) return
+  button.disabled = true
+  try {
+    await bookOfficeHourSlot(Number(button.dataset.officeBook), student())
+    await loadStudentOfficeHours()
+    status('office-student-status', '答疑时段已预约。')
+  } catch (error) {
+    status('office-student-status', error instanceof Error ? error.message : '预约未完成。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
+find('office-student-appointments').addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-office-cancel]')
+  if (!button) return
+  button.disabled = true
+  try {
+    await cancelOfficeHourAppointment(Number(button.dataset.officeCancel), student())
+    await loadStudentOfficeHours()
+    status('office-student-status', '教师预约已取消。')
+  } catch (error) {
+    status('office-student-status', error instanceof Error ? error.message : '取消未完成。', true)
+  } finally {
+    button.disabled = false
+  }
+})
+
+function syncCourseOfficePicker() {
+  const picker = find<HTMLSelectElement>('course-office-picker')
+  const selected = picker.value
+  const courses = Array.from(find('class-calendar').querySelectorAll('.ct-meeting strong'))
+    .map((heading) => heading.textContent?.trim() ?? '').filter(Boolean)
+  picker.replaceChildren(new Option('从我的课表选择', ''))
+  for (const course of [...new Set(courses)]) picker.add(new Option(course, course))
+  if (courses.includes(selected)) picker.value = selected
+}
+
+find('open-course-office').addEventListener('click', () => {
+  syncCourseOfficePicker()
+  const course = find<HTMLFormElement>('office-slot-search').elements.namedItem('course_code') as HTMLInputElement
+  course.value = find<HTMLSelectElement>('course-office-picker').value
+  setOfficeView('student', false)
+  void show('office-hours')
+})
+
+find('course-office-picker').addEventListener('focus', syncCourseOfficePicker)
+document.querySelector<HTMLButtonElement>('[data-open-office]')!.addEventListener('click', () => {
+  setOfficeView('student', false)
+  void show('office-hours')
+})
+
 function handleAction(container: string, output: string, callback: (dataset: DOMStringMap) => Promise<void>) {
   find(container).addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]')
@@ -880,6 +1093,10 @@ async function show(section: string) {
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
   if (section === 'booking') await bookings()
+  if (section === 'office-hours') {
+    if (officeView === 'student') await loadStudentOfficeHours()
+    else await loadInstructorOfficeHours()
+  }
   if (section === 'study-groups') await studyGroups()
   if (section === 'assignments') {
     assignmentOwner = student()
@@ -898,7 +1115,8 @@ async function show(section: string) {
   const url = new URL(location.href)
   if (section === 'lost') url.searchParams.set('route', 'lost-found')
   else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
-  else if (['lost-found', 'class-timetable'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (section === 'office-hours') url.searchParams.set('route', 'office-hours')
+  else if (['lost-found', 'class-timetable', 'office-hours'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   history.replaceState(null, '', url)
 }
 
@@ -915,4 +1133,4 @@ find('student').addEventListener('change', () => {
   if (active?.dataset.tab) void show(active.dataset.tab)
 })
 const initialRoute = new URLSearchParams(location.search).get('route')
-void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : 'chat')
+void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : initialRoute === 'office-hours' ? 'office-hours' : 'chat')
