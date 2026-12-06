@@ -94,6 +94,27 @@ CREATE TABLE IF NOT EXISTS study_session_members (
     PRIMARY KEY(session_id, student_id)
 );
 CREATE INDEX IF NOT EXISTS study_session_member_student ON study_session_members(student_id, session_id);
+CREATE TABLE IF NOT EXISTS office_hour_slots (
+    id INTEGER PRIMARY KEY, instructor_id TEXT NOT NULL, instructor_name TEXT NOT NULL,
+    course_code TEXT NOT NULL, course_title TEXT NOT NULL, date TEXT NOT NULL,
+    start TEXT NOT NULL, end TEXT NOT NULL, location TEXT NOT NULL, notes TEXT,
+    status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','booked')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(instructor_id, date, start)
+);
+CREATE INDEX IF NOT EXISTS office_hour_slot_search
+    ON office_hour_slots(status, date, start, course_code);
+CREATE TABLE IF NOT EXISTS office_hour_appointments (
+    id INTEGER PRIMARY KEY, slot_id INTEGER NOT NULL REFERENCES office_hour_slots(id),
+    student_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'booked'
+        CHECK(status IN ('booked','cancelled')),
+    booked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    cancelled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_office_hour_appointment
+    ON office_hour_appointments(slot_id) WHERE status = 'booked';
+CREATE INDEX IF NOT EXISTS office_hour_appointment_student
+    ON office_hour_appointments(student_id, status);
 """
 
 CLASSROOMS = (
