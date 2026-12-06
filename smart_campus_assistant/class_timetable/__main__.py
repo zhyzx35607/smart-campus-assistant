@@ -3,25 +3,54 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from .timetable import build_ics, expand_timetable, find_overlaps, parse_timetable_csv
 
 
+class ChineseArgumentParser(argparse.ArgumentParser):
+    def format_usage(self) -> str:
+        return super().format_usage().replace("usage:", "用法：", 1)
+
+    def format_help(self) -> str:
+        return (
+            super().format_help()
+            .replace("usage:", "用法：", 1)
+            .replace("positional arguments:", "位置参数：")
+            .replace("options:", "选项：")
+        )
+
+    def error(self, message: str) -> None:
+        localized = (
+            message.replace("the following arguments are required:", "以下参数为必填项：")
+            .replace("unrecognized arguments:", "无法识别的参数：")
+            .replace("expected one argument", "参数缺少取值")
+            .replace("invalid choice:", "无效选项：")
+        )
+        self.print_usage(sys.stderr)
+        self.exit(2, f"错误：{localized}\n")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Expand a class timetable CSV into semester events and an ICS calendar.")
-    parser.add_argument("csv", nargs="?", type=Path, help="CSV timetable; defaults to the included semester example")
-    parser.add_argument("--semester-start", default="2026-09-07", help="First inclusive date (YYYY-MM-DD)")
-    parser.add_argument("--semester-end", default="2026-12-18", help="Last inclusive date (YYYY-MM-DD)")
-    parser.add_argument("--timezone", default="Asia/Shanghai", help="IANA timezone, such as Asia/Shanghai")
-    parser.add_argument("--exclude", action="append", default=[], help="Excluded class date; may be repeated")
-    parser.add_argument("--output", type=Path, default=Path("class-timetable.ics"), help="ICS output path")
-    parser.add_argument("--template", action="store_true", help="Write a blank CSV template to --output and exit")
+    parser = ChineseArgumentParser(
+        description="按学期日期展开个人课表、预览撞课，并导出手机日历 ICS 文件。", add_help=False
+    )
+    parser.add_argument("-h", "--help", action="help", help="显示此帮助信息并退出")
+    parser.add_argument("csv", nargs="?", type=Path, help="课表 CSV 文件；省略时使用仓库中的虚构学期样例")
+    parser.add_argument("--semester-start", default="2026-09-07", help="学期开始日期，包含当天，格式 YYYY-MM-DD")
+    parser.add_argument("--semester-end", default="2026-12-18", help="学期结束日期，包含当天，格式 YYYY-MM-DD")
+    parser.add_argument("--timezone", default="Asia/Shanghai", help="校区 IANA 时区，例如 Asia/Shanghai")
+    parser.add_argument("--exclude", action="append", default=[], help="停课日期，可重复指定")
+    parser.add_argument("--output", type=Path, default=Path("class-timetable.ics"), help="ICS 日历输出路径")
+    parser.add_argument("--template", action="store_true", help="将空白 CSV 模板写入 --output 后退出")
     args = parser.parse_args()
 
     if args.template:
-        args.output.write_text("Course,Weekday,Start,End,Room,Teaching Weeks\n", encoding="utf-8")
-        print(f"Wrote CSV template to {args.output}")
+        args.output.write_text(
+            "Course,Weekday,Start,End,Room,Teacher,Details URL,Teaching Weeks,Meeting ID\n", encoding="utf-8"
+        )
+        print(f"已将 CSV 模板写入 {args.output}")
         return
 
     sample = Path(__file__).with_name("sample_timetable.csv")
@@ -33,10 +62,13 @@ def main() -> None:
         args.output.write_text(build_ics(events, args.timezone), encoding="utf-8", newline="")
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
-    print(f"Preview: {len(meetings)} classes, {len(events)} dated events, {len(overlaps)} overlaps")
+    print(f"预览：{len(meetings)} 门课程、{len(events)} 个实际上课事件、{len(overlaps)} 组撞课")
     for overlap in overlaps:
-        print(f"Overlap {overlap.first.date}: {overlap.first.course} / {overlap.second.course}")
-    print(f"Wrote {args.output}")
+        print(
+            f"撞课 {overlap.first.date}：{overlap.first.start}–{overlap.first.end} {overlap.first.course} / "
+            f"{overlap.second.start}–{overlap.second.end} {overlap.second.course}"
+        )
+    print(f"已写入 {args.output}")
 
 
 if __name__ == "__main__":

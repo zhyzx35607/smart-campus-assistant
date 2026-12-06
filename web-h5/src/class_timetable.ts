@@ -1,5 +1,5 @@
 import {
-  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
+  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateCourseDetailsUrl, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
 import './class_timetable.css'
@@ -18,7 +18,8 @@ const storageKey = 'nebula-class-timetable-v1'
 const days = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日']
 const dayOptions = days.map((day, index) => `<option value="${index + 1}">${day}</option>`).join('')
 const labels: Record<keyof ColumnMapping, string> = {
-  course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周（可选）',
+  course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室',
+  teacher: '教师（可选）', detailsUrl: '课程详情链接（可选）', weeks: '教学周（可选）', meetingId: '课程编号（可选）',
 }
 const aliases: Record<keyof ColumnMapping, string[]> = {
   course: ['course', 'coursename', 'classname', 'subject', '课程', '课程名称'],
@@ -26,12 +27,24 @@ const aliases: Record<keyof ColumnMapping, string[]> = {
   start: ['start', 'starttime', 'from', '开始时间', '开始'],
   end: ['end', 'endtime', 'to', '结束时间', '结束'],
   room: ['room', 'classroom', 'location', '教室', '地点'],
+  teacher: ['teacher', 'instructor', 'lecturer', '教师', '老师', '任课教师'],
+  detailsUrl: ['detailsurl', 'detailurl', 'url', 'courselink', 'coursedetails', '课程详情链接', '课程链接', '详情链接'],
   weeks: ['weeks', 'teachingweeks', 'week', 'weektype', 'weekparity', 'parity', '单双周', '教学周', '周次'],
+  meetingId: ['meetingid', 'courseid', 'id', '课程编号', '课程id', '教学班编号'],
 }
 const clean = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character] ?? character))
 const validTime = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+const detailsLink = (value?: string) => {
+  if (!value) return ''
+  try {
+    validateCourseDetailsUrl(value)
+    return `<a class="ct-detail-link" href="${clean(value)}" target="_blank" rel="noopener noreferrer">课程详情</a>`
+  } catch {
+    return ''
+  }
+}
 
 function localDate(date = new Date()): string {
   const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -115,14 +128,14 @@ export function mountClassTimetable(root: HTMLElement): void {
   let editingId = ''
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
   const zones = [...new Set([browserZone, 'Asia/Shanghai', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Australia/Sydney', 'UTC'])]
-  const template = 'course,weekday,start,end,room,weeks\nCalculus,1,09:00,10:30,Science 204,1-16\nWriting seminar,3,13:00,14:30,Arts 12,2-16\n'
+  const template = 'course,weekday,start,end,room,teacher,details_url,weeks,meeting_id\nCalculus,1,09:00,10:30,Science 204,李老师,https://example.edu/courses/calculus,1-16,MATH201\nWriting seminar,3,13:00,14:30,Arts 12,王老师,https://example.edu/courses/writing,2-16,WRITE100\n'
 
   root.innerHTML = `
     <div class="ct-app">
       <h2>课表转手机日历</h2>
-      <p class="ct-intro">导入课程 CSV，核对实际上课日期、单双周和例外日期，再下载手机日历。</p>
+      <p class="ct-intro">导入课程 CSV，按学期日期、单双周和校区时区预览实际课程。撞课提示只作查看，不会自动修改或删除原课表。</p>
       <section class="ct-card" aria-labelledby="ct-import-title">
-        <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；教学周可留空。</p></div>
+        <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；教师、详情链接和教学周可留空。</p></div>
           <a class="ct-template" download="class-timetable-template.csv">下载 CSV 模板</a></div>
         <label class="ct-file">选择课程 CSV<input id="ct-file" type="file" accept=".csv,text/csv"></label>
         <div id="ct-import-status" role="status" aria-live="polite"></div>
@@ -162,7 +175,9 @@ export function mountClassTimetable(root: HTMLElement): void {
           <label>开始<input name="start" type="time" required></label>
           <label>结束<input name="end" type="time" required></label>
           <label>教室<input name="room" maxlength="100"></label>
-          <label>教学周<input name="weeks" placeholder="1-16 / odd / even"></label>
+          <label>教师<input name="teacher" maxlength="100"></label>
+          <label>课程详情链接<input name="detailsUrl" type="url" maxlength="500" placeholder="https://example.edu/courses/123"></label>
+          <label>教学周<input name="weeks" placeholder="1-16 / 单周 / 双周"></label>
           <div class="ct-class-actions"><button type="submit" id="ct-class-save">添加课程</button><button type="button" id="ct-class-cancel" class="ct-secondary" hidden>取消编辑</button></div>
         </form>
         <div id="ct-overlaps" role="status" aria-live="polite"></div>
@@ -171,7 +186,7 @@ export function mountClassTimetable(root: HTMLElement): void {
 
       <section class="ct-card" aria-labelledby="ct-calendar-title">
         <div class="ct-heading"><div><h3 id="ct-calendar-title">学期预览</h3><p id="ct-boundaries"></p></div>
-          <button id="ct-export" type="button">下载整学期日历 (.ics)</button></div>
+          <button id="ct-export" type="button">下载全部课程日历 (.ics)</button></div>
         <div id="ct-export-status" role="status" aria-live="polite"></div>
         <div class="ct-toolbar">
           <div class="ct-view-switch" aria-label="课表视图">
@@ -228,9 +243,11 @@ export function mountClassTimetable(root: HTMLElement): void {
     }
     const ordered = state.meetings.slice().sort((a, b) => a.weekday - b.weekday || a.start.localeCompare(b.start))
     target.innerHTML = `<div class="ct-meeting-list">${ordered.map((meeting) => `<article class="ct-meeting">
-      <div><strong>${clean(meeting.course)}</strong><p>${days[meeting.weekday - 1]} · ${clean(meeting.start)}–${clean(meeting.end)} · ${clean(meeting.room || '未填写教室')}</p>
+          <div><strong>${clean(meeting.course)}</strong><p>${days[meeting.weekday - 1]} · ${clean(meeting.start)}–${clean(meeting.end)} · ${clean(meeting.room || '未填写教室')}</p>
+        ${meeting.teacher ? `<small>教师：${clean(meeting.teacher)}</small>` : ''}
+        ${detailsLink(meeting.detailsUrl)}
         <small>${meeting.parity === 'odd' ? '单周' : meeting.parity === 'even' ? '双周' : meeting.weeks ? `第 ${meeting.weeks.join(', ')} 周` : '每个教学周'}</small></div>
-      <div class="ct-row-actions"><button type="button" class="ct-secondary" data-ct-edit="${clean(meeting.id)}">修改</button><button type="button" class="ct-secondary" data-ct-delete="${clean(meeting.id)}">删除</button></div>
+      <div class="ct-row-actions"><button type="button" class="ct-secondary" data-ct-export-course="${clean(meeting.id)}">下载此门课程 (.ics)</button><button type="button" class="ct-secondary" data-ct-edit="${clean(meeting.id)}">修改</button><button type="button" class="ct-secondary" data-ct-delete="${clean(meeting.id)}">删除</button></div>
     </article>`).join('')}</div>`
   }
   const overlapPairs = (items: CalendarOccurrence[]) => {
@@ -246,7 +263,7 @@ export function mountClassTimetable(root: HTMLElement): void {
     return pairs
   }
   const eventHtml = (event: CalendarOccurrence) => `<article class="ct-event">
-    <div class="ct-event-main"><strong>${clean(event.course)}</strong><time>${clean(event.start)}–${clean(event.end)}</time><span>${clean(event.room || '未填写教室')}</span></div>
+    <div class="ct-event-main"><strong>${clean(event.course)}</strong><time>${clean(event.start)}–${clean(event.end)}</time><span>${clean(event.room || '未填写教室')}</span>${event.teacher ? `<span>教师：${clean(event.teacher)}</span>` : ''}${detailsLink(event.detailsUrl)}</div>
     <small>第 ${event.week} 周 · ${days[event.weekday - 1]}</small>
     <button type="button" class="ct-secondary" data-ct-skip="${clean(event.date)}">跳过此日</button>
   </article>`
@@ -257,7 +274,7 @@ export function mountClassTimetable(root: HTMLElement): void {
     const overlaps = overlapPairs(all)
     const overlapTarget = find('ct-overlaps')
     overlapTarget.innerHTML = overlaps.length
-      ? `<p class="ct-overlap-warning"><strong>发现 ${overlaps.length} 组时间重叠</strong><span>${overlaps.slice(0, 4).map(({ first, second }) => `${clean(first.date)}：${clean(first.course)} 与 ${clean(second.course)}`).join('；')}${overlaps.length > 4 ? '；…' : ''}</span></p>`
+      ? `<p class="ct-overlap-warning"><strong>发现 ${overlaps.length} 组撞课（仅预览，不会自动修改原课表）</strong><span>${overlaps.map(({ first, second }) => `${clean(first.date)}：${clean(first.start)}–${clean(first.end)} ${clean(first.course)} 与 ${clean(second.start)}–${clean(second.end)} ${clean(second.course)}`).join('；')}</span></p>`
       : '<p class="ct-no-overlap">当前课程没有时间重叠。</p>'
     find('ct-boundaries').textContent = `学期 ${state.options.termStart} 至 ${state.options.termEnd} · ${state.options.teachingWeeks} 个教学周 · ${state.options.timeZone}`
     root.querySelector<HTMLButtonElement>('[data-ct-view="week"]')!.setAttribute('aria-pressed', String(state.view === 'week'))
@@ -301,7 +318,9 @@ export function mountClassTimetable(root: HTMLElement): void {
       find('ct-mapping').innerHTML = (Object.keys(labels) as (keyof ColumnMapping)[]).map((key) => {
         const match = headers.find((header) => aliases[key].includes(normalized(header)))
         const options = headers.map((header) => `<option value="${clean(header)}" ${header === match ? 'selected' : ''}>${clean(header)}</option>`).join('')
-        return `<label>${labels[key]}<select data-ct-column="${key}" ${key === 'weeks' ? '' : 'required'}>${key === 'weeks' ? '<option value="">不使用此列</option>' : ''}${options}</select></label>`
+        const optional = key === 'weeks' || key === 'meetingId'
+        const emptyOption = key === 'weeks' ? '不使用此列' : '自动生成编号'
+        return `<label>${labels[key]}<select data-ct-column="${key}" ${optional ? '' : 'required'}>${optional ? `<option value="">${emptyOption}</option>` : ''}${options}</select></label>`
       }).join('')
       find('ct-mapping-area').removeAttribute('hidden')
       escapeStatus(`已读取 ${csvRows.length - 1} 行课程，请确认列对应关系和学期设置。`)
@@ -366,8 +385,12 @@ export function mountClassTimetable(root: HTMLElement): void {
       const id = String(values.get('id') ?? '')
       const meeting: CalendarMeeting = {
         id: id || makeId(), course, weekday: Number(values.get('weekday')), start, end,
-        room: String(values.get('room') ?? '').trim(), ...parseWeeks(String(values.get('weeks') ?? '')),
+        room: String(values.get('room') ?? '').trim(),
+        teacher: String(values.get('teacher') ?? '').trim(),
+        detailsUrl: String(values.get('detailsUrl') ?? '').trim(),
+        ...parseWeeks(String(values.get('weeks') ?? '')),
       }
+      validateCourseDetailsUrl(meeting.detailsUrl ?? '')
       const next = id ? state.meetings.map((item) => item.id === id ? meeting : item) : [...state.meetings, meeting]
       expandSemester(next, state.options)
       state.meetings = next
@@ -391,9 +414,21 @@ export function mountClassTimetable(root: HTMLElement): void {
 
   find('ct-class-list').addEventListener('click', (event) => {
     const target = event.target as HTMLElement
+    const exportCourse = target.closest<HTMLButtonElement>('[data-ct-export-course]')
     const edit = target.closest<HTMLButtonElement>('[data-ct-edit]')
     const remove = target.closest<HTMLButtonElement>('[data-ct-delete]')
-    if (edit) {
+    if (exportCourse) {
+      const meeting = state.meetings.find((item) => item.id === exportCourse.dataset.ctExportCourse)
+      if (!meeting) return
+      try {
+        const events = occurrences().filter((item) => item.id === meeting.id)
+        if (!events.length) throw new Error('该课程没有可导出的日期。')
+        downloadCalendar(events, `class-${meeting.id}-${state.options.termStart}-${state.options.termEnd}.ics`)
+        find('ct-export-status').innerHTML = `<p class="ct-notice">已下载 ${clean(meeting.course)} 的 ${events.length} 个课程事件。</p>`
+      } catch (error) {
+        find('ct-export-status').innerHTML = `<p class="ct-notice ct-error">${clean(error instanceof Error ? error.message : '无法导出日历。')}</p>`
+      }
+    } else if (edit) {
       const meeting = state.meetings.find((item) => item.id === edit.dataset.ctEdit)
       if (!meeting) return
       editingId = meeting.id
@@ -403,6 +438,8 @@ export function mountClassTimetable(root: HTMLElement): void {
       ;(classForm.elements.namedItem('start') as HTMLInputElement).value = meeting.start
       ;(classForm.elements.namedItem('end') as HTMLInputElement).value = meeting.end
       ;(classForm.elements.namedItem('room') as HTMLInputElement).value = meeting.room
+      ;(classForm.elements.namedItem('teacher') as HTMLInputElement).value = meeting.teacher ?? ''
+      ;(classForm.elements.namedItem('detailsUrl') as HTMLInputElement).value = meeting.detailsUrl ?? ''
       ;(classForm.elements.namedItem('weeks') as HTMLInputElement).value = meeting.parity ?? meeting.weeks?.join(',') ?? ''
       find('ct-class-save').textContent = '保存修改'
       find('ct-class-cancel').removeAttribute('hidden')
@@ -457,18 +494,22 @@ export function mountClassTimetable(root: HTMLElement): void {
     try {
       const events = occurrences()
       if (!events.length) throw new Error('当前没有可导出的课程日期。')
-      const calendar = exportSemesterCalendar(events, state.options)
-      const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `class-timetable-${state.options.termStart}-${state.options.termEnd}.ics`
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      downloadCalendar(events, `class-timetable-${state.options.termStart}-${state.options.termEnd}.ics`)
       find('ct-export-status').innerHTML = `<p class="ct-notice">已下载 ${events.length} 个课程事件，时区为 ${clean(state.options.timeZone)}。</p>`
     } catch (error) {
       find('ct-export-status').innerHTML = `<p class="ct-notice ct-error">${clean(error instanceof Error ? error.message : '无法导出日历。')}</p>`
     }
   })
+
+  function downloadCalendar(events: CalendarOccurrence[], filename: string): void {
+    const calendar = exportSemesterCalendar(events, state.options)
+    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   render()
 }
