@@ -56,6 +56,22 @@ class ClassCalendarTests(unittest.TestCase):
         events = expand_timetable([meeting], "2026-09-01", "2026-09-30", teaching_weeks={2, 3})
         self.assertEqual([event.date for event in events], [date(2026, 9, 16)])
 
+    def test_csv_odd_even_weeks_expand_to_alternating_dates(self):
+        meetings = parse_timetable_csv(
+            "course,weekday,start,end,room,teaching_weeks\n"
+            "单周课,1,09:00,10:00,A-1,odd\n"
+            "双周课,1,10:00,11:00,A-2,even\n"
+        )
+        events = expand_timetable(meetings, "2026-09-07", "2026-09-21")
+        self.assertEqual(
+            [(event.date, event.course) for event in events],
+            [
+                (date(2026, 9, 7), "单周课"),
+                (date(2026, 9, 14), "双周课"),
+                (date(2026, 9, 21), "单周课"),
+            ],
+        )
+
     def test_ics_uses_selected_timezone_and_keeps_classroom(self):
         event = CalendarEvent(date(2026, 1, 12), "09:00", "10:15", "Calculus", "North Hall 101")
         ics = build_ics([event], "America/New_York")
@@ -63,6 +79,30 @@ class ClassCalendarTests(unittest.TestCase):
         self.assertIn("DTEND:20260112T151500Z", ics)
         self.assertIn("LOCATION:North Hall 101", ics)
         self.assertIn("X-WR-TIMEZONE:America/New_York", ics)
+
+    def test_teacher_details_link_and_uid_survive_reordered_exports(self):
+        meetings = parse_timetable_csv(
+            "course,weekday,start,end,room,teacher,details_url\n"
+            "高等数学,1,09:00,10:30,东区 204,张老师,https://campus.example/course/42\n"
+            "大学英语,3,13:00,14:30,文科楼 12,李老师,https://campus.example/course/84\n"
+        )
+        events = expand_timetable(meetings, "2026-09-07", "2026-09-09")
+        calendar = build_ics(events, "Asia/Shanghai")
+        reordered_calendar = build_ics(list(reversed(events)), "Asia/Shanghai")
+
+        def event_uids(value: str) -> set[str]:
+            return {line for line in value.splitlines() if line.startswith("UID:")}
+
+        self.assertIn("LOCATION:东区 204", calendar)
+        self.assertIn("DESCRIPTION:教师：张老师", calendar)
+        self.assertIn("URL:https://campus.example/course/42", calendar)
+        self.assertEqual(event_uids(calendar), event_uids(reordered_calendar))
+
+    def test_invalid_course_details_link_is_rejected_in_chinese(self):
+        with self.assertRaisesRegex(ValueError, "必须是有效的 HTTP 或 HTTPS 链接"):
+            parse_timetable_csv(
+                "course,weekday,start,end,room,details_url\n数学,1,09:00,10:00,A-101,javascript:alert(1)\n"
+            )
 
 
 if __name__ == "__main__":
