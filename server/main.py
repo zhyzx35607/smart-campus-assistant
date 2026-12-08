@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from . import (
     coursework_deadlines,
     exam_study_plans,
-    office_hours,
     study_groups,
     textbooks,
 )
