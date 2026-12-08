@@ -87,8 +87,9 @@ export function mountCourseworkDeadlines(
   let owner = ''
   let editingId: number | string | null = null
   let busy = false
+  let refreshSequence = 0
 
-  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>截止时间按当前设备时区显示。</p></div><button type="button" class="secondary" data-open-coursework>管理作业</button></div>
+  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><button type="button" class="secondary" data-open-coursework>管理作业</button></div>
     <label class="coursework-filter">按课程筛选<select id="home-course-filter"><option value="">所有课程</option></select></label>
     <div id="home-coursework-list" class="coursework-board" aria-live="polite"></div>
     <p class="coursework-feedback" data-coursework-feedback role="status"></p>`
@@ -167,13 +168,14 @@ export function mountCourseworkDeadlines(
 
   const refresh = async () => {
     const currentOwner = student()
+    const requestSequence = ++refreshSequence
     owner = currentOwner
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
     const [itemsResult, coursesResult] = await Promise.allSettled([
       listCoursework(currentOwner, '', timeZone),
       loadCourses(currentOwner),
     ])
-    if (student() !== currentOwner || owner !== currentOwner) return
+    if (requestSequence !== refreshSequence || student() !== currentOwner || owner !== currentOwner) return
     if (itemsResult.status === 'fulfilled') items = itemsResult.value.items
     else {
       items = []
