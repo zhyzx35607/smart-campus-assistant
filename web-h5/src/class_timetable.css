@@ -9,6 +9,17 @@
 .ct-heading p { font-size: .82rem; }
 .ct-template { flex: 0 0 auto; padding: .48rem .65rem; border-radius: .55rem; background: #edf3ff; color: #1f4aa9; font-size: .86rem; font-weight: 650; text-decoration: none; }
 .ct-template:hover { background: #e1ebff; }
+.ct-personal-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .7rem; }
+.ct-personal-actions label { display: grid; gap: .25rem; font-size: .84rem; font-weight: 650; }
+.ct-personal-actions select { min-height: 2.45rem; padding: .45rem .6rem; font: inherit; font-size: .86rem; }
+#ct-personal-content[hidden] { display: none; }
+.ct-source-course-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin: .5rem 0; }
+.ct-source-course { display: grid; gap: .2rem; padding: .6rem .65rem; border: 1px solid var(--border); border-radius: .6rem; background: #fafbff; }
+.ct-source-course span, .ct-source-adjustments li span { color: var(--muted); font-size: .82rem; }
+.ct-source-adjustments { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .5rem 0 0; }
+.ct-source-adjustments li { display: grid; grid-template-columns: minmax(8rem, auto) minmax(8rem, auto) 1fr; align-items: baseline; gap: .25rem .65rem; padding: .5rem .6rem; border: 1px solid #f1dfc4; border-radius: .55rem; background: #fff8ed; }
+.ct-source-adjustments time, .ct-source-adjustments strong { font-size: .84rem; }
+.ct-personal-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .ct-file { display: grid; gap: .3rem; max-width: 32rem; font-size: .88rem; font-weight: 650; }
 .ct-options { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
 .ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: .65rem; margin: .5rem 0 .7rem; }
@@ -68,6 +79,7 @@
 }
 @media (max-width: 460px) {
   .ct-heading { flex-direction: column; }
+  .ct-source-adjustments li { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   .ct-class-form, .ct-exclusion-form { grid-template-columns: minmax(0, 1fr); }
   .ct-class-actions { grid-column: auto; }
   .ct-meeting { align-items: flex-start; flex-direction: column; }

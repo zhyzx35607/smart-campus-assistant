@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from . import (
@@ -17,11 +17,17 @@ from . import (
     textbooks,
 )
 from .agent import Agent
+from .course_calendar import (
+    build_calendar_download,
+    get_course_calendar,
+    get_snapshot_calendar,
+)
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
 from .models import (
     Chat,
     Comment,
+    CourseCalendarExport,
     ExamStudyPlanCreate,
     ExamStudyPlanReschedule,
     ExamStudyPlanUpdate,
@@ -188,6 +194,36 @@ def create_app(db_path=None, provider=None):
     def exam_study_task_date(plan_id: int, task_id: int, args: ExamStudyTaskDate):
         with store.connection(write=True) as db:
             return exam_study_plans.update_task_date(db, plan_id, task_id, args)
+
+    @application.get("/api/course-calendar")
+    def course_calendar(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection() as db:
+            calendar = get_course_calendar(db, student_id)
+        if calendar is None:
+            raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
+        return calendar
+
+    @application.post("/api/course-calendar/export")
+    def course_calendar_export(args: CourseCalendarExport):
+        if args.timetable_snapshot is not None:
+            calendar = get_snapshot_calendar(args.timetable_snapshot)
+        else:
+            with store.connection() as db:
+                calendar = get_course_calendar(db, args.student_id)
+            if calendar is None:
+                raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
+        try:
+            content = build_calendar_download(calendar, args.reminder_minutes)
+        except (TypeError, ValueError) as error:
+            raise HTTPException(422, detail=str(error)) from error
+        filename = f"course-calendar-{calendar['semester']['start']}.ics"
+        return Response(
+            content=content,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @application.get("/api/coursework")
     def coursework_list(

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from datetime import date as Date
 from decimal import Decimal
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     BaseModel,
@@ -55,6 +56,93 @@ class Schedule(Request):
     student_id: Actor
     weekday: Annotated[int, Field(ge=1, le=7)] | None = None
     kind: Literal["course", "exam"] | None = None
+
+
+class CourseCalendarSnapshotOptions(Request):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    term_start: Date = Field(alias="termStart")
+    term_end: Date = Field(alias="termEnd")
+    teaching_weeks: Annotated[int, Field(ge=1, le=52)] = Field(alias="teachingWeeks")
+    time_zone: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] = Field(
+        alias="timeZone"
+    )
+
+    @model_validator(mode="after")
+    def valid_term(self):
+        if self.term_end < self.term_start:
+            raise ValueError("学期结束日期不能早于开始日期。")
+        try:
+            ZoneInfo(self.time_zone)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError("请选择有效的时区。") from error
+        return self
+
+
+class CourseCalendarSnapshotMeeting(Request):
+    id: Short
+    course: Short
+    weekday: Annotated[int, Field(ge=1, le=7)]
+    start: Time
+    end: Time
+    room: Annotated[str, StringConstraints(max_length=100)] = ""
+    weeks: list[Annotated[int, Field(ge=1, le=52)]] | None = None
+    parity: Literal["odd", "even"] | None = None
+
+    @model_validator(mode="after")
+    def valid_meeting(self):
+        if self.start >= self.end:
+            raise ValueError("课程结束时间必须晚于开始时间。")
+        return self
+
+
+class CourseCalendarSnapshotExclusion(Request):
+    date: Date
+    reason: Annotated[str, StringConstraints(max_length=100)] = ""
+
+
+class CourseCalendarSnapshotAdjustment(Request):
+    schedule_id: int | Short | None = None
+    action: Literal["cancel", "move", "add"]
+    original_date: Date | None = None
+    date: Date
+    title: Short | None = None
+    course: Short | None = None
+    start: Time | None = None
+    end: Time | None = None
+    building: Annotated[str, StringConstraints(max_length=100)] | None = None
+    classroom: Annotated[str, StringConstraints(max_length=100)] | None = None
+    reason: Annotated[str, StringConstraints(max_length=100)] = ""
+
+    @model_validator(mode="after")
+    def valid_adjustment(self):
+        if self.action in {"cancel", "move"} and self.original_date is None:
+            raise ValueError("停课或调课记录需要填写原上课日期。")
+        if self.action == "move" and self.start and self.end and self.start >= self.end:
+            raise ValueError("调课结束时间必须晚于开始时间。")
+        if self.action == "add" and not (self.title or self.course):
+            raise ValueError("补课记录需要填写课程名称。")
+        return self
+
+
+class CourseCalendarSnapshot(Request):
+    options: CourseCalendarSnapshotOptions
+    meetings: list[CourseCalendarSnapshotMeeting]
+    exclusions: list[CourseCalendarSnapshotExclusion] = Field(default_factory=list)
+    adjustments: list[CourseCalendarSnapshotAdjustment] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def valid_meeting_weeks(self):
+        for meeting in self.meetings:
+            if meeting.weeks and max(meeting.weeks) > self.options.teaching_weeks:
+                raise ValueError("指定教学周不能超过学期设置的教学周数。")
+        return self
+
+
+class CourseCalendarExport(Request):
+    student_id: Actor
+    reminder_minutes: Literal[0, 10, 30] = 0
+    timetable_snapshot: CourseCalendarSnapshot | None = None
 
 
 class Classrooms(Request):

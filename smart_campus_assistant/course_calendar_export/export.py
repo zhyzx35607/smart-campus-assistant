@@ -1,0 +1,238 @@
+"""将已有课表和调课记录展开为手机日历可导入的 ICS 文件。"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from datetime import date, datetime
+
+from smart_campus_assistant.class_timetable.timetable import (
+    CalendarEvent,
+    ClassMeeting,
+    build_ics,
+    expand_timetable,
+    parse_week_selection,
+)
+
+
+def _record(row) -> Mapping:
+    if isinstance(row, Mapping):
+        return row
+    if hasattr(row, "keys"):
+        keys = row.keys()
+        return {key: row[key] for key in keys}
+    return vars(row)
+
+
+def _field(row: Mapping, *names: str, default=None):
+    for name in names:
+        value = row.get(name)
+        if value is not None and value != "":
+            return value
+    return default
+
+
+def _as_date(value: date | str, label: str) -> date:
+    if isinstance(value, datetime):
+        raise TypeError(f"{label} 必须是日期，不含时间。")
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{label} 必须使用 YYYY-MM-DD。") from error
+
+
+def _week_selection(row: Mapping) -> tuple[frozenset[int] | None, str | None]:
+    weeks = _field(row, "teaching_weeks", "weeks", "week_selection")
+    parity = _field(row, "week_parity", "week_pattern", "week_type")
+    if isinstance(weeks, (list, tuple, set, frozenset)):
+        selected = frozenset(int(week) for week in weeks)
+        if any(week < 1 for week in selected):
+            raise ValueError("指定教学周必须是正整数。")
+    elif weeks is None:
+        selected = None
+    else:
+        weeks_value = str(weeks).strip().casefold()
+        if weeks_value in {"odd", "even", "单周", "双周"}:
+            parity = weeks_value
+            selected = None
+        else:
+            selected, parsed_parity = parse_week_selection(weeks_value)
+            parity = parity or parsed_parity
+
+    if parity is not None:
+        normalized = str(parity).strip().casefold()
+        parity = {"单周": "odd", "单双周": None, "双周": "even", "single": "odd", "double": "even"}.get(
+            normalized, normalized
+        )
+    if parity not in {None, "odd", "even"}:
+        raise ValueError("week_parity 必须是 odd 或 even。")
+    return selected, parity
+
+
+def _location(row: Mapping) -> str:
+    location = _field(row, "location")
+    if location:
+        return str(location)
+    building = _field(row, "building")
+    classroom = _field(row, "classroom_name", "classroom_number", "room_name")
+    classroom = classroom or _field(row, "classroom")
+    if building and classroom:
+        return f"{building} {classroom}"
+    return str(classroom or building or _field(row, "room", "classroom_id", default=""))
+
+
+def _course_name(row: Mapping) -> str:
+    title = _field(row, "title", "course", "course_name")
+    if not title:
+        raise ValueError("每条课程记录都必须包含课程名称。")
+    return str(title)
+
+
+def _meeting(row: Mapping) -> ClassMeeting:
+    weeks, parity = _week_selection(row)
+    try:
+        weekday = int(row["weekday"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("每条重复课程都必须包含 1 到 7 的 weekday。") from error
+    return ClassMeeting(
+        course=_course_name(row),
+        weekday=weekday,
+        start=str(row.get("start", "")),
+        end=str(row.get("end", "")),
+        room=_location(row),
+        teaching_weeks=weeks,
+        week_parity=parity,
+    )
+
+
+def _same_course(course: Mapping, adjustment: Mapping) -> bool:
+    adjustment_id = _field(adjustment, "schedule_id", "course_id")
+    course_ids = {_field(course, "id"), _field(course, "schedule_id"), _field(course, "course_id")}
+    if adjustment_id is not None:
+        return any(course_id is not None and str(course_id) == str(adjustment_id) for course_id in course_ids)
+    adjustment_name = _field(adjustment, "title", "course", "course_name")
+    return adjustment_name is not None and str(adjustment_name) == _course_name(course)
+
+
+def _event(row: Mapping, event_date: date | str | None = None) -> CalendarEvent:
+    day = _as_date(event_date or row.get("date"), "课程日期")
+    title = _course_name(row)
+    meeting = _meeting({**row, "weekday": day.isoweekday()})
+    return CalendarEvent(day, meeting.start, meeting.end, title, meeting.room)
+
+
+def _matches_adjustment(course: Mapping, day: date, adjustment: Mapping) -> bool:
+    original_date = _field(adjustment, "original_date", "from_date")
+    if original_date is None or _as_date(original_date, "调课原日期") != day:
+        return False
+    return _same_course(course, adjustment)
+
+
+def _moved_event(course: Mapping, adjustment: Mapping, semester_start: date, semester_end: date):
+    new_day = _as_date(_field(adjustment, "date", "new_date"), "调课日期")
+    if not semester_start <= new_day <= semester_end:
+        return None
+    replacement = {
+        **course,
+        "title": _field(adjustment, "title", "course", default=_course_name(course)),
+        "start": _field(adjustment, "start", default=course["start"]),
+        "end": _field(adjustment, "end", default=course["end"]),
+    }
+    if any(_field(adjustment, name) is not None for name in ("location", "room", "building", "classroom")):
+        replacement["location"] = _location(adjustment)
+    else:
+        replacement["location"] = _location(course)
+    return _event(replacement, new_day)
+
+
+def expand_course_events(
+    courses: Iterable[Mapping],
+    semester_start: date | str,
+    semester_end: date | str,
+    adjustments: Iterable[Mapping] = (),
+) -> list[CalendarEvent]:
+    """按真实教学周展开课程，并应用停课、调课和补课记录。
+
+    一周从包含学期起始日的周一开始编号。调课 action 支持 cancel、move、add。
+    move 记录需包含 original_date 和新 date，add 记录需包含 date。
+    """
+    first = _as_date(semester_start, "学期开始日期")
+    last = _as_date(semester_end, "学期结束日期")
+    if first > last:
+        raise ValueError("学期开始日期不能晚于结束日期。")
+
+    source_courses = [_record(course) for course in courses]
+    exceptions = [_record(adjustment) for adjustment in adjustments]
+    events: list[CalendarEvent] = []
+
+    for course in source_courses:
+        if _field(course, "kind", default="course") != "course":
+            continue
+        explicit_date = course.get("date")
+        if explicit_date:
+            day = _as_date(explicit_date, "课程日期")
+            if first <= day <= last:
+                matched = [item for item in exceptions if _matches_adjustment(course, day, item)]
+                if not matched:
+                    events.append(_event(course, day))
+                for item in matched:
+                    if _field(item, "action") == "move":
+                        moved = _moved_event(course, item, first, last)
+                        if moved is not None:
+                            events.append(moved)
+            continue
+
+        recurring = expand_timetable([_meeting(course)], first, last)
+        for occurrence in recurring:
+            matched = [
+                item for item in exceptions if _matches_adjustment(course, occurrence.date, item)
+            ]
+            if not matched:
+                events.append(occurrence)
+                continue
+            for item in matched:
+                if _field(item, "action") == "move":
+                    moved = _moved_event(course, item, first, last)
+                    if moved is not None:
+                        events.append(moved)
+                elif _field(item, "action") != "cancel":
+                    raise ValueError("调课 action 必须是 cancel 或 move。")
+
+    for item in exceptions:
+        action = _field(item, "action")
+        if action == "add":
+            day = _as_date(_field(item, "date", "new_date"), "补课日期")
+            if first <= day <= last:
+                events.append(_event(item, day))
+        elif action not in {"cancel", "move"}:
+            raise ValueError("调课 action 必须是 cancel、move 或 add。")
+
+    return sorted(events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
+
+
+def build_course_calendar_ics(
+    courses: Iterable[Mapping],
+    semester_start: date | str,
+    semester_end: date | str,
+    *,
+    time_zone: str = "Asia/Shanghai",
+    alert_minutes: int = 0,
+    adjustments: Iterable[Mapping] = (),
+    calendar_name: str = "个人课表",
+) -> str:
+    """生成含时区和可选课前提醒的课程 ICS 文本。"""
+    if alert_minutes not in {0, 10, 30}:
+        raise ValueError("提醒时间仅支持不提醒、提前 10 分钟或提前 30 分钟。")
+    events = expand_course_events(courses, semester_start, semester_end, adjustments)
+    content = build_ics(events, time_zone, calendar_name)
+    if alert_minutes:
+        alarm = (
+            "BEGIN:VALARM\r\n"
+            "ACTION:DISPLAY\r\n"
+            "DESCRIPTION:上课提醒\r\n"
+            f"TRIGGER:-PT{alert_minutes}M\r\n"
+            "END:VALARM\r\n"
+        )
+        content = content.replace("END:VEVENT\r\n", alarm + "END:VEVENT\r\n")
+    return content

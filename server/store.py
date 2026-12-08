@@ -16,6 +16,24 @@ CREATE TABLE IF NOT EXISTS schedule (
     kind TEXT NOT NULL, title TEXT NOT NULL, classroom_id TEXT NOT NULL REFERENCES classrooms(id),
     start TEXT NOT NULL, end TEXT NOT NULL, date TEXT
 );
+CREATE TABLE IF NOT EXISTS course_calendar_terms (
+    student_id TEXT PRIMARY KEY, semester_name TEXT NOT NULL,
+    start_date TEXT NOT NULL, end_date TEXT NOT NULL, time_zone TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS course_week_patterns (
+    schedule_id INTEGER PRIMARY KEY REFERENCES schedule(id) ON DELETE CASCADE,
+    teaching_weeks TEXT NOT NULL DEFAULT '',
+    week_parity TEXT CHECK(week_parity IN ('odd','even') OR week_parity IS NULL)
+);
+CREATE TABLE IF NOT EXISTS course_schedule_adjustments (
+    id INTEGER PRIMARY KEY, student_id TEXT NOT NULL,
+    schedule_id INTEGER REFERENCES schedule(id) ON DELETE CASCADE,
+    action TEXT NOT NULL CHECK(action IN ('cancel','move','add')),
+    original_date TEXT, date TEXT, title TEXT, start TEXT, end TEXT,
+    building TEXT, classroom TEXT, reason TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS course_adjustment_student_date
+    ON course_schedule_adjustments(student_id, original_date, date);
 CREATE TABLE IF NOT EXISTS room_blocks (
     room_id TEXT NOT NULL REFERENCES classrooms(id), date TEXT NOT NULL,
     start TEXT NOT NULL, end TEXT NOT NULL, PRIMARY KEY (room_id, date, start)
@@ -180,6 +198,24 @@ SCHEDULE = (
     (3, "demo-001", 5, "course", "协作写作", "light-201", "10:00", "11:30", None),
     (4, "demo-001", 5, "exam", "数据素养期末考", "light-302", "10:00", "11:30", "2027-01-15"),
     (5, "demo-002", 2, "course", "校园生态", "light-201", "13:30", "15:00", None),
+    (6, "demo-001", 2, "course", "数字叙事", "light-302", "13:00", "14:30", None),
+)
+COURSE_TERMS = (
+    ("demo-001", "2026 秋季学期", "2026-09-07", "2026-12-25", "Asia/Shanghai"),
+    ("demo-002", "2026 秋季学期", "2026-09-07", "2026-12-25", "Asia/Shanghai"),
+)
+COURSE_WEEK_PATTERNS = (
+    (1, "1-16", None),
+    (2, "", "odd"),
+    (3, "", "even"),
+    (5, "", None),
+    (6, "2,4,6,8,10,12,14,16", None),
+)
+COURSE_ADJUSTMENTS = (
+    (1, "demo-001", 1, "move", "2026-10-05", "2026-10-06", None, None, None,
+     None, None, "国庆假期调课"),
+    (2, "demo-001", 1, "cancel", "2026-11-02", None, None, None, None,
+     None, None, "校级活动停课"),
 )
 
 
@@ -210,6 +246,18 @@ class Store:
             db.executemany("INSERT OR IGNORE INTO classrooms VALUES (?, ?, ?, ?)", CLASSROOMS)
             db.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)", ROOMS)
             db.executemany("INSERT OR IGNORE INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", SCHEDULE)
+            db.executemany(
+                "INSERT OR IGNORE INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)", COURSE_TERMS
+            )
+            db.executemany(
+                "INSERT OR IGNORE INTO course_week_patterns VALUES (?, ?, ?)", COURSE_WEEK_PATTERNS
+            )
+            db.executemany(
+                """INSERT OR IGNORE INTO course_schedule_adjustments
+                   (id,student_id,schedule_id,action,original_date,date,title,start,end,
+                    building,classroom,reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                COURSE_ADJUSTMENTS,
+            )
             seed_policies(db)
             created_at = datetime.now(UTC)
             expires_at = created_at + timedelta(days=30)

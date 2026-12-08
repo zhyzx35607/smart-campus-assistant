@@ -169,6 +169,81 @@ export interface ExamItineraryInput {
   packing_items?: string
 }
 
+export interface CourseCalendarCourse {
+  id: number | string
+  title: string
+  weekday: number
+  start: string
+  end: string
+  building?: string | null
+  classroom?: string | null
+  teaching_weeks?: number[] | null
+  week_parity?: 'odd' | 'even' | null
+}
+
+export interface CourseCalendarAdjustment {
+  schedule_id?: number | string | null
+  date: string
+  original_date?: string | null
+  action: string
+  title?: string | null
+  course?: string | null
+  start?: string | null
+  end?: string | null
+  building?: string | null
+  classroom?: string | null
+  reason?: string | null
+}
+
+export interface CourseCalendar {
+  semester: { start: string; end: string; time_zone: string }
+  courses: CourseCalendarCourse[]
+  adjustments: CourseCalendarAdjustment[]
+}
+
+export interface CourseCalendarTimetableSnapshot {
+  options: { termStart: string; termEnd: string; teachingWeeks: number; timeZone: string }
+  meetings: {
+    id: string
+    course: string
+    weekday: number
+    start: string
+    end: string
+    room: string
+    weeks: number[] | null
+    parity: 'odd' | 'even' | null
+  }[]
+  exclusions: { date: string; reason: string }[]
+}
+
+export async function getCourseCalendar(student_id: string): Promise<CourseCalendar> {
+  if (isOffline) throw Error('连接校园服务后才能读取个人课表。')
+  const params = new URLSearchParams({ student_id })
+  return read(`/api/course-calendar?${params}`)
+}
+
+export async function exportCourseCalendar(
+  student_id: string,
+  reminder_minutes: number,
+  timetable_snapshot?: CourseCalendarTimetableSnapshot,
+): Promise<string> {
+  if (isOffline) throw Error('连接校园服务后才能导出个人课表。')
+  const response = await fetch(baseUrl + '/api/course-calendar/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      student_id,
+      reminder_minutes,
+      ...(timetable_snapshot?.meetings.length ? { timetable_snapshot } : {}),
+    }),
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
+  }
+  return response.text()
+}
+
 const examItineraryStorageKey = (student_id: string) => `nebula-exam-itinerary-v1:${encodeURIComponent(student_id)}`
 
 function localExamItinerary(student_id: string): ExamItineraryItem[] {
