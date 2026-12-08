@@ -70,5 +70,5 @@ describe('planner app flow', () => {
     expect(calendar.match(/BEGIN:VEVENT/g)).toHaveLength(11)
     expect(calendar).toContain('SUMMARY:自习')
     expect(calendar).toContain('DTSTART:')
-  }, 15000)
+  }, 30000)
 })

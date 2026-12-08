@@ -15,22 +15,20 @@
 
 ## 安装与运行
 
-需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。在仓库根目录的终端中执行以下命令，会安装依赖并启动 API 和学生网页。
+需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。先在仓库根目录安装依赖：
 
 ```bash
-set -e
 python3 -m pip install -r server/requirements.txt
 npm --prefix web-h5 ci
-(
-  python3 -m uvicorn server.main:app --host 127.0.0.1 --port 8000 &
-  api_pid=$!
-  trap 'kill "$api_pid"' EXIT
-  cd web-h5
-  VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev
-)
 ```
 
-打开终端显示的网址，在学号栏输入 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可通过 `docker compose up --build -d` 单独启动后端，接口文档位于 <http://localhost:8000/docs>。
+之后可用一条命令同时启动 API 和学生网页：
+
+```bash
+(python3 -m uvicorn server.main:app --host 127.0.0.1 --port 8000 & api_pid=$!; trap 'kill "$api_pid"' EXIT; cd web-h5 && VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev)
+```
+
+打开终端显示的网址，在学号栏输入 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可用 `docker compose up --build -d` 启动后端，接口文档位于 <http://localhost:8000/docs>。
 
 默认数据库位于 `.campus-data/campus.sqlite3`，可通过 `CAMPUS_DB_PATH` 指定其他位置。浏览器离线数据保存在当前浏览器中，切换浏览器或清除站点数据后不会自动迁移。
 
