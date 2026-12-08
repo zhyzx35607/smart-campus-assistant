@@ -94,6 +94,19 @@ CREATE TABLE IF NOT EXISTS study_session_members (
     PRIMARY KEY(session_id, student_id)
 );
 CREATE INDEX IF NOT EXISTS study_session_member_student ON study_session_members(student_id, session_id);
+CREATE TABLE IF NOT EXISTS exam_study_plans (
+    id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, course TEXT NOT NULL,
+    exam_date TEXT NOT NULL, weekly_availability TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS exam_study_plan_student ON exam_study_plans(student_id, exam_date);
+CREATE TABLE IF NOT EXISTS exam_study_tasks (
+    id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES exam_study_plans(id) ON DELETE CASCADE,
+    chapter TEXT NOT NULL, sequence INTEGER NOT NULL, part INTEGER NOT NULL, parts INTEGER NOT NULL,
+    estimated_minutes INTEGER NOT NULL CHECK(estimated_minutes > 0), scheduled_date TEXT,
+    completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)), completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS exam_study_task_plan ON exam_study_tasks(plan_id, sequence, id);
 """
 
 CLASSROOMS = (
