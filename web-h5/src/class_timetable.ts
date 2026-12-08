@@ -78,6 +78,11 @@ function load(): SavedTimetable {
   return defaults()
 }
 
+export function getLocalTimetableCourses(): string[] {
+  return [...new Set(load().meetings.map((meeting) => meeting.course.trim()).filter(Boolean))]
+    .sort((first, second) => first.localeCompare(second, 'zh-CN'))
+}
+
 function parseWeeks(value: string): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
   const normalized = value.trim().toLowerCase()
   if (!normalized) return { weeks: null, parity: null }

@@ -51,11 +51,11 @@ def check_printed_pdf():
         metadata = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
         pages = re.search(r"^Pages:\s+(\d+)$", metadata, re.MULTILINE)
         text = subprocess.check_output(["pdftotext", "-layout", str(pdf), "-"], text=True)
-        for value in ("个人考试行程单", "明理楼 204 教室", "黑色签字笔"):
+        for value in ("个人考试行程单", "明理楼 204 教室", "黑色签字笔", "跨页验证第 14 场考试"):
             if value not in text:
                 raise RuntimeError(f"打印 PDF 缺少内容：{value}")
-        if not pages or int(pages.group(1)) < 1:
-            raise RuntimeError("打印 PDF 没有有效分页。")
+        if not pages or int(pages.group(1)) < 2:
+            raise RuntimeError("打印 PDF 未按预期分页。")
         print(f"打印 PDF 含中文、地点和携带物品，共 {pages.group(1)} 页。")
     finally:
         pdf.unlink(missing_ok=True)

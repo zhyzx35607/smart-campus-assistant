@@ -29,6 +29,31 @@ function examCard(page: Page, title: string) {
   return page.locator('[data-exam]').filter({ has: page.locator('h4').getByText(title, { exact: true }) })
 }
 
+test('可将个人课表中的本地课程关联到考试', async ({ page }) => {
+  await page.goto('/?route=class-timetable')
+  const courseForm = page.locator('#ct-class-form')
+  await courseForm.locator('[name="course"]').fill('星图数据可视化')
+  await courseForm.locator('[name="weekday"]').selectOption('2')
+  await courseForm.locator('[name="start"]').fill('14:00')
+  await courseForm.locator('[name="end"]').fill('15:30')
+  await courseForm.locator('[name="room"]').fill('知行楼 305')
+  await courseForm.getByRole('button', { name: '添加课程' }).click()
+  await expect(page.locator('#ct-class-list')).toContainText('星图数据可视化')
+
+  await page.locator('nav [data-tab="exam-itinerary"]').click()
+  await expect(page.locator('#exam-itinerary')).toBeVisible()
+  const courseSelect = page.locator('#exam-course')
+  await expect(courseSelect.locator('option', { hasText: '星图数据可视化' })).toHaveCount(1)
+
+  await addExam(page, {
+    course: '星图数据可视化', title: '星图数据可视化期末考核', date: localDateAfter(8),
+    start: '14:00', duration: '90', location: '知行楼 305', packing: '校园卡',
+  })
+  await expect(examCard(page, '星图数据可视化期末考核')).toContainText('星图数据可视化')
+  await examCard(page, '星图数据可视化期末考核').locator('[data-exam-delete]').click()
+  await expect(page.locator('[data-exam]')).toHaveCount(0)
+})
+
 test('学生登记、调整并打印个人考试行程', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -53,7 +78,7 @@ test('学生登记、调整并打印个人考试行程', async ({ page }) => {
   })
   await addExam(page, {
     title: '统计方法测验', date: localDateAfter(10),
-    start: '13:15', duration: '45', location: '明理楼 110 教室', packing: '计算器',
+    start: '23:30', duration: '90', location: '明理楼 110 教室', packing: '计算器',
   })
 
   await expect(page.locator('[data-exam]')).toHaveCount(3)
@@ -63,6 +88,7 @@ test('学生登记、调整并打印个人考试行程', async ({ page }) => {
   await expect(first).toContainText('媒介史闭卷考')
   await expect(first).toContainText('文澜楼 301 教室')
   await expect(second).toContainText('数据素养综合应用考核')
+  await expect(examCard(page, '统计方法测验')).toContainText('23:30–01:00（次日）')
 
   await second.locator('[data-exam-edit]').click()
   const form = page.locator('#exam-itinerary-form')
@@ -89,6 +115,14 @@ test('学生登记、调整并打印个人考试行程', async ({ page }) => {
   await expect(homeExam).toContainText('还有 8 天')
 
   await itineraryTab.click()
+  const paginationTitles = Array.from({ length: 14 }, (_, index) => `跨页验证第 ${index + 1} 场考试`)
+  for (const [index, title] of paginationTitles.entries()) {
+    await addExam(page, {
+      title, date: localDateAfter(20 + index), start: '09:00', duration: '90',
+      location: '分页验证教室', packing: '分页验证笔',
+    })
+  }
+  await expect(page.locator('.exam-date-group')).toHaveCount(15)
   await page.evaluate(() => {
     window.print = () => { document.documentElement.dataset.printRequested = 'true' }
   })
@@ -109,6 +143,15 @@ test('学生登记、调整并打印个人考试行程', async ({ page }) => {
   const pdfSource = Buffer.from(pdf).toString('latin1')
   const pageCount = Number(pdfSource.match(/\/Type\s*\/Pages\b[\s\S]{0,200}?\/Count\s+(\d+)/)?.[1])
   expect(pdfSource.startsWith('%PDF-')).toBe(true)
-  expect(pageCount).toBe(1)
+  expect(pageCount).toBeGreaterThanOrEqual(2)
   expect(pageErrors).toEqual([])
+
+  await page.emulateMedia({ media: 'screen' })
+  let remainingExams = await page.locator('[data-exam]').count()
+  for (const title of paginationTitles) {
+    await examCard(page, title).locator('[data-exam-delete]').click()
+    remainingExams -= 1
+    await expect(page.locator('[data-exam]')).toHaveCount(remainingExams)
+  }
+  await expect(page.locator('[data-exam]')).toHaveCount(2)
 })

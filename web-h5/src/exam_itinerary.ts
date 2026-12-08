@@ -2,6 +2,7 @@ import {
   createExamItinerary, deleteExamItinerary, isOffline, listExamItinerary, tool, updateExamItinerary,
 } from './api'
 import type { ExamItineraryInput, ExamItineraryItem } from './api'
+import { getLocalTimetableCourses } from './class_timetable'
 import './exam_itinerary.css'
 
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -41,9 +42,10 @@ function displayDate(date: string): string {
 }
 
 function formatEndTime(item: ExamItineraryItem): string {
-  const start = new Date(`${item.date}T${item.start.slice(0, 5)}:00`)
-  start.setMinutes(start.getMinutes() + item.duration_minutes)
-  return new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(start)
+  const [hour, minute] = item.start.slice(0, 5).split(':').map(Number)
+  const endMinute = hour * 60 + minute + item.duration_minutes
+  const endTime = `${String(Math.floor(endMinute % 1440 / 60)).padStart(2, '0')}:${String(endMinute % 60).padStart(2, '0')}`
+  return endMinute >= 1440 ? `${endTime}（次日）` : endTime
 }
 
 function calendarDaysUntil(date: string): number {
@@ -178,7 +180,8 @@ export function mountExamItinerary(
 
   const loadCourses = async (studentId: string): Promise<string[]> => {
     const response = await tool('query_course_schedule', { student_id: studentId, kind: 'course' })
-    return [...new Set((response.items ?? []).map((row) => String(row.title ?? row.course ?? row.course_name ?? row.name ?? '').trim()).filter(Boolean))]
+    const serverCourses = (response.items ?? []).map((row) => String(row.title ?? row.course ?? row.course_name ?? row.name ?? '').trim()).filter(Boolean)
+    return [...new Set([...serverCourses, ...getLocalTimetableCourses()])]
       .sort((first, second) => first.localeCompare(second, 'zh-CN'))
   }
 
