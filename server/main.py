@@ -9,11 +9,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from . import study_groups, textbooks
+from . import exam_study_plans, study_groups, textbooks
 from .agent import Agent
 from .models import (
     Chat,
     Comment,
+    ExamStudyPlanCreate,
+    ExamStudyPlanReschedule,
+    ExamStudyPlanUpdate,
+    ExamStudyTaskDate,
+    ExamStudyTaskUpdate,
     Like,
     LostClaimCreate,
     LostClaimDecision,
@@ -57,7 +62,7 @@ def create_app(db_path=None, provider=None):
     origins = os.getenv("CAMPUS_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     application.add_middleware(
         CORSMiddleware, allow_origins=[value.strip() for value in origins.split(",") if value.strip()],
-        allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"],
     )
 
     @application.exception_handler(ToolError)
@@ -143,6 +148,47 @@ def create_app(db_path=None, provider=None):
     def comment(post_id: int, args: Comment):
         with store.connection(write=True) as db:
             return add_comment(db, post_id, args)
+
+    @application.get("/api/exam-study-plans")
+    def exam_study_plan_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection() as db:
+            return exam_study_plans.list_plans(db, student_id)
+
+    @application.post("/api/exam-study-plans", status_code=201)
+    def exam_study_plan_create(args: ExamStudyPlanCreate):
+        with store.connection(write=True) as db:
+            return exam_study_plans.create_plan(db, args)
+
+    @application.patch("/api/exam-study-plans/{plan_id}")
+    def exam_study_plan_update(plan_id: int, args: ExamStudyPlanUpdate):
+        with store.connection(write=True) as db:
+            return exam_study_plans.update_availability(db, plan_id, args)
+
+    @application.post("/api/exam-study-plans/{plan_id}/reschedule")
+    def exam_study_plan_reschedule(plan_id: int, args: ExamStudyPlanReschedule):
+        with store.connection(write=True) as db:
+            return exam_study_plans.reschedule_plan(db, plan_id, args.student_id)
+
+    @application.patch("/api/exam-study-plans/{plan_id}/tasks/{task_id}")
+    def exam_study_task_update(plan_id: int, task_id: int, args: ExamStudyTaskUpdate):
+        with store.connection(write=True) as db:
+            return exam_study_plans.update_task_completion(db, plan_id, task_id, args)
+
+    @application.patch("/api/exam-study-plans/{plan_id}/tasks/{task_id}/date")
+    def exam_study_task_date(plan_id: int, task_id: int, args: ExamStudyTaskDate):
+        with store.connection(write=True) as db:
+            return exam_study_plans.update_task_date(db, plan_id, task_id, args)
+
+    @application.delete("/api/exam-study-plans/{plan_id}/tasks/{task_id}")
+    def exam_study_task_delete(
+        plan_id: int,
+        task_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return exam_study_plans.delete_task(db, plan_id, task_id, student_id)
 
     @application.get("/api/textbooks")
     def textbook_search(

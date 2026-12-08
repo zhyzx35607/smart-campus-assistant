@@ -70,6 +70,37 @@ export interface StudySession {
   status: 'open' | 'full'
 }
 
+export interface ExamStudyTask {
+  id: number
+  chapter: string
+  title: string
+  part: number
+  parts: number
+  estimated_minutes: number
+  scheduled_date: string | null
+  completed: boolean
+  completed_at: string | null
+}
+
+export interface ExamStudyPlan {
+  id: number
+  student_id: string
+  course: string
+  exam_date: string
+  weekly_availability: number[]
+  tasks: ExamStudyTask[]
+  days: { date: string; available_minutes: number; planned_minutes: number }[]
+  shortfall_minutes: number
+}
+
+export interface ExamStudyPlanInput {
+  student_id: string
+  course: string
+  exam_date: string
+  weekly_availability: number[]
+  chapters: { name: string; estimated_minutes: number }[]
+}
+
 export async function listStudySessions(student_id: string, query = ''): Promise<{ items: StudySession[] }> {
   if (isOffline) return demoListStudySessions(student_id, query, state)
   const params = new URLSearchParams({ student_id })
@@ -113,12 +144,21 @@ function loadState(): DemoState {
 
 let state = loadState()
 
-async function request<T>(path: string, payload: unknown): Promise<T> {
+async function request<T>(path: string, payload: unknown, method: 'POST' | 'PATCH' = 'POST'): Promise<T> {
   const response = await fetch(baseUrl + path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `请求未完成（${response.status}）。`)
+  }
+  return response.json()
+}
+
+async function remove<T>(path: string): Promise<T> {
+  const response = await fetch(baseUrl + path, { method: 'DELETE' })
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw Error(typeof problem?.detail === 'string' ? problem.detail : `请求未完成（${response.status}）。`)
@@ -133,6 +173,44 @@ async function read<T>(path: string): Promise<T> {
     throw Error(typeof problem?.detail === 'string' ? problem.detail : `请求未完成（${response.status}）。`)
   }
   return response.json()
+}
+
+export async function listExamStudyPlans(student_id: string): Promise<{ items: ExamStudyPlan[] }> {
+  const params = new URLSearchParams({ student_id })
+  return read(`/api/exam-study-plans?${params}`)
+}
+
+export async function createExamStudyPlan(fields: ExamStudyPlanInput): Promise<{ item: ExamStudyPlan }> {
+  return request('/api/exam-study-plans', fields)
+}
+
+export async function rescheduleExamStudyPlan(planId: number, student_id: string): Promise<{ item: ExamStudyPlan }> {
+  return request(`/api/exam-study-plans/${planId}/reschedule`, { student_id })
+}
+
+export async function updateExamStudyPlanAvailability(
+  planId: number, student_id: string, weekly_availability: number[],
+): Promise<{ item: ExamStudyPlan }> {
+  return request(`/api/exam-study-plans/${planId}`, { student_id, weekly_availability }, 'PATCH')
+}
+
+export async function setExamStudyTaskCompletion(
+  planId: number, taskId: number, student_id: string, completed: boolean,
+): Promise<{ item: ExamStudyPlan }> {
+  return request(`/api/exam-study-plans/${planId}/tasks/${taskId}`, { student_id, completed }, 'PATCH')
+}
+
+export async function moveExamStudyTask(
+  planId: number, taskId: number, student_id: string, scheduled_date: string,
+): Promise<{ item: ExamStudyPlan }> {
+  return request(`/api/exam-study-plans/${planId}/tasks/${taskId}/date`, { student_id, scheduled_date }, 'PATCH')
+}
+
+export async function removeExamStudyTask(
+  planId: number, taskId: number, student_id: string,
+): Promise<{ item: ExamStudyPlan }> {
+  const params = new URLSearchParams({ student_id })
+  return remove(`/api/exam-study-plans/${planId}/tasks/${taskId}?${params}`)
 }
 
 async function saveDemo<T>(update: () => T): Promise<T> {

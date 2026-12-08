@@ -6,6 +6,7 @@ import type { StudySession, Textbook, TextbookReservationView } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
+import { mountExamStudyPlanner } from './exam_study_planner'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDateTime,
@@ -22,6 +23,7 @@ const tabs = [
   ['chat', '问答', '✦'],
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
+  ['exam-review', '考试复习', '▣'],
   ['assignments', '作业计划', '✓'],
   ['class-calendar', '我的课表', '▣'],
   ['classrooms', '空教室', '▦'],
@@ -167,6 +169,10 @@ app.innerHTML = `
       `<button type="button" data-tab="${id}" aria-controls="${id}"><span aria-hidden="true">${symbol}</span>${name}</button>`,
     ).join('')}</nav>
     <section class="panel" id="chat">
+      <section class="home-review" aria-labelledby="home-review-heading">
+        <h2 id="home-review-heading">今日复习清单</h2>
+        <div id="today-review-list" class="today-review-list" aria-live="polite"></div>
+      </section>
       <h2>校园问答</h2>
       <div class="prompts" aria-label="示例问题">
         <button type="button" data-prompt="图书馆可以借几本书？">图书借阅</button>
@@ -219,6 +225,11 @@ app.innerHTML = `
           <tbody id="class-list"></tbody>
         </table>
       </div>
+    </section>
+    <section class="panel" id="exam-review" hidden>
+      <h2>考试复习计划</h2>
+      <p class="planner-intro">选择个人课程，填写考试日期、复习章节和每周可用时间。计划独立保存，可随时调整未完成任务。</p>
+      <div id="exam-review-app"></div>
     </section>
     <section class="panel" id="assignments" hidden>
       <h2>课程截止日程</h2>
@@ -340,6 +351,7 @@ app.innerHTML = `
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 mountClassTimetable(find('class-calendar'))
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
+const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
@@ -881,6 +893,7 @@ async function show(section: string) {
   }
   if (section === 'booking') await bookings()
   if (section === 'study-groups') await studyGroups()
+  if (section === 'exam-review') await examReview.refresh()
   if (section === 'assignments') {
     assignmentOwner = student()
     assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
@@ -913,6 +926,7 @@ find('student').addEventListener('change', () => {
   renderAssignmentPlanner()
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab)
+  else void examReview.refresh()
 })
 const initialRoute = new URLSearchParams(location.search).get('route')
 void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : 'chat')

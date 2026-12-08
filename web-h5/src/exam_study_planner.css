@@ -1,0 +1,49 @@
+.home-review { margin-bottom: 1.35rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); }
+.home-review h2 { margin-bottom: .7rem; }
+.today-review-list { display: grid; gap: .45rem; }
+.today-review-task { display: flex; align-items: flex-start; gap: .6rem; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: .65rem; background: #f8faff; }
+.today-review-task input, .review-task-check input { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin-top: .15rem; accent-color: #168368; }
+.today-review-task span, .review-task-check span { display: grid; gap: .12rem; }
+.today-review-task strong { font-size: .9rem; }
+.today-review-task small, .review-task-check small { color: var(--muted); font-size: .8rem; }
+.today-review-task.is-complete strong, .review-task.is-complete .review-task-check strong { color: #537064; text-decoration: line-through; }
+#exam-review-app { display: grid; gap: .8rem; }
+#review-feedback { min-height: 1.25rem; padding-top: 0; }
+.review-create-form { display: grid; gap: .8rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: #f8faff; }
+.review-chapters small { font-size: .78rem; }
+.review-availability-fields { min-width: 0; margin: 0; padding: .75rem; border: 1px solid var(--border); border-radius: .65rem; }
+.review-availability-fields legend { padding-inline: .3rem; font-size: .86rem; font-weight: 650; }
+.review-weekly-grid { display: grid; grid-template-columns: repeat(7, minmax(4rem, 1fr)); gap: .45rem; }
+.review-weekly-grid label { font-size: .76rem; }
+.review-weekly-grid input { padding: .48rem .42rem; }
+.review-plan-list { display: grid; gap: .8rem; }
+.review-plan { display: grid; gap: .75rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; }
+.review-plan-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.review-plan-header h3 { font-size: 1rem; }
+.review-plan-header p { color: var(--muted); font-size: .82rem; margin-top: .12rem; }
+.review-plan-header button { flex: 0 0 auto; }
+.review-shortfall { padding: .55rem .7rem; border-radius: .55rem; background: #fff3ee; }
+.review-days { display: flex; flex-wrap: wrap; gap: .4rem; }
+.review-days > span { padding: .35rem .55rem; border-radius: .5rem; background: #eaf6f1; color: #245747; font-size: .8rem; }
+.review-days > p { padding-top: 0; }
+.review-tasks { display: grid; gap: .5rem; }
+.review-task { display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding: .65rem .7rem; border: 1px solid var(--border); border-radius: .65rem; }
+.review-task-check { display: flex; align-items: flex-start; gap: .55rem; min-width: 0; }
+.review-task-check strong { font-size: .9rem; }
+.review-task-actions { display: flex; align-items: end; gap: .5rem; flex: 0 0 auto; }
+.review-task-actions label { width: 10.5rem; font-size: .75rem; }
+.review-task-actions input { padding: .45rem; font-size: .83rem; }
+.review-task-actions button { min-height: 2.4rem; margin: 0; padding: .38rem .6rem; font-size: .8rem; }
+.review-availability { margin: 0; }
+.review-availability form { display: grid; gap: .65rem; }
+.review-availability form > button { justify-self: start; }
+@media (max-width: 660px) {
+  .review-weekly-grid { grid-template-columns: repeat(4, minmax(3.4rem, 1fr)); }
+  .review-plan-header { flex-direction: column; }
+  .review-task { align-items: stretch; flex-direction: column; }
+  .review-task-actions { justify-content: space-between; }
+  .review-task-actions label { flex: 1; }
+}
+@media (max-width: 400px) {
+  .review-weekly-grid { grid-template-columns: repeat(2, minmax(3.4rem, 1fr)); }
+}

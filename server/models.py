@@ -285,3 +285,47 @@ class StudySessionCreate(Request):
 
 class StudySessionMember(Request):
     student_id: Actor
+
+
+class ExamStudyChapter(Request):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    estimated_minutes: Annotated[int, Field(ge=1, le=10000)]
+
+
+class ExamStudyPlanCreate(Request):
+    student_id: Actor
+    course: Short
+    exam_date: Date
+    weekly_availability: Annotated[list[Annotated[int, Field(ge=0, le=1440)]],
+                                  Field(min_length=7, max_length=7)]
+    chapters: Annotated[list[ExamStudyChapter], Field(min_length=1, max_length=100)]
+
+    @field_validator("course")
+    @classmethod
+    def filter_course(cls, course):
+        return moderate(course)
+
+    @model_validator(mode="after")
+    def future_exam(self):
+        if self.exam_date <= Date.today():
+            raise ValueError("考试日期必须晚于今天。")
+        return self
+
+
+class ExamStudyPlanUpdate(Request):
+    student_id: Actor
+    weekly_availability: Annotated[list[Annotated[int, Field(ge=0, le=1440)]],
+                                  Field(min_length=7, max_length=7)]
+
+class ExamStudyTaskUpdate(Request):
+    student_id: Actor
+    completed: bool
+
+
+class ExamStudyPlanReschedule(Request):
+    student_id: Actor
+
+
+class ExamStudyTaskDate(Request):
+    student_id: Actor
+    scheduled_date: Date
