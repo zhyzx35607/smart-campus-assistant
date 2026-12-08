@@ -1,11 +1,19 @@
 import { defineConfig } from '@playwright/test'
-import { resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 
 const smokeDatabase = process.env.CAMPUS_DB_PATH
   ? resolve(process.env.CAMPUS_DB_PATH)
-  : resolve(process.cwd(), 'test-results', `campus-playwright-${process.pid}.sqlite3`)
+  : resolve(process.cwd(), '.playwright-data', `campus-playwright-${process.pid}.sqlite3`)
+mkdirSync(dirname(smokeDatabase), { recursive: true })
 const apiPort = process.env.CAMPUS_API_PORT ?? '8000'
 const webPort = process.env.CAMPUS_WEB_PORT ?? '4178'
+const utcHour = new Date().getUTCHours()
+const localOffset = (12 - utcHour + 24) % 24
+const timezoneOffset = localOffset > 14 ? localOffset - 24 : localOffset
+const timezoneId = timezoneOffset === 0
+  ? 'Etc/GMT'
+  : `Etc/GMT${timezoneOffset < 0 ? '+' : '-'}${Math.abs(timezoneOffset)}`
 
 export default defineConfig({
   testDir: './e2e',
@@ -16,6 +24,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${webPort}`,
     browserName: 'chromium',
     headless: true,
+    timezoneId,
     acceptDownloads: true,
   },
   webServer: [

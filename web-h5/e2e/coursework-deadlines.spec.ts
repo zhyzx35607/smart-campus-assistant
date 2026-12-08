@@ -1,0 +1,144 @@
+import { expect, test } from '@playwright/test'
+
+async function localDateTime(
+  page: import('@playwright/test').Page,
+  daysFromToday: number,
+  hour = 23,
+  minute = 59,
+): Promise<string> {
+  return page.evaluate(({ daysFromToday, hour, minute }) => {
+    const date = new Date()
+    date.setDate(date.getDate() + daysFromToday)
+    date.setHours(hour, minute, 0, 0)
+    const pad = (value: number) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }, { daysFromToday, hour, minute })
+}
+
+async function addCoursework(
+  page: import('@playwright/test').Page,
+  fields: { course: string; title: string; dueAt: string; notes?: string; submitUrl?: string },
+) {
+  const form = page.locator('#coursework-form')
+  await form.locator('[name="course"]').selectOption({ label: fields.course })
+  await form.locator('[name="title"]').fill(fields.title)
+  await form.locator('[name="due_at"]').fill(fields.dueAt)
+  await form.locator('[name="notes"]').fill(fields.notes ?? '')
+  await form.locator('[name="submit_url"]').fill(fields.submitUrl ?? '')
+  await form.getByRole('button', { name: '添加作业' }).click()
+  await expect(page.locator('#coursework-groups')).toContainText(fields.title)
+}
+
+function courseworkCard(root: import('@playwright/test').Locator, title: string) {
+  return root.locator('[data-coursework]').filter({ hasText: title })
+}
+
+test('学生在首页按课程查看、完成和重新打开作业', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+
+  await page.goto('/')
+  const localHour = await page.evaluate(() => new Date().getHours())
+  expect(localHour).toBeGreaterThanOrEqual(10)
+  expect(localHour).toBeLessThan(15)
+  const home = page.locator('#home-coursework')
+  await expect(home).toContainText('课程作业')
+  await home.locator('[data-open-coursework]').click()
+  await expect(page.locator('#coursework')).toBeVisible()
+  await expect(page.locator('#coursework-course-select')).toContainText('数据素养')
+  await expect(page.locator('#coursework-course-select')).toContainText('星图设计')
+  const submitUrl = new URL('/?route=coursework', page.url()).href
+
+  await addCoursework(page, {
+    course: '数据素养', title: '数据素养-今天', dueAt: await localDateTime(page, 0), notes: '完成实验报告',
+  })
+  await addCoursework(page, {
+    course: '星图设计', title: '星图设计-今天', dueAt: await localDateTime(page, 0, 23, 58),
+  })
+  await addCoursework(page, {
+    course: '数据素养', title: '数据素养-五天后', dueAt: await localDateTime(page, 5), submitUrl,
+  })
+  await addCoursework(page, {
+    course: '数据素养', title: '数据素养-明日零点', dueAt: await localDateTime(page, 1, 0, 15),
+  })
+  await addCoursework(page, {
+    course: '星图设计', title: '星图设计-四天后', dueAt: await localDateTime(page, 4),
+  })
+  await addCoursework(page, {
+    course: '星图设计', title: '星图设计-七天后', dueAt: await localDateTime(page, 7),
+  })
+  await addCoursework(page, {
+    course: '数据素养', title: '数据素养-八天后', dueAt: await localDateTime(page, 8),
+  })
+  await addCoursework(page, {
+    course: '数据素养', title: '数据素养-逾期', dueAt: await localDateTime(page, -1),
+  })
+  await addCoursework(page, {
+    course: '星图设计', title: '星图设计-逾期', dueAt: await localDateTime(page, -1, 21, 0),
+  })
+
+  const manager = page.locator('#coursework-groups')
+  const group = (name: string) => manager.locator(`[data-coursework-group="${name}"]`)
+  await expect(group('today').locator('[data-coursework]')).toHaveCount(2)
+  await expect(group('upcoming').locator('[data-coursework]')).toHaveCount(4)
+  await expect(group('later').locator('[data-coursework]')).toHaveCount(1)
+  await expect(group('overdue').locator('[data-coursework]')).toHaveCount(2)
+  await expect(group('upcoming').locator('[data-coursework]').first()).toHaveAttribute('data-coursework-title', '数据素养-明日零点')
+  await expect(group('upcoming').locator('[data-coursework]').nth(1)).toHaveAttribute('data-coursework-title', '星图设计-四天后')
+  await expect(group('upcoming').locator('[data-coursework]').nth(2)).toHaveAttribute('data-coursework-title', '数据素养-五天后')
+  await expect(group('upcoming').locator('[data-coursework]').nth(3)).toHaveAttribute('data-coursework-title', '星图设计-七天后')
+
+  await page.locator('#coursework-course-filter').selectOption({ label: '星图设计' })
+  await expect(group('today').locator('[data-coursework]')).toHaveCount(1)
+  await expect(group('upcoming').locator('[data-coursework]')).toHaveCount(2)
+  await expect(group('overdue').locator('[data-coursework]')).toHaveCount(1)
+  await page.locator('#coursework-course-filter').selectOption('')
+
+  const submission = courseworkCard(group('upcoming'), '数据素养-五天后').locator('[data-coursework-link]')
+  await expect(submission).toHaveAttribute('href', submitUrl)
+  const popupPromise = page.waitForEvent('popup')
+  await submission.click()
+  const popup = await popupPromise
+  await expect(popup).toHaveURL(submitUrl)
+  await popup.close()
+
+  await courseworkCard(group('upcoming'), '数据素养-五天后').locator('[data-coursework-edit]').click()
+  await page.locator('#coursework-form [name="title"]').fill('数据素养-修订后')
+  await page.locator('#coursework-form [name="notes"]').fill('更新后的提交要求')
+  await page.getByRole('button', { name: '保存修改' }).click()
+  await expect(manager).toContainText('数据素养-修订后')
+  await expect(courseworkCard(group('upcoming'), '数据素养-修订后')).toContainText('更新后的提交要求')
+
+  await courseworkCard(group('overdue'), '星图设计-逾期').locator('[data-coursework-delete]').click()
+  await expect(group('overdue').locator('[data-coursework]')).toHaveCount(1)
+
+  await page.locator('nav [data-tab="chat"]').click()
+  const homeToday = home.locator('[data-coursework-group="today"]')
+  await expect(homeToday).toContainText('数据素养-今天')
+  await expect(homeToday.locator('[data-coursework]')).toHaveCount(2)
+  await homeToday.getByRole('checkbox', { name: '标记完成：数据素养-今天' }).check()
+  await expect(homeToday).not.toContainText('数据素养-今天')
+
+  await page.reload()
+  await page.locator('nav [data-tab="coursework"]').click()
+  const completed = page.locator('#coursework-groups [data-coursework-group="completed"]')
+  await expect(courseworkCard(completed, '数据素养-今天')).toBeVisible()
+  await expect(courseworkCard(completed, '数据素养-今天').locator('[data-coursework-complete]')).toBeChecked()
+  await courseworkCard(completed, '数据素养-今天').locator('[data-coursework-complete]').uncheck()
+  await expect(group('today').locator('[data-coursework-title="数据素养-今天"]')).toBeVisible()
+
+  await page.locator('nav [data-tab="chat"]').click()
+  await expect(home.locator('[data-coursework-group="today"]')).toContainText('数据素养-今天')
+  await expect(home.locator('[data-coursework-group="today"] [data-coursework]')).toHaveCount(2)
+  await expect(home.locator('[data-coursework-group="upcoming"] [data-coursework]')).toHaveCount(4)
+  await expect(home.locator('[data-coursework-group="overdue"] [data-coursework]')).toHaveCount(1)
+  await home.locator('#home-course-filter').selectOption({ label: '星图设计' })
+  await expect(home.locator('[data-coursework-group="today"] [data-coursework]')).toHaveCount(1)
+  await expect(home.locator('[data-coursework-group="upcoming"] [data-coursework]')).toHaveCount(2)
+  await expect(home.locator('[data-coursework-group="overdue"] [data-coursework]')).toHaveCount(1)
+  await home.locator('#home-course-filter').selectOption('')
+  await page.reload()
+  await page.locator('nav [data-tab="chat"]').click()
+  await expect(home.locator('[data-coursework-group="today"]')).toContainText('数据素养-今天')
+  expect(pageErrors).toEqual([])
+})

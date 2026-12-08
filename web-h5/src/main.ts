@@ -927,7 +927,8 @@ async function show(section: string) {
   const url = new URL(location.href)
   if (section === 'lost') url.searchParams.set('route', 'lost-found')
   else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
-  else if (['lost-found', 'class-timetable'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (section === 'coursework') url.searchParams.set('route', 'coursework')
+  else if (['lost-found', 'class-timetable', 'coursework'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   history.replaceState(null, '', url)
 }
 
@@ -948,4 +949,4 @@ find('student').addEventListener('change', () => {
   }
 })
 const initialRoute = new URLSearchParams(location.search).get('route')
-void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : 'chat')
+void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : initialRoute === 'coursework' ? 'coursework' : 'chat')

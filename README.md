@@ -1,20 +1,21 @@
 # 星云大学校园助手
 
-星云大学校园助手是一个虚构大学的开源校园服务演示，包含校园问答、个人课表、考试复习、个人考试行程、课程作业、空教室、自习规划、研讨间预约、学习小组、失物招领和二手教材交换。浏览器端可离线体验部分功能，连接后端后可使用个人数据保存和协作服务。项目中的学校、地点、人员和演示数据均为虚构。
+星云大学校园助手是一个面向学生场景的开源校园服务演示，包含校园问答、个人课表、课程作业、考试复习、个人考试行程、空教室、自习规划、研讨间预约、学习小组、失物招领和二手教材交换。浏览器端可离线体验部分功能，连接后端后可保存个人数据并使用协作服务。项目中的学校、地点、人员和演示数据均为虚构。
 
 [打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
-## 功能亮点
+## 功能
 
-- 学生可为个人课程登记考试日期、开始时间、时长、地点和备注，也可手动填写考试名称。首页显示最近一场考试和剩余天数，行程列表会指出实际时间重叠的考试。
-- 考试行程打印版包含日期、时间、地点、备注和学生自填的携带物品，并注明内容由本人登记、仅供个人安排参考。
-- 考试复习计划可按考试日期安排章节任务，记录完成情况并重排未完成内容。课程作业支持截止日期、备注、提交链接、完成记录和首页提醒。
-- 个人课表、自习规划和手机日历导出可单独使用。校园服务还包括政策问答、空教室查询、研讨间预约、学习小组、失物招领和二手教材交换。
-- 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。部分离线功能保存在当前浏览器，考试行程和其他 API 数据保存在本地 SQLite 数据库。
+- 首页按今天、未来七天和已逾期展示课程作业，支持按课程筛选。可在个人课程中新增、编辑或删除作业，并填写截止时间、备注和可选提交链接。
+- 作业的完成状态由学生手动勾选。勾选只表示本人记录为已完成，不表示学校系统已经收到提交。重新打开后，作业会按截止时间回到首页相应分组。本应用不会抓取学校账号或同步学校提交状态。
+- 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持手动记录时间、地点和备注，首页展示最近一场考试，行程列表指出实际时间重叠。
+- 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。每周自习规划会根据课表空档查找时间。
+- 校园服务还包括政策问答、空教室查询、研讨间预约、学习小组、失物招领和二手教材交换。问答会展示来源条款。
+- 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。离线功能保存在当前浏览器，连接 API 后，考试行程、课程作业和其他 API 数据保存在 SQLite。
 
 ## 安装与运行
 
-需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。以下单终端命令会安装依赖并启动 API 与学生网页：
+需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。在仓库根目录的终端中执行以下命令，会安装依赖并启动 API 和学生网页。
 
 ```bash
 set -e
@@ -29,9 +30,25 @@ npm --prefix web-h5 ci
 )
 ```
 
-打开终端显示的网址，在学号栏使用 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可用 `docker compose up --build -d` 单独启动后端，API 文档位于 <http://localhost:8000/docs>。
+打开终端显示的网址，在学号栏输入 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可通过 `docker compose up --build -d` 单独启动后端，接口文档位于 <http://localhost:8000/docs>。
 
-不连接 API 时，网页仍可体验问答、课表和部分本地功能，考试行程按学号保存在当前浏览器。连接 API 后，考试行程的新增、修改、删除和重启后保存使用 SQLite。默认数据库位于 `.campus-data/campus.sqlite3`，可通过 `CAMPUS_DB_PATH` 指定其他位置。
+默认数据库位于 `.campus-data/campus.sqlite3`，可通过 `CAMPUS_DB_PATH` 指定其他位置。浏览器离线数据保存在当前浏览器中，切换浏览器或清除站点数据后不会自动迁移。
+
+## 课程作业使用说明
+
+打开首页的课程作业区域可查看今天要交、未来七天和已逾期的未完成作业，并按课程筛选。选择已有个人课程后即可登记标题、截止日期时间、备注和可选提交链接。课程作业页面可继续编辑或删除记录，也会集中显示已完成作业。
+
+截止日期时间按照录入时设备的本地时区解释，页面会按当前设备时区显示，后端以 UTC 保存时间点。更换时区后，显示的本地时间可能变化，但截止时间代表的实际时间点不变。直接调用 API 且未提供时区时，分组默认使用 `Asia/Shanghai`。
+
+勾选作业表示学生本人确认已完成该事项。它不会验证文件是否上传，也不会调用学校系统。若提交入口已提供，可通过作业卡片上的链接自行打开。取消勾选会重新计算分组，逾期且未完成的作业会回到已逾期列表。
+
+要在真实学生页面完成新增、编辑、删除、提交链接打开、课程筛选、完成及重启后保存验证，可在安装根目录和网页依赖后运行：
+
+```bash
+python3 scripts/smoke-coursework-deadlines.py
+```
+
+脚本会启动隔离的本地 API 和网页，使用两门课程创建今天、未来七天和已逾期的作业，并在临时数据库中验证分组、筛选、链接、编辑删除和完成状态持久化。
 
 ## 个人考试行程示例
 
@@ -43,58 +60,41 @@ npm --prefix web-h5 ci
 | 2027-01-15 | 设计作品讲评（星图设计） | 10:00–11:00 | 星轨教学楼 204 | 作品草图、色卡 |
 | 2027-01-16 | 协作写作测验（协作写作） | 14:00–15:00 | 星图教学楼 101 | 笔记本、黑色签字笔 |
 
-前两场考试时间重叠，行程列表会同时显示双方信息。编辑第二场考试，将开始时间改为 10:30 后，重叠提示会消失。首页会显示尚未开始的最近一场考试及剩余天数。点击“打印考试行程”可在浏览器打印预览中检查中文、地点和分页，携带物品按个人需要填写。
+前两场考试时间重叠，行程列表会显示提示。编辑第二场考试，将开始时间改为 10:30 后，重叠提示会消失。点击“打印考试行程”可在浏览器打印预览中检查中文、地点和分页，携带物品按个人需要填写。
 
 添加考试时可从已有个人课程中选择课程，也可不选课程而填写考试名称。每场考试都可以单独编辑或删除。考试日期、时间和时长用于计算区间，结束时间等于下一场开始时间时不会提示重叠。
-
-## 其他学生功能
-
-### 考试复习计划
-
-打开“考试复习”，选择个人课程并填写考试日期、复习章节、每章预计分钟数和一周七天的可用时间。计划会按考前时间分配任务，并展示每日计划时长。学生可记录完成进度、调整任务日期或重排未完成任务。复习计划与考试行程分别保存。
-
-### 课程作业
-
-在“课程作业”中按课程新增、编辑或删除作业，可填写截止时间、备注和可选提交链接。首页按日期分组显示事项，并可按课程筛选。截止时间按设备本地时区录入，后端保存为 UTC 时间。
-
-### 课表与校园服务
-
-个人课表可手动编辑或导入 CSV，检查单双周和例外日期，并下载带时区的整学期 `.ics`。每周自习规划可根据课表空档查找时间。其他页面提供校园问答、空教室筛选、研讨间预约、学习小组、失物招领和二手教材交换。
-
-微信小程序默认使用离线资料。连接本地 API 时，可在开发者工具调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页。真机运行需配置受信任的 HTTPS 请求域名，发布小程序时需配置 H5 的 web-view 业务域名。
 
 ## 后端接口与配置
 
 - `POST /api/chat` 返回回答、来源条款和适用时的结构化工具结果。检索使用 SQLite FTS5/BM25。
 - `POST /api/tools/{name}` 提供课表、教室、研讨间、失物招领和政策检索工具。
+- `/api/coursework` 提供按学生隔离的课程作业新增、查询、修改、删除和完成状态更新。
 - `/api/exam-itinerary` 提供按学生隔离的个人考试行程增删改查。
 - `/api/community/posts` 提供标签筛选、发帖、点赞和评论。
 - 校园二手教材页面连接 API 后可发布、搜索、预约和确认交接，数据保存在 SQLite。
-- `CAMPUS_CORS_ORIGINS` 接收以逗号分隔的浏览器源。设置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择；设置 `CAMPUS_EMBEDDING_MODEL` 可启用向量检索与 BM25 的融合。
+- `CAMPUS_CORS_ORIGINS` 接收以逗号分隔的浏览器源。设置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择。设置 `CAMPUS_EMBEDDING_MODEL` 可启用向量检索与 BM25 融合。
 
 当前演示使用学号模拟身份，没有独立登录系统。部署方接入真实校务数据前需配置身份验证和访问控制。
 
 ## 检查
 
-运行 CI 使用的后端与前端检查：
+以下命令与 GitHub Actions CI 执行的代码检查、测试、构建和考试行程冒烟验证一致。网页相关命令需在 `web-h5` 目录运行。
 
 ```bash
-python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary
-python3 -m pytest -q server/tests
-python3 -m pytest -q tests/test_textbook_exchange.py
-python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
-python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+python -m pip install -r server/requirements-dev.txt
+python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary
+python -m pytest -q server/tests
+python -m pytest -q tests/test_textbook_exchange.py
+python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
+python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
 npm ci
 npm run typecheck
+python -m pip install -r server/requirements.txt
 cd web-h5
 npm ci
 npm test
 npm run build
-npm run smoke:exam-planner
-cd ..
-python3 scripts/smoke-coursework-deadlines.py
-python3 scripts/smoke-exam-itinerary.py
+npm run smoke:exam-itinerary
 ```
 
 维护者可在 GitHub 仓库设置中将 Pages 发布来源设为 GitHub Actions。`main` 分支通过 CI 后会自动部署网页演示。

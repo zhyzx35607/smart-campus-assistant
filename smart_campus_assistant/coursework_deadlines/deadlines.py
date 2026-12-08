@@ -32,6 +32,11 @@ def classify_deadline(
         return "completed"
 
     deadline = datetime.fromisoformat(due_at)
+    if deadline.tzinfo is None or deadline.utcoffset() is None:
+        raise ValueError("截止时间必须包含时区偏移。")
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("当前时间必须包含时区偏移。")
+
     local_now = now.astimezone(time_zone)
     if deadline <= now:
         return "overdue"
