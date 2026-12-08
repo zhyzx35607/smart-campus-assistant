@@ -1,6 +1,7 @@
-Course,Weekday,Start,End,Room,Teaching Weeks
-Introduction to Computing,Monday,09:00,10:30,North Hall 204,
-Calculus II,Monday,13:00,14:30,Science 311,
-Data Structures Lab,Wednesday,10:00,12:00,Computing Lab 2,Odd
-Physics Seminar,Thursday,15:00,16:30,East Hall 108,Even
-Academic Writing,Friday,09:30,11:00,Library 2F,
+Course,Weekday,Start,End,Room,Teacher,Details URL,Teaching Weeks,Meeting ID
+程序设计导论,1,09:00,10:30,北楼204,李老师,https://courses.nebula.example/cs101,,CS101
+微积分II,1,13:00,14:30,理科楼311,王老师,https://courses.nebula.example/math201,,MATH201
+数据结构实验,3,10:00,12:00,计算机实验室2,陈老师,https://courses.nebula.example/cs202,Odd,CS202-LAB
+物理研讨,4,15:00,16:30,东楼108,刘老师,https://courses.nebula.example/phys110,Even,PHYS110
+学术写作,5,09:30,11:00,图书馆2楼,张老师,https://courses.nebula.example/writing100,,WRITE100
+新生实验室说明会,1,10:00,11:00,北楼206,赵老师,https://courses.nebula.example/orientation,3,ORIENTATION

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 
@@ -24,6 +24,9 @@ class ClassMeeting:
     room: str = ""
     teaching_weeks: frozenset[int] | None = None
     week_parity: str | None = None
+    teacher: str = ""
+    details_url: str = ""
+    meeting_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,9 @@ class CalendarEvent:
     end: str
     course: str
     room: str = ""
+    teacher: str = ""
+    details_url: str = ""
+    meeting_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -45,10 +51,13 @@ class Overlap:
     second: CalendarEvent
 
 
-_FIELDS = {"course", "weekday", "start", "end", "room", "teaching_weeks"}
+_FIELDS = {"course", "weekday", "start", "end", "room", "teaching_weeks", "teacher", "details_url", "meeting_id"}
 _REQUIRED = {"course", "weekday", "start", "end", "room"}
 _DEFAULT_COLUMNS = {field: field for field in _FIELDS}
 _DEFAULT_COLUMNS["teaching_weeks"] = "Teaching Weeks"
+_DEFAULT_COLUMNS["teacher"] = "Teacher"
+_DEFAULT_COLUMNS["details_url"] = "Details URL"
+_DEFAULT_COLUMNS["meeting_id"] = "Meeting ID"
 _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _DAY_NAMES = {
     "mon": 1, "monday": 1,
@@ -59,6 +68,20 @@ _DAY_NAMES = {
     "sat": 6, "saturday": 6,
     "sun": 7, "sunday": 7,
 }
+
+
+def _stable_hash(value: str) -> str:
+    """Return the same stable 64-bit identifier in the Python and browser exporters."""
+    result = 14_695_981_039_346_656_037
+    for byte in value.encode("utf-8"):
+        result = ((result ^ byte) * 1_099_511_628_211) & 0xFFFF_FFFF_FFFF_FFFF
+    return f"{result:016x}"
+
+
+def _stable_meeting_id(course: str, weekday: int, start: str, end: str, room: str) -> str:
+    """Create a deterministic ID when a CSV does not provide a course identifier."""
+    identity = "\0".join((course, str(weekday), start, end, room))
+    return f"meeting-{_stable_hash(identity)}"
 
 
 def parse_week_selection(value: str) -> tuple[frozenset[int] | None, str | None]:
@@ -72,11 +95,11 @@ def parse_week_selection(value: str) -> tuple[frozenset[int] | None, str | None]
     for part in re.split(r"[,;]", value):
         match = re.fullmatch(r"\s*(\d+)(?:\s*-\s*(\d+))?\s*", part)
         if not match:
-            raise ValueError("Teaching weeks must be a range such as 1-4;7, or odd/even.")
+            raise ValueError("教学周请填写 1-4;7 这样的范围，或 odd/even。")
         first = int(match.group(1))
         last = int(match.group(2) or first)
         if first < 1 or last < first:
-            raise ValueError("Teaching week ranges must use positive ascending week numbers.")
+            raise ValueError("教学周范围必须为正整数，且按升序填写。")
         weeks.update(range(first, last + 1))
     return frozenset(weeks), None
 
@@ -88,9 +111,9 @@ def _weekday(value: str, row_number: int) -> int:
     try:
         day = int(normalized)
     except ValueError as error:
-        raise ValueError(f"Row {row_number}: weekday must be a day name or 1 to 7 (Monday first).") from error
+        raise ValueError(f"第 {row_number} 行：星期请填写星期名称或 1 到 7 的数字，星期一为 1。") from error
     if not 1 <= day <= 7:
-        raise ValueError(f"Row {row_number}: weekday must be a day name or 1 to 7 (Monday first).")
+        raise ValueError(f"第 {row_number} 行：星期请填写星期名称或 1 到 7 的数字，星期一为 1。")
     return day
 
 
@@ -99,13 +122,13 @@ def parse_timetable_csv(source: str, columns: Mapping[str, str] | None = None) -
     selected = {**_DEFAULT_COLUMNS, **(columns or {})}
     unknown = set(selected) - _FIELDS
     if unknown:
-        raise ValueError(f"Unknown timetable field mapping: {min(unknown)}.")
+        raise ValueError(f"课表列映射包含未知字段：{min(unknown)}。")
     if not _REQUIRED.issubset(selected):
-        raise ValueError("Map course, weekday, start, end, and room columns.")
+        raise ValueError("列映射必须包含课程、星期、开始时间、结束时间和教室。")
 
     reader = csv.DictReader(io.StringIO(source.lstrip("\ufeff")))
     if not reader.fieldnames:
-        raise ValueError("CSV needs a header row and at least one class.")
+        raise ValueError("CSV 必须包含表头和至少一门课程。")
     headers = {name.strip().casefold(): name for name in reader.fieldnames if name}
     resolved: dict[str, str] = {}
     for field, header_name in selected.items():
@@ -113,57 +136,79 @@ def parse_timetable_csv(source: str, columns: Mapping[str, str] | None = None) -
         if header is None and field == "teaching_weeks" and header_name == "Teaching Weeks":
             header = headers.get("teaching_weeks")
         if header is None and field in _REQUIRED:
-            raise ValueError(f"CSV is missing the mapped {field} column '{header_name}'.")
+            raise ValueError(f"CSV 缺少映射到“{field}”的列“{header_name}”。")
         if header is not None:
             resolved[field] = header
 
     meetings: list[ClassMeeting] = []
+    seen_ids: set[str] = set()
     for row_number, row in enumerate(reader, 2):
         values = {field: (row.get(header) or "").strip() for field, header in resolved.items()}
         if not any(values.values()):
             continue
         course, start, end = values.get("course", ""), values.get("start", ""), values.get("end", "")
         if not course:
-            raise ValueError(f"Row {row_number}: course is required.")
+            raise ValueError(f"第 {row_number} 行：课程名称不能为空。")
         if not _TIME.fullmatch(start) or not _TIME.fullmatch(end) or start >= end:
-            raise ValueError(f"Row {row_number}: start and end must be valid HH:MM times, with end later.")
+            raise ValueError(f"第 {row_number} 行：开始和结束时间须为有效的 HH:MM，且结束时间晚于开始时间。")
+        details_url = values.get("details_url", "")
+        if details_url:
+            _validate_details_url(details_url, f"第 {row_number} 行课程详情链接")
+        weekday = _weekday(values.get("weekday", ""), row_number)
+        meeting_id = values.get("meeting_id", "") or _stable_meeting_id(
+            course, weekday, start, end, values.get("room", "")
+        )
+        if meeting_id in seen_ids:
+            raise ValueError(f"第 {row_number} 行：课程编号“{meeting_id}”重复。")
+        seen_ids.add(meeting_id)
         weeks, parity = parse_week_selection(values.get("teaching_weeks", ""))
         meetings.append(
             ClassMeeting(
                 course=course,
-                weekday=_weekday(values.get("weekday", ""), row_number),
+                weekday=weekday,
                 start=start,
                 end=end,
                 room=values.get("room", ""),
                 teaching_weeks=weeks,
                 week_parity=parity,
+                teacher=values.get("teacher", ""),
+                details_url=details_url,
+                meeting_id=meeting_id,
             )
         )
     if not meetings:
-        raise ValueError("CSV needs a header row and at least one class.")
+        raise ValueError("CSV 必须包含表头和至少一门课程。")
     return meetings
 
 
 def _date(value: date | str, label: str) -> date:
     if isinstance(value, datetime):
-        raise TypeError(f"{label} must be a date without a time.")
+        raise TypeError(f"{label} 必须是日期，不能包含时间。")
     if isinstance(value, date):
         return value
     try:
         return date.fromisoformat(value)
     except (ValueError, TypeError) as error:
-        raise ValueError(f"{label} must use YYYY-MM-DD.") from error
+        raise ValueError(f"{label} 请使用 YYYY-MM-DD 格式。") from error
 
 
 def _validate_meeting(meeting: ClassMeeting) -> None:
     if not meeting.course.strip():
-        raise ValueError("course is required.")
+        raise ValueError("课程名称不能为空。")
     if not 1 <= meeting.weekday <= 7:
-        raise ValueError("weekday must be 1 to 7, with Monday as 1.")
+        raise ValueError("星期请填写 1 到 7，星期一为 1。")
     if not _TIME.fullmatch(meeting.start) or not _TIME.fullmatch(meeting.end) or meeting.start >= meeting.end:
-        raise ValueError("start and end must be valid 24-hour HH:MM times, with end later.")
+        raise ValueError("开始和结束时间须使用 24 小时制 HH:MM，且结束时间晚于开始时间。")
     if meeting.week_parity not in {None, "odd", "even"}:
-        raise ValueError("week_parity must be odd or even.")
+        raise ValueError("单双周选择必须是 odd 或 even。")
+    if meeting.details_url:
+        _validate_details_url(meeting.details_url, "课程详情链接")
+
+
+def _validate_details_url(value: str, label: str) -> None:
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or any(character.isspace() for character in value):
+        raise ValueError(f"{label}必须是有效的 HTTP 或 HTTPS 链接。")
 
 
 def expand_timetable(
@@ -179,7 +224,7 @@ def expand_timetable(
     """
     first, last = _date(semester_start, "semester_start"), _date(semester_end, "semester_end")
     if first > last:
-        raise ValueError("semester_start must be on or before semester_end.")
+        raise ValueError("学期开始日期不能晚于结束日期。")
     monday = first - timedelta(days=first.weekday())
     excluded = {_date(value, "excluded date") for value in excluded_dates}
     events: list[CalendarEvent] = []
@@ -191,7 +236,20 @@ def expand_timetable(
             parity_matches = meeting.week_parity is None or week % 2 == (1 if meeting.week_parity == "odd" else 0)
             weeks_match = meeting.teaching_weeks is None or week in meeting.teaching_weeks
             if current.isoweekday() == meeting.weekday and current not in excluded and parity_matches and weeks_match:
-                events.append(CalendarEvent(current, meeting.start, meeting.end, meeting.course, meeting.room))
+                events.append(
+                    CalendarEvent(
+                        current,
+                        meeting.start,
+                        meeting.end,
+                        meeting.course,
+                        meeting.room,
+                        meeting.teacher,
+                        meeting.details_url,
+                        meeting.meeting_id or _stable_meeting_id(
+                            meeting.course, meeting.weekday, meeting.start, meeting.end, meeting.room
+                        ),
+                    )
+                )
             current += timedelta(days=1)
     return sorted(events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
 
@@ -278,10 +336,13 @@ def _transitions(zone: ZoneInfo, first_year: int, last_year: int) -> dict[tuple[
 def build_ics(
     events: Iterable[CalendarEvent],
     time_zone: str,
-    calendar_name: str = "Class timetable",
+    calendar_name: str = "个人课程表",
 ) -> str:
     """Serialize local wall times with an IANA VTIMEZONE definition for calendar apps."""
-    zone = ZoneInfo(time_zone)
+    try:
+        zone = ZoneInfo(time_zone)
+    except (KeyError, ValueError) as error:
+        raise ValueError("时区请填写有效的 IANA 时区名称，例如 Asia/Shanghai。") from error
     items = list(events)
     years = [event.date.year for event in items]
     year_start, year_end = (min(years), max(years)) if years else (datetime.now().year, datetime.now().year)
@@ -309,13 +370,29 @@ def build_ics(
             f"TZOFFSETTO:{_offset(offset)}", f"TZNAME:{_escape(probe.tzname() or time_zone)}", "END:STANDARD",
         ])
     lines.append("END:VTIMEZONE")
-    for index, event in enumerate(items):
-        meeting = ClassMeeting(event.course, event.date.isoweekday(), event.start, event.end, event.room)
+    seen_ids: set[str] = set()
+    for event in items:
+        meeting = ClassMeeting(
+            event.course,
+            event.date.isoweekday(),
+            event.start,
+            event.end,
+            event.room,
+            teacher=event.teacher,
+            details_url=event.details_url,
+            meeting_id=event.meeting_id,
+        )
         _validate_meeting(meeting)
         start = datetime.combine(event.date, time.fromisoformat(event.start), tzinfo=zone)
         end = datetime.combine(event.date, time.fromisoformat(event.end), tzinfo=zone)
-        key = "\0".join((str(index), event.date.isoformat(), event.start, event.end, event.course, event.room))
-        uid = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        meeting_id = event.meeting_id or _stable_meeting_id(
+            event.course, event.date.isoweekday(), event.start, event.end, event.room
+        )
+        event_identity = f"{meeting_id}\0{event.date.isoformat()}"
+        uid = _stable_hash(event_identity)
+        if uid in seen_ids:
+            raise ValueError(f"{event.date} 的课程编号“{meeting_id}”重复，无法生成唯一日历事件。")
+        seen_ids.add(uid)
         lines.extend([
             "BEGIN:VEVENT", f"UID:{uid}@smart-campus-assistant", f"DTSTAMP:{now}",
             f"DTSTART;TZID={time_zone}:{start.strftime('%Y%m%dT%H%M%S')}",
@@ -324,6 +401,10 @@ def build_ics(
         ])
         if event.room:
             lines.append(f"LOCATION:{_escape(event.room)}")
+        if event.teacher:
+            lines.append(f"DESCRIPTION:{_escape(f'教师：{event.teacher}')}")
+        if event.details_url:
+            lines.append(f"URL:{event.details_url}")
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(line for item in lines for line in _fold(item)) + "\r\n"
