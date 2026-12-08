@@ -43,7 +43,7 @@ npm --prefix web-h5 ci
 要在真实学生页面验证新增、编辑、删除、提交链接打开、首页分组排序与课程筛选、首页完成及重新打开，以及刷新和后端重启后的保存，可在安装根目录和网页依赖后运行：
 
 ```bash
-python3 scripts/smoke-coursework-deadlines.py
+npm --prefix web-h5 run smoke:coursework-deadlines
 ```
 
 脚本会启动隔离的本地 API 和网页，使用两门课程创建不同截止时间的作业，并在临时数据库中验证分组排序、筛选、链接、编辑删除、首页完成与重新打开和重启后的数据持久化。
