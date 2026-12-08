@@ -1,0 +1,90 @@
+{
+  "semester": {
+    "name": "2026 秋季学期",
+    "start": "2026-09-07",
+    "end": "2026-12-25",
+    "time_zone": "Asia/Shanghai"
+  },
+  "courses": [
+    {
+      "id": 1,
+      "weekday": 1,
+      "kind": "course",
+      "title": "数据素养",
+      "start": "09:00",
+      "end": "10:30",
+      "date": null,
+      "building": "星轨教学楼",
+      "classroom": "101",
+      "teaching_weeks": "1-16",
+      "week_parity": null
+    },
+    {
+      "id": 2,
+      "weekday": 3,
+      "kind": "course",
+      "title": "星图设计",
+      "start": "14:00",
+      "end": "15:30",
+      "date": null,
+      "building": "星轨教学楼",
+      "classroom": "204",
+      "teaching_weeks": "",
+      "week_parity": "odd"
+    },
+    {
+      "id": 3,
+      "weekday": 5,
+      "kind": "course",
+      "title": "协作写作",
+      "start": "10:00",
+      "end": "11:30",
+      "date": null,
+      "building": "晨光教学楼",
+      "classroom": "201",
+      "teaching_weeks": "",
+      "week_parity": "even"
+    },
+    {
+      "id": 6,
+      "weekday": 2,
+      "kind": "course",
+      "title": "数字叙事",
+      "start": "13:00",
+      "end": "14:30",
+      "date": null,
+      "building": "晨光教学楼",
+      "classroom": "302",
+      "teaching_weeks": "2,4,6,8,10,12,14,16",
+      "week_parity": null
+    }
+  ],
+  "adjustments": [
+    {
+      "id": 1,
+      "schedule_id": 1,
+      "action": "move",
+      "original_date": "2026-10-05",
+      "date": "2026-10-06",
+      "title": "数据素养",
+      "start": "09:00",
+      "end": "10:30",
+      "building": "星轨教学楼",
+      "classroom": "101",
+      "reason": "国庆假期调课"
+    },
+    {
+      "id": 2,
+      "schedule_id": 1,
+      "action": "cancel",
+      "original_date": "2026-11-02",
+      "date": null,
+      "title": "数据素养",
+      "start": "09:00",
+      "end": "10:30",
+      "building": "星轨教学楼",
+      "classroom": "101",
+      "reason": "校级活动停课"
+    }
+  ]
+}

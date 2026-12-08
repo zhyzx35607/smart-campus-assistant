@@ -3,9 +3,7 @@ import {
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
 import { exportCourseCalendar, getCourseCalendar, isOffline } from './api'
-import type {
-  CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, CourseCalendarTimetableSnapshot,
-} from './api'
+import type { CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse } from './api'
 import './class_timetable.css'
 
 type View = 'week' | 'agenda'
@@ -215,13 +213,15 @@ export function mountClassTimetable(root: HTMLElement): void {
   const currentStudent = () => document.querySelector<HTMLInputElement>('#student')?.value.trim() || 'demo-001'
   let personalCalendarRequest = 0
   let serverCalendar: CourseCalendar | null = null
+  let serverCalendarStudent = ''
   const personalStatus = (message: string, error = false) => {
     find('ct-personal-status').innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
   }
   const weekDescription = (course: CourseCalendarCourse) => {
     if (course.week_parity === 'odd') return '单周'
     if (course.week_parity === 'even') return '双周'
-    if (course.teaching_weeks?.length) return `第 ${course.teaching_weeks.join(', ')} 周`
+    const teachingWeeks = course.teaching_weeks?.trim()
+    if (teachingWeeks) return `第 ${teachingWeeks.replace(/\s*[,，、]\s*/g, '、')} 周`
     return '每个教学周'
   }
   const adjustmentDescription = (adjustment: CourseCalendarAdjustment) => {
@@ -247,68 +247,36 @@ export function mountClassTimetable(root: HTMLElement): void {
       : '<p class="ct-muted">当前学期没有停课或调课记录。</p>'
     find('ct-personal-content').removeAttribute('hidden')
   }
-  const localPersonalCalendar = (): CourseCalendar => {
-    const teachingEnd = addDays(weekStart(state.options.termStart), state.options.teachingWeeks * 7 - 1)
-    return {
-      semester: {
-        start: state.options.termStart,
-        end: teachingEnd < state.options.termEnd ? teachingEnd : state.options.termEnd,
-        time_zone: state.options.timeZone,
-      },
-      courses: state.meetings.map((meeting) => ({
-        id: meeting.id,
-        title: meeting.course,
-        weekday: meeting.weekday,
-        start: meeting.start,
-        end: meeting.end,
-        classroom: meeting.room || null,
-        teaching_weeks: meeting.weeks,
-        week_parity: meeting.parity ?? null,
-      })),
-      adjustments: state.exclusions.flatMap(({ date, reason }) => state.meetings.map((meeting) => ({
-        schedule_id: meeting.id,
-        date,
-        original_date: date,
-        action: 'cancel',
-        title: meeting.course,
-        course: meeting.course,
-        reason,
-      }))),
-    }
-  }
   const renderPersonalPreview = () => {
-    if (state.meetings.length) {
-      const calendar = localPersonalCalendar()
-      renderPersonalCalendar(calendar)
-      personalStatus(`预览使用已保存的 ${calendar.courses.length} 门课程。`)
-    } else if (serverCalendar) {
+    if (serverCalendar && serverCalendarStudent === currentStudent()) {
       renderPersonalCalendar(serverCalendar)
-      personalStatus(`已读取 ${serverCalendar.courses.length} 门课程。`)
+      personalStatus(`已读取当前学期 ${serverCalendar.courses.length} 门课程。`)
     } else {
       find('ct-personal-content').setAttribute('hidden', '')
     }
   }
   const loadPersonalCalendar = async () => {
     const requestId = ++personalCalendarRequest
+    const studentId = currentStudent()
     serverCalendar = null
+    serverCalendarStudent = ''
+    find<HTMLButtonElement>('ct-export').disabled = true
     renderPersonalPreview()
     if (isOffline) {
-      if (!state.meetings.length) personalStatus('连接校园服务后才能读取当前学生的真实课表。', true)
+      personalStatus('连接校园服务后才能读取当前学生的真实课表。', true)
       return
     }
-    if (!state.meetings.length) personalStatus('正在读取个人课表…')
+    personalStatus('正在读取个人课表…')
     try {
-      const calendar = await getCourseCalendar(currentStudent())
+      const calendar = await getCourseCalendar(studentId)
       if (requestId !== personalCalendarRequest) return
       serverCalendar = calendar
+      serverCalendarStudent = studentId
+      find<HTMLButtonElement>('ct-export').disabled = false
       renderPersonalPreview()
     } catch (error) {
       if (requestId !== personalCalendarRequest) return
-      if (state.meetings.length) {
-        renderPersonalPreview()
-      } else {
-        personalStatus(error instanceof Error ? error.message : '个人课表读取失败。', true)
-      }
+      personalStatus(error instanceof Error ? error.message : '个人课表读取失败。', true)
     }
   }
   const escapeStatus = (message: string, error = false) => {
@@ -580,17 +548,17 @@ export function mountClassTimetable(root: HTMLElement): void {
   })
   find<HTMLButtonElement>('ct-export').addEventListener('click', async (event) => {
     const button = event.currentTarget as HTMLButtonElement
+    if (!serverCalendar || serverCalendarStudent !== currentStudent()) {
+      personalStatus('请先读取当前学号对应的课表，再导出日历。', true)
+      void loadPersonalCalendar()
+      return
+    }
     const status = find('ct-personal-export-status')
     const reminderMinutes = Number(find<HTMLSelectElement>('ct-reminder').value)
-    const timetableSnapshot: CourseCalendarTimetableSnapshot | undefined = state.meetings.length ? {
-      options: state.options,
-      meetings: state.meetings.map((meeting) => ({ ...meeting, weeks: meeting.weeks ?? null, parity: meeting.parity ?? null })),
-      exclusions: state.exclusions,
-    } : undefined
     button.disabled = true
     status.innerHTML = '<p class="ct-notice">正在生成日历文件…</p>'
     try {
-      const calendar = await exportCourseCalendar(currentStudent(), reminderMinutes, timetableSnapshot)
+      const calendar = await exportCourseCalendar(serverCalendarStudent, reminderMinutes)
       const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
       const link = document.createElement('a')
       link.href = url
@@ -601,7 +569,7 @@ export function mountClassTimetable(root: HTMLElement): void {
     } catch (error) {
       status.innerHTML = `<p class="ct-notice ct-error">${clean(error instanceof Error ? error.message : '日历导出失败。')}</p>`
     } finally {
-      button.disabled = isOffline
+      button.disabled = isOffline || !serverCalendar || serverCalendarStudent !== currentStudent()
     }
   })
   find('ct-local-export').addEventListener('click', () => {
@@ -623,7 +591,16 @@ export function mountClassTimetable(root: HTMLElement): void {
 
   render()
   void loadPersonalCalendar()
-  document.querySelector<HTMLInputElement>('#student')?.addEventListener('change', () => {
+  const studentInput = document.querySelector<HTMLInputElement>('#student')
+  studentInput?.addEventListener('input', () => {
+    serverCalendar = null
+    serverCalendarStudent = ''
+    personalCalendarRequest += 1
+    find<HTMLButtonElement>('ct-export').disabled = true
+    find('ct-personal-content').setAttribute('hidden', '')
+    personalStatus('学号已更改，请读取对应课表。')
+  })
+  studentInput?.addEventListener('change', () => {
     find('ct-personal-export-status').textContent = ''
     void loadPersonalCalendar()
   })
