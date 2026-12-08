@@ -130,7 +130,7 @@ export function mountCourseworkDeadlines(
     const selected = homeRoot.querySelector<HTMLSelectElement>('#home-course-filter')?.value ?? ''
     const visible = items.filter((item) => !selected || item.course === selected)
     const board = homeRoot.querySelector<HTMLElement>('#home-coursework-list')!
-    board.innerHTML = ['today', 'upcoming', 'overdue'].map((group) => createGroupMarkup(visible, group as DueGroup, false)).join('')
+    board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(visible, group as DueGroup, false)).join('')
   }
 
   const renderManager = () => {
