@@ -1,27 +1,26 @@
-# 个人课表与手机日历
+# Semester class timetable
 
-本模块把每周课程按学期日期展开为实际上课事件，列出具体日期的撞课，并生成手机日历可导入的标准 ICS 文件。预览仅报告重叠，不会自动修改或删除课表。
+The module imports a CSV, expands it to actual semester dates, flags dated overlaps, and writes an ICS calendar with local wall times and an IANA timezone definition.
 
-CSV 必须包含 `Course`、`Weekday`、`Start`、`End` 和 `Room` 列。`Teacher`、`Details URL`、`Teaching Weeks` 与 `Meeting ID` 可选；课程编号可保持 ICS 事件标识稳定，未提供时会按课程和上课时段生成稳定编号。教学周可留空表示每周上课，也可填写 `1-4;7`、`Odd` 或 `Even`。第 1 周从学期开始日期所在周的星期一开始计算，学期首尾日期和停课日期均包含在范围内。
+The required CSV columns are `Course`, `Weekday`, `Start`, `End`, and `Room`. `Teaching Weeks` is optional: leave it blank for every week, use ranges such as `1-4;7`, or use `Odd` / `Even` for alternating weeks. Week 1 is the Monday-to-Sunday week containing the semester start date. Semester boundaries and excluded dates are inclusive.
 
-查看简体中文命令行帮助：
-
-```bash
-python3 -m smart_campus_assistant.class_timetable --help
-```
-
-使用仓库附带的虚构学期课表，预览 2026 年秋季学期并导出到 `class-timetable.ics`：
+Run the included semester example with:
 
 ```bash
-python3 -m smart_campus_assistant.class_timetable \
+python -m smart_campus_assistant.class_timetable \
   --semester-start 2026-09-07 --semester-end 2026-12-18 \
-  --timezone Asia/Shanghai --output class-timetable.ics
+  --timezone Asia/Shanghai --exclude 2026-10-05 --output class-timetable.ics
 ```
 
-也可将自己的 CSV 文件作为第一个参数传入，重复使用 `--exclude YYYY-MM-DD` 排除停课日期。`--template` 可把 CSV 空白模板写入 `--output`。样例含单双周课程，并在 2026-09-21 安排了一次用于验证预览的虚构撞课。
+Pass a CSV path as the first argument to import another file. Run with `--template` to write a blank CSV header to `--output`.
 
-运行 Python 与浏览器冒烟检查：
+## Browser walkthrough record
 
-```bash
-python3 scripts/smoke_course_calendar.py
-```
+On 2026-12-04, the browser smoke walkthrough used Chromium against the Vite app started from `web-h5` with `npm run dev -- --host 127.0.0.1`. It followed the app navigation through **我的课表** and imported the original [semester sample](sample_timetable.csv).
+
+1. The six CSV fields were mapped in the import form. The semester was set to 2026-09-07 through 2026-12-18, 16 teaching weeks, and `Asia/Shanghai`. The preview showed the first Monday meeting on 2026-09-07 and reported no overlaps in the imported sample.
+2. A temporary Monday meeting from 09:30 to 10:00 produced an overlap warning for 15 teaching dates starting on 2026-09-07. It was deleted after checking the warning. The Physics Seminar room was edited to East Hall 110, and its even-week selection remained intact.
+3. The exception date 2026-10-05 was added as a national holiday. Week 5 showed the date without either Monday course. After reload, the edited room and exclusion were still present.
+4. The downloaded calendar contained 58 events with `Asia/Shanghai` timezone-aware start and end values and a `VTIMEZONE` definition. The odd-week lab appeared on 2026-09-09, 2026-09-23, 2026-10-07, 2026-10-21, 2026-11-04, 2026-11-18, 2026-12-02, and 2026-12-16. The even-week seminar appeared on 2026-09-17, 2026-10-01, 2026-10-15, 2026-10-29, 2026-11-12, 2026-11-26, and 2026-12-10. No event used the excluded date.
+
+The TypeScript calendar suite, production build, and Ruff lint check passed. The web package has no separate JavaScript lint script. The changed web source passed Gitleaks scanning, and a review of the downloaded calendar found only course, room, date, time, and timezone fields with no student identifiers or contact details. The full web test command also encountered a 15-second timeout in the unrelated assignment-planner flow, while that flow passed on a targeted rerun.
