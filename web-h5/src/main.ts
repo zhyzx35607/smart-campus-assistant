@@ -7,6 +7,7 @@ import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
 import { mountExamStudyPlanner } from './exam_study_planner'
+import { mountExamItinerary } from './exam_itinerary'
 import { mountCourseworkDeadlines } from './coursework_deadlines'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
@@ -25,6 +26,7 @@ const tabs = [
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
   ['exam-review', '考试复习', '▣'],
+  ['exam-itinerary', '考试行程', '▣'],
   ['coursework', '课程作业', '✓'],
   ['assignments', '事项日程', '◷'],
   ['class-calendar', '我的课表', '▣'],
@@ -176,6 +178,7 @@ app.innerHTML = `
         <div id="today-review-list" class="today-review-list" aria-live="polite"></div>
       </section>
       <section class="home-coursework" id="home-coursework" aria-label="课程作业截止事项"></section>
+      <section class="home-exams" id="home-exams" aria-label="最近考试"></section>
       <h2>校园问答</h2>
       <div class="prompts" aria-label="示例问题">
         <button type="button" data-prompt="图书馆可以借几本书？">图书借阅</button>
@@ -233,6 +236,9 @@ app.innerHTML = `
       <h2>考试复习计划</h2>
       <p class="planner-intro">选择个人课程，填写考试日期、复习章节和每周可用时间。计划独立保存，可随时调整未完成任务。</p>
       <div id="exam-review-app"></div>
+    </section>
+    <section class="panel" id="exam-itinerary" hidden>
+      <div id="exam-itinerary-app"></div>
     </section>
     <section class="panel" id="coursework" hidden>
       <div id="coursework-app"></div>
@@ -359,6 +365,7 @@ mountClassTimetable(find('class-calendar'))
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
+const examItinerary = mountExamItinerary(find('home-exams'), find('exam-itinerary-app'), student, () => void show('exam-itinerary'))
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
@@ -900,10 +907,7 @@ async function show(section: string) {
   }
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
-  if (section === 'office-hours') {
-    if (officeView === 'student') await loadStudentOfficeHours()
-    else await loadInstructorOfficeHours()
-  }
+  if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
   if (section === 'study-groups') await studyGroups()
   if (section === 'exam-review') await examReview.refresh()
   if (section === 'assignments') {

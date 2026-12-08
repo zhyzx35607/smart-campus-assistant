@@ -122,6 +122,23 @@ CREATE TABLE IF NOT EXISTS coursework_deadlines (
 );
 CREATE INDEX IF NOT EXISTS coursework_student_due
     ON coursework_deadlines(student_id, completed, due_at, id);
+CREATE TABLE IF NOT EXISTS exam_itinerary_items (
+    id INTEGER PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    course TEXT,
+    title TEXT,
+    date TEXT NOT NULL,
+    start TEXT NOT NULL,
+    duration_minutes INTEGER NOT NULL CHECK(duration_minutes BETWEEN 1 AND 1440),
+    location TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    packing_items TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK(course IS NOT NULL OR title IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS exam_itinerary_student_date
+    ON exam_itinerary_items(student_id, date, start, id);
 CREATE TABLE IF NOT EXISTS office_hour_slots (
     id INTEGER PRIMARY KEY,
     instructor_id TEXT NOT NULL,

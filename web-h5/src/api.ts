@@ -91,16 +91,6 @@ export interface ExamStudyPlan {
   appointment_status?: 'booked' | 'cancelled'
 }
 
-export interface OfficeHourSlotFilters {
-  instructor_id?: string
-  course_code?: string
-}
-
-export interface OfficeHourAppointmentFilters {
-  student_id?: string
-  instructor_id?: string
-}
-
 export interface ExamStudyTask {
   id: number
   chapter: string
@@ -152,6 +142,99 @@ export interface CourseworkInput {
   due_at: string
   notes?: string
   submit_url?: string
+}
+
+export interface ExamItineraryItem {
+  id: number | string
+  student_id: string
+  course: string | null
+  title: string
+  date: string
+  start: string
+  duration_minutes: number
+  location: string
+  notes: string | null
+  packing_items: string | null
+}
+
+export interface ExamItineraryInput {
+  student_id: string
+  course?: string
+  title: string
+  date: string
+  start: string
+  duration_minutes: number
+  location: string
+  notes?: string
+  packing_items?: string
+}
+
+const examItineraryStorageKey = (student_id: string) => `nebula-exam-itinerary-v1:${encodeURIComponent(student_id)}`
+
+function localExamItinerary(student_id: string): ExamItineraryItem[] {
+  try {
+    const saved = localStorage.getItem(examItineraryStorageKey(student_id))
+    if (saved) return JSON.parse(saved) as ExamItineraryItem[]
+  } catch {
+    // Keep the local demo usable when browser storage is unavailable.
+  }
+  return []
+}
+
+function saveLocalExamItinerary(student_id: string, items: ExamItineraryItem[]): void {
+  try {
+    localStorage.setItem(examItineraryStorageKey(student_id), JSON.stringify(items))
+  } catch {
+    // The current browser session still holds the updated list.
+  }
+}
+
+export async function listExamItinerary(student_id: string): Promise<{ items: ExamItineraryItem[] }> {
+  if (isOffline) return { items: localExamItinerary(student_id) }
+  const params = new URLSearchParams({ student_id })
+  return read(`/api/exam-itinerary?${params}`)
+}
+
+export async function createExamItinerary(fields: ExamItineraryInput): Promise<{ item: ExamItineraryItem }> {
+  if (isOffline) {
+    const item: ExamItineraryItem = {
+      ...fields,
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      course: fields.course || null,
+      notes: fields.notes || null,
+      packing_items: fields.packing_items || null,
+    }
+    saveLocalExamItinerary(fields.student_id, [...localExamItinerary(fields.student_id), item])
+    return { item }
+  }
+  return request('/api/exam-itinerary', fields)
+}
+
+export async function updateExamItinerary(
+  id: number | string, fields: ExamItineraryInput,
+): Promise<{ item: ExamItineraryItem }> {
+  if (isOffline) {
+    const items = localExamItinerary(fields.student_id)
+    const updated = items.find((item) => String(item.id) === String(id))
+    if (!updated) throw Error('未找到这场考试。')
+    Object.assign(updated, fields, {
+      course: fields.course || null,
+      notes: fields.notes || null,
+      packing_items: fields.packing_items || null,
+    })
+    saveLocalExamItinerary(fields.student_id, items)
+    return { item: updated }
+  }
+  return request(`/api/exam-itinerary/${id}`, fields, 'PATCH')
+}
+
+export async function deleteExamItinerary(id: number | string, student_id: string): Promise<{ deleted: boolean }> {
+  if (isOffline) {
+    saveLocalExamItinerary(student_id, localExamItinerary(student_id).filter((item) => String(item.id) !== String(id)))
+    return { deleted: true }
+  }
+  const params = new URLSearchParams({ student_id })
+  return remove(`/api/exam-itinerary/${id}?${params}`)
 }
 
 const courseworkStorageKey = (student_id: string) => `nebula-coursework-deadlines-v1:${encodeURIComponent(student_id)}`
@@ -265,41 +348,6 @@ export async function listStudySessions(student_id: string, query = ''): Promise
   const params = new URLSearchParams({ student_id })
   if (query.trim()) params.set('query', query.trim())
   return read<{ items: StudySession[] }>(`/api/study-groups?${params}`)
-}
-
-export async function listOfficeHourSlots(filters: OfficeHourSlotFilters): Promise<{ items: OfficeHourSlot[] }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  const params = new URLSearchParams()
-  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
-  if (filters.course_code) params.set('course_code', filters.course_code)
-  return read(`/api/office-hours/slots?${params}`)
-}
-
-export async function createOfficeHourSlot(fields: Fields): Promise<{ item: OfficeHourSlot }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request('/api/office-hours/slots', fields)
-}
-
-export async function bookOfficeHourSlot(slotId: number, student_id: string): Promise<{ item: OfficeHourAppointment }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request(`/api/office-hours/slots/${slotId}/book`, { student_id })
-}
-
-export async function listOfficeHourAppointments(
-  filters: OfficeHourAppointmentFilters,
-): Promise<{ items: OfficeHourAppointment[] }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  const params = new URLSearchParams()
-  if (filters.student_id) params.set('student_id', filters.student_id)
-  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
-  return read(`/api/office-hours/appointments?${params}`)
-}
-
-export async function cancelOfficeHourAppointment(
-  appointmentId: number, student_id: string,
-): Promise<{ item: OfficeHourAppointment }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request(`/api/office-hours/appointments/${appointmentId}/cancel`, { student_id })
 }
 
 export async function createStudySession(fields: Fields): Promise<{ item: StudySession }> {

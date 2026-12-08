@@ -11,13 +11,14 @@ from pydantic import ValidationError
 
 from . import (
     coursework_deadlines,
+    exam_itinerary,
     exam_study_plans,
-    office_hours,
     study_groups,
     textbooks,
 )
 from .agent import Agent
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
+from .exam_itinerary import ExamItineraryWrite
 from .models import (
     Chat,
     Comment,
@@ -219,6 +220,31 @@ def create_app(db_path=None, provider=None):
     ):
         with store.connection(write=True) as db:
             return coursework_deadlines.delete_coursework(db, item_id, student_id)
+
+    @application.get("/api/exam-itinerary")
+    def exam_itinerary_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection() as db:
+            return exam_itinerary.list_exams(db, student_id)
+
+    @application.post("/api/exam-itinerary", status_code=201)
+    def exam_itinerary_create(args: ExamItineraryWrite):
+        with store.connection(write=True) as db:
+            return exam_itinerary.create_exam(db, args)
+
+    @application.patch("/api/exam-itinerary/{item_id}")
+    def exam_itinerary_update(item_id: int, args: ExamItineraryWrite):
+        with store.connection(write=True) as db:
+            return exam_itinerary.update_exam(db, item_id, args)
+
+    @application.delete("/api/exam-itinerary/{item_id}")
+    def exam_itinerary_delete(
+        item_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection(write=True) as db:
+            return exam_itinerary.delete_exam(db, item_id, student_id)
 
     @application.delete("/api/exam-study-plans/{plan_id}/tasks/{task_id}")
     def exam_study_task_delete(

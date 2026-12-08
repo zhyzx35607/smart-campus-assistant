@@ -1,85 +1,90 @@
-# 星云大学 · Nebula University
+# 星云大学校园助手
 
-Smart Campus Assistant v2.0 是一个虚构大学的开源校园服务平台。浏览器演示包含政策问答、课表和考试查询、按考试日期安排复习任务、每周自习规划、作业日程、空教室筛选、研讨间预约、失物招领和二手教材交换。学生可勾选每日复习进度，并在漏做后重新安排未完成任务。微信小程序可连接同一后端，也可独立体验本地问答。项目内的政策、人员、地点与演示记录均为虚构。
+星云大学校园助手是一个虚构大学的开源校园服务演示，包含校园问答、个人课表、考试复习、个人考试行程、课程作业、空教室、自习规划、研讨间预约、学习小组、失物招领和二手教材交换。浏览器端可离线体验部分功能，连接后端后可使用个人数据保存和协作服务。项目中的学校、地点、人员和演示数据均为虚构。
 
-[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
+[打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
-## 浏览器与微信小程序
+## 功能亮点
 
-- H5 打开即可操作，无须登录、API 或模型密钥。离线预约及失物招领数据保存在当前浏览器。
-- 本地开发 H5 时，在 `web-h5` 执行 `npm ci` 和 `npm run dev`。
-- 在微信开发者工具中导入仓库根目录，使用公开配置的 `touristappid`。默认使用离线资料。在开发者工具的调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页即可连接本地 API。开发工具可为本地联调关闭域名校验。真机需配置受信任的 HTTPS 请求域名。移除该存储项即可回到离线模式。聊天服务使用固定的演示学号。
-- 学生可从个人中心打开“课表与手机日历”，导入 CSV、检查单双周和假期/考试例外，并下载带时区的整学期 `.ics`。课表保存在当前浏览器存储中；微信小程序发布方需将 GitHub Pages 域名加入 web-view 业务域名。
+- 学生可为个人课程登记考试日期、开始时间、时长、地点和备注，也可手动填写考试名称。首页显示最近一场考试和剩余天数，行程列表会指出实际时间重叠的考试。
+- 考试行程打印版包含日期、时间、地点、备注和学生自填的携带物品，并注明内容由本人登记、仅供个人安排参考。
+- 考试复习计划可按考试日期安排章节任务，记录完成情况并重排未完成内容。课程作业支持截止日期、备注、提交链接、完成记录和首页提醒。
+- 个人课表、自习规划和手机日历导出可单独使用。校园服务还包括政策问答、空教室查询、研讨间预约、学习小组、失物招领和二手教材交换。
+- 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。部分离线功能保存在当前浏览器，考试行程和其他 API 数据保存在本地 SQLite 数据库。
 
-## 学生端考试复习计划
+## 安装与运行
 
-启动 API 和 H5 后，在页面顶部输入演示学号 `demo-001`，打开“考试复习”。从个人课程列表选择课程，填写考试日期、复习章节及各章节预计分钟数，再填写每周星期一至星期日每天可用于复习的分钟数并创建计划。系统按考试日期前的可用时间分配任务，同时显示每日总时长。如果时间不够，计划会保留未安排任务并显示缺口，学生可移除未完成任务或增加每周可用时间后重新安排。
-
-例如，为“数据素养”期末考试（2027-01-15）创建计划，填写“数据采集与清洗”60 分钟、“数据分析”90 分钟、“可视化表达”90 分钟和“数据伦理”120 分钟，并按自己的安排填写一周七天的可用时长。创建后，首页的“今日复习”会列出当天任务。完成一项后勾选对应任务，进度会保存。某项任务过期未完成时，打开该计划并选择“重排未完成任务”，系统会保留已完成记录，只重新安排剩余任务；也可直接修改单项任务日期。刷新页面后可继续查看计划和完成状态。需要为另一门个人课程安排考试时，可重复创建独立计划。
-
-复习计划保存在后端数据中，与每周课表及手机日历导出数据分开。此功能不会将复习任务写入 `.ics` 课表日历，也不依赖额外的通知或日历同步服务。
-
-## 学生端考试复习计划
-
-启动 API 和 H5 后，在页面顶部输入演示学号 `demo-001`，打开“考试复习”。从个人课程列表选择课程，填写考试日期、复习章节及各章节预计分钟数，再填写每周星期一至星期日每天可用于复习的分钟数并创建计划。系统按考试日期前的可用时间分配任务，同时显示每日总时长。如果时间不够，计划会保留未安排任务并显示缺口，学生可移除未完成任务或增加每周可用时间后重新安排。
-
-例如，为“数据素养”期末考试（2027-01-15）创建计划，填写“数据采集与清洗”60 分钟、“数据分析”90 分钟、“可视化表达”90 分钟和“数据伦理”120 分钟，并按自己的安排填写一周七天的可用时长。创建后，首页的“今日复习”会列出当天任务。完成一项后勾选对应任务，进度会保存。某项任务过期未完成时，打开该计划并选择“重排未完成任务”，系统会保留已完成记录，只重新安排剩余任务；也可直接修改单项任务日期。刷新页面后可继续查看计划和完成状态。需要为另一门个人课程安排考试时，可重复创建独立计划。
-
-复习计划保存在后端数据中，与每周课表及手机日历导出数据分开。此功能不会将复习任务写入 `.ics` 课表日历，也不依赖额外的通知或日历同步服务。
-
-## 课程作业与截止时间
-
-启动后端并配置浏览器版连接后，打开“课程作业”可按个人课程新增、编辑或删除作业，填写标题、截止日期时间、备注和可选提交链接。首页按今天、未来七天和已逾期分组显示待办，可按课程筛选。截止时间按录入设备的本地时区解释，API 以 UTC 时间戳保存，页面按当前设备时区显示。
-
-勾选“完成”只记录学生在本应用中自行确认已完成，重新打开可撤销该记录。它不代表已在学校系统提交，也不会连接学校账号、抓取作业或同步教务平台；需要提交时可自行打开作业链接前往学校系统。
-
-## 启动后端
-
-需要 Python 3.12 和支持 FTS5 的 SQLite（标准 Python Docker 镜像已包含）。
+需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。以下单终端命令会安装依赖并启动 API 与学生网页：
 
 ```bash
-python -m pip install -r server/requirements-dev.txt
-python -m uvicorn server.main:app
+set -e
+python3 -m pip install -r server/requirements.txt
+npm --prefix web-h5 ci
+(
+  python3 -m uvicorn server.main:app --host 127.0.0.1 --port 8000 &
+  api_pid=$!
+  trap 'kill "$api_pid"' EXIT
+  cd web-h5
+  VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev
+)
 ```
 
-也可运行 `docker compose up --build -d`。Compose 将数据库保存在命名卷中，默认使用 8000 端口。结束体验时运行 `docker compose down --remove-orphans`。
+打开终端显示的网址，在学号栏使用 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可用 `docker compose up --build -d` 单独启动后端，API 文档位于 <http://localhost:8000/docs>。
 
-运行后可访问 [OpenAPI 文档](http://localhost:8000/docs)。以下示例使用公开的演示学号。
+不连接 API 时，网页仍可体验问答、课表和部分本地功能，考试行程按学号保存在当前浏览器。连接 API 后，考试行程的新增、修改、删除和重启后保存使用 SQLite。默认数据库位于 `.campus-data/campus.sqlite3`，可通过 `CAMPUS_DB_PATH` 指定其他位置。
 
-```bash
-curl http://localhost:8000/api/chat -H 'Content-Type: application/json' \
-  -d '{"message":"图书馆借阅期限","student_id":"demo-001"}'
-```
+## 个人考试行程示例
 
-另开终端启动学生端：
+启动 API 和网页后，在“考试行程”中为 `demo-001` 添加以下安排：
 
-```bash
-cd web-h5
-npm ci
-VITE_API_BASE_URL=http://localhost:8000 npm run dev
-```
+| 日期 | 考试 | 时间 | 地点 | 携带物品 |
+| --- | --- | --- | --- | --- |
+| 2027-01-15 | 数据素养期末考（数据素养） | 09:00–10:30 | 晨光教学楼 302 | 2B 铅笔、橡皮、直尺 |
+| 2027-01-15 | 设计作品讲评（星图设计） | 10:00–11:00 | 星轨教学楼 204 | 作品草图、色卡 |
+| 2027-01-16 | 协作写作测验（协作写作） | 14:00–15:00 | 星图教学楼 101 | 笔记本、黑色签字笔 |
 
-按页面提示在“考试复习”中创建、完成和重排计划。学生首页展示今日复习任务。复习计划使用独立的数据表保存，可通过 OpenAPI 文档查看相关接口。
+前两场考试时间重叠，行程列表会同时显示双方信息。编辑第二场考试，将开始时间改为 10:30 后，重叠提示会消失。首页会显示尚未开始的最近一场考试及剩余天数。点击“打印考试行程”可在浏览器打印预览中检查中文、地点和分页，携带物品按个人需要填写。
 
-- `POST /api/chat` 返回回答、来源条款以及适用时的结构化工具结果。检索使用 SQLite FTS5/BM25。缺乏证据时会明确说明。
-- `POST /api/tools/{name}` 可直接调用课表、教室、研讨间、失物招领和政策检索工具。请求格式见 OpenAPI 文档。
-- `/api/community/posts` 提供标签筛选、发帖、点赞和评论，内容审核使用确定性规则。
-- 校园二手教材页面连接后端后，可发布和搜索教材、筛选可预约/已预约/已售教材、预约或取消，并由卖家释放预约或确认当面交接。发布记录与状态变更保存在 SQLite。演示身份沿用 `demo-001` 和 `demo-002`，没有单独的账号系统。
-- 启动 API 后，在 `web-h5` 目录运行 `VITE_API_BASE_URL=http://localhost:8000 npm run dev` 可使用教材交换页面。可用 `python3 -m smart_campus_assistant.textbook_exchange.smoke --base-url http://localhost:8000` 演练发布、释放、再次预约和交接。
-- `CAMPUS_DB_PATH` 用于指定数据库位置，`CAMPUS_CORS_ORIGINS` 接收以逗号分隔的浏览器源。
-- 设置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择。设置 `CAMPUS_EMBEDDING_MODEL` 可将向量检索与 BM25 结果通过 RRF 融合。兼容服务地址可通过 `OPENAI_BASE_URL` 配置。启用后，相关查询会发送给配置的服务。
-- 当前部署使用演示学号模拟身份。接入真实校务数据前，部署方需配置身份验证与访问控制。
+添加考试时可从已有个人课程中选择课程，也可不选课程而填写考试名称。每场考试都可以单独编辑或删除。考试日期、时间和时长用于计算区间，结束时间等于下一场开始时间时不会提示重叠。
 
-## 检查与发布
+## 其他学生功能
 
-运行项目主要检查：
+### 考试复习计划
+
+打开“考试复习”，选择个人课程并填写考试日期、复习章节、每章预计分钟数和一周七天的可用时间。计划会按考前时间分配任务，并展示每日计划时长。学生可记录完成进度、调整任务日期或重排未完成任务。复习计划与考试行程分别保存。
+
+### 课程作业
+
+在“课程作业”中按课程新增、编辑或删除作业，可填写截止时间、备注和可选提交链接。首页按日期分组显示事项，并可按课程筛选。截止时间按设备本地时区录入，后端保存为 UTC 时间。
+
+### 课表与校园服务
+
+个人课表可手动编辑或导入 CSV，检查单双周和例外日期，并下载带时区的整学期 `.ics`。每周自习规划可根据课表空档查找时间。其他页面提供校园问答、空教室筛选、研讨间预约、学习小组、失物招领和二手教材交换。
+
+微信小程序默认使用离线资料。连接本地 API 时，可在开发者工具调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页。真机运行需配置受信任的 HTTPS 请求域名，发布小程序时需配置 H5 的 web-view 业务域名。
+
+## 后端接口与配置
+
+- `POST /api/chat` 返回回答、来源条款和适用时的结构化工具结果。检索使用 SQLite FTS5/BM25。
+- `POST /api/tools/{name}` 提供课表、教室、研讨间、失物招领和政策检索工具。
+- `/api/exam-itinerary` 提供按学生隔离的个人考试行程增删改查。
+- `/api/community/posts` 提供标签筛选、发帖、点赞和评论。
+- 校园二手教材页面连接 API 后可发布、搜索、预约和确认交接，数据保存在 SQLite。
+- `CAMPUS_CORS_ORIGINS` 接收以逗号分隔的浏览器源。设置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择；设置 `CAMPUS_EMBEDDING_MODEL` 可启用向量检索与 BM25 的融合。
+
+当前演示使用学号模拟身份，没有独立登录系统。部署方接入真实校务数据前需配置身份验证和访问控制。
+
+## 检查
+
+运行 CI 使用的后端与前端检查：
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary
 python3 -m pytest -q server/tests
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
+python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
 npm ci
 npm run typecheck
 cd web-h5
@@ -89,13 +94,9 @@ npm run build
 npm run smoke:exam-planner
 cd ..
 python3 scripts/smoke-coursework-deadlines.py
+python3 scripts/smoke-exam-itinerary.py
 ```
 
-浏览器冒烟测试会启动真实 API 和 H5，创建不同考试日期的计划，核对容量与缺口，完成任务后模拟逾期并主动重排，最后刷新页面检查保存状态。
-课程作业冒烟测试会在两门个人课程中创建今天、未来七天和逾期事项，检查首页分组、课程筛选、链接、编辑删除、完成与服务重启后的状态恢复。
+维护者可在 GitHub 仓库设置中将 Pages 发布来源设为 GitHub Actions。`main` 分支通过 CI 后会自动部署网页演示。
 
-维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
-
-维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
-
-[MIT License](LICENSE)
+[MIT 许可证](LICENSE)
