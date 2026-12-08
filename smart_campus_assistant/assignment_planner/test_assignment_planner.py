@@ -42,7 +42,7 @@ class AssignmentPlannerTests(unittest.TestCase):
         calendar = to_icalendar(plan)
         self.assertIn("BEGIN:VCALENDAR\r\n", calendar)
         self.assertIn("DTSTART;VALUE=DATE:20270101", calendar)
-        self.assertIn("SUMMARY:Study: Essay\\, part one (30 min)", calendar)
+        self.assertIn("SUMMARY:学习：Essay\\, part one（30 分钟）", calendar)
         self.assertEqual(calendar.count("BEGIN:VEVENT"), 1)
 
 

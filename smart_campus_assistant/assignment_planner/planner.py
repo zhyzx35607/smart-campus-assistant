@@ -57,21 +57,21 @@ def load_assignments(path: str | Path) -> list[Assignment]:
         headers = set(reader.fieldnames or ())
         missing = required - headers
         if missing:
-            raise ValueError(f"CSV is missing required columns: {', '.join(sorted(missing))}")
+            raise ValueError(f"CSV 缺少必填列：{', '.join(sorted(missing))}")
 
         assignments: list[Assignment] = []
         for row_number, row in enumerate(reader, start=2):
             title = (row.get("title") or "").strip()
             if not title:
-                raise ValueError(f"Row {row_number}: title is required")
+                raise ValueError(f"第 {row_number} 行：作业标题不能为空")
             try:
                 deadline = date.fromisoformat((row.get("deadline") or "").strip())
                 estimated = int((row.get("estimated_minutes") or "").strip())
                 completed = int((row.get("completed_minutes") or "0").strip())
             except (ValueError, TypeError) as error:
-                raise ValueError(f"Row {row_number}: enter a valid YYYY-MM-DD deadline and whole-minute estimates") from error
+                raise ValueError(f"第 {row_number} 行：请填写有效的 YYYY-MM-DD 截止日期，并以整数分钟填写用时") from error
             if estimated <= 0 or completed < 0 or completed > estimated:
-                raise ValueError(f"Row {row_number}: estimates must be positive and completed minutes between 0 and estimated minutes")
+                raise ValueError(f"第 {row_number} 行：预计用时必须大于 0，已完成用时必须介于 0 和预计用时之间")
             assignments.append(Assignment(title, deadline, estimated, completed))
     return assignments
 
@@ -81,7 +81,7 @@ def plan_assignments(
 ) -> Plan:
     """Allocate remaining work into daily budgets, honoring earliest deadlines first."""
     if daily_minutes <= 0:
-        raise ValueError("daily_minutes must be positive")
+        raise ValueError("每日可用分钟数必须大于 0")
     first_day = start or date.today()
     ordered = sorted(assignments, key=lambda item: (item.deadline, item.title.casefold()))
     used: dict[date, int] = {}
@@ -148,8 +148,8 @@ def to_icalendar(plan: Plan) -> str:
                 f"DTSTAMP:{date.today():%Y%m%d}T000000Z",
                 f"DTSTART;VALUE=DATE:{block.day:%Y%m%d}",
                 f"DTEND;VALUE=DATE:{next_day:%Y%m%d}",
-                f"SUMMARY:{_escape_ical(f'Study: {block.assignment} ({block.minutes} min)')}",
-                f"DESCRIPTION:{_escape_ical(f'{block.minutes} minutes planned. Date reminder only; no clock time was selected. Deadline: {block.deadline.isoformat()}.')}",
+                f"SUMMARY:{_escape_ical(f'学习：{block.assignment}（{block.minutes} 分钟）')}",
+                f"DESCRIPTION:{_escape_ical(f'计划学习 {block.minutes} 分钟。仅提醒学习日期，未设置具体时间。截止日期：{block.deadline.isoformat()}。')}",
                 "END:VEVENT",
             ]
         )

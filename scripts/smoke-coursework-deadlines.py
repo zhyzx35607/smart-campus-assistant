@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the student coursework deadline flow against a real API and H5 app."""
+"""通过真实 API 和学生网页验证课程作业截止时间流程。"""
 
 from __future__ import annotations
 
@@ -53,14 +53,14 @@ function startApi() {
 async function waitForUrl(url, process, description) {
   const deadline = Date.now() + 45_000
   while (Date.now() < deadline) {
-    if (process.exitCode !== null) throw new Error(`${description} stopped before it became available.\n${apiOutput}${viteOutput}`)
+    if (process.exitCode !== null) throw new Error(`${description} 尚未就绪就已停止。\n${apiOutput}${viteOutput}`)
     try {
       const response = await fetch(url)
       if (response.ok) return
     } catch {}
     await delay(250)
   }
-  throw new Error(`Timed out waiting for ${description}.\n${apiOutput}${viteOutput}`)
+  throw new Error(`等待 ${description} 就绪超时。\n${apiOutput}${viteOutput}`)
 }
 
 async function stopApi() {
@@ -122,7 +122,7 @@ async function createCoursework(title, course, dueAt, submitUrl = '') {
 async function assertGroupTitles(group, expected) {
   const cards = page.locator(`#home-coursework-list [data-coursework-group="${group}"] [data-coursework]`)
   const titles = await cards.evaluateAll(elements => elements.map(element => element.querySelector('[data-coursework-title], h3, h4')?.textContent?.trim() ?? element.textContent?.trim() ?? ''))
-  assert.deepEqual(titles, expected, `${group} home assignments should be ordered by deadline`)
+  assert.deepEqual(titles, expected, `首页 ${group} 分组中的作业应按截止时间排序`)
 }
 
 async function setCourseFilter(selector, course) {
@@ -138,7 +138,7 @@ async function clearCourseFilter(selector) {
   const tag = await filter.evaluate(element => element.tagName)
   if (tag === 'SELECT') {
     const allOption = await filter.locator('option').evaluateAll(options => options.find(option => /全部|所有/.test(option.textContent ?? ''))?.textContent?.trim())
-    assert.ok(allOption, `${selector} should have an all-courses option`)
+    assert.ok(allOption, `${selector} 应提供查看所有课程的选项`)
     await filter.selectOption({ label: allOption })
   } else {
     await filter.fill('')
@@ -179,7 +179,7 @@ try {
       chatHidden: document.querySelector('#chat')?.hidden,
       root: document.querySelector('#home-coursework')?.outerHTML,
     }))
-    console.error('Homepage coursework area did not become visible:', JSON.stringify({ ...state, errors: pageErrors }))
+    console.error('首页课程作业区域未显示：', JSON.stringify({ ...state, errors: pageErrors }))
     throw error
   }
   await page.locator('[data-tab="coursework"]').click()
@@ -202,7 +202,7 @@ try {
     return listId ? Array.from(document.querySelectorAll(`#${CSS.escape(listId)} option`)).map(option => option.value) : []
   })
   for (const course of ['数据素养', '星图设计']) {
-    assert.ok(availableCourses.includes(course), `personal course ${course} should be available, got ${availableCourses}`)
+    assert.ok(availableCourses.includes(course), `应可选择个人课程 ${course}，实际课程为 ${availableCourses}`)
   }
   console.log('阶段 3/7：个人课程已加载。')
 
@@ -231,7 +231,7 @@ try {
   await page.locator('[data-tab="coursework"]').click()
   await page.locator('#coursework-course-filter').selectOption({ label: '星图设计' })
   const managementCards = page.locator('#coursework-app [data-coursework]')
-  assert.ok((await managementCards.allTextContents()).every(text => text.includes('星图设计')), 'management course filter should show only the selected course')
+  assert.ok((await managementCards.allTextContents()).every(text => text.includes('星图设计')), '管理页面筛选后应只显示所选课程的作业')
   await clearCourseFilter('#coursework-course-filter')
 
   const linkCard = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
@@ -241,7 +241,7 @@ try {
   await submissionLink.click()
   const popup = await popupPromise
   await popup.waitForURL('https://example.edu/submit/coursework', { timeout: 10_000 })
-  assert.equal(popup.url(), 'https://example.edu/submit/coursework', 'submission link should open its entered destination')
+  assert.equal(popup.url(), 'https://example.edu/submit/coursework', '提交链接应打开录入的目标地址')
   await popup.close()
 
   const editable = await createCoursework('SMOKE：编辑前', '数据素养', await localDeadline(3, 11, 0))
@@ -250,7 +250,7 @@ try {
   await form.locator('[name="notes"]').fill('已在学生页面修改')
   await form.locator('button[type="submit"]').click()
   await page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：编辑后' }).waitFor({ state: 'visible' })
-  assert.equal(await page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：编辑后' }).count(), 1, 'edited coursework should replace its prior title')
+  assert.equal(await page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：编辑后' }).count(), 1, '编辑后应显示作业的新标题')
 
   const removable = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：待删除' })
   page.once('dialog', dialog => dialog.accept())
@@ -269,12 +269,12 @@ try {
   const completedCard = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await completedCard.waitFor({ state: 'visible' })
   const persistedCompletion = completedCard.locator('[data-coursework-complete]')
-  if (isCheckbox) assert.equal(await persistedCompletion.isChecked(), true, 'completion should persist after reload')
-  else assert.ok(/重新打开|撤销完成/.test(await persistedCompletion.innerText()), 'completed item should offer a reopen action')
+  if (isCheckbox) assert.equal(await persistedCompletion.isChecked(), true, '刷新后应保留作业完成状态')
+  else assert.ok(/重新打开|撤销完成/.test(await persistedCompletion.innerText()), '已完成作业应提供重新打开操作')
 
   await stopApi()
   startApi()
-  await waitForUrl(`${apiUrl}/api/health`, api, 'restarted FastAPI')
+  await waitForUrl(`${apiUrl}/api/health`, api, '重启后的 FastAPI')
   await page.reload()
   await page.locator('[data-tab="coursework"]').click()
   const afterRestart = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
@@ -284,7 +284,7 @@ try {
   else await reopenedControl.click()
   await page.locator('[data-tab="chat"]').click()
   await page.locator('#home-coursework-list [data-coursework-group="today"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' }).waitFor({ state: 'visible' })
-  assert.ok((await page.locator('#home-coursework-list [data-coursework-group="today"]').innerText()).includes('SMOKE：今天较晚'), 'reopened assignment should return to its correct upcoming group')
+  assert.ok((await page.locator('#home-coursework-list [data-coursework-group="today"]').innerText()).includes('SMOKE：今天较晚'), '重新打开的作业应回到今天要交分组')
 
   await page.locator('[data-tab="coursework"]').click()
   const overdueCard = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：逾期作业' })
@@ -302,7 +302,7 @@ try {
   await assertGroupTitles('overdue', ['SMOKE：逾期作业'])
   console.log('阶段 7/7：完成、刷新、后端重启、重新打开和逾期状态恢复已通过。')
 
-  assert.deepEqual(pageErrors, [], 'student page should not raise browser errors')
+  assert.deepEqual(pageErrors, [], '学生页面不应出现浏览器错误')
   process.stdout.write('两门课程的截止分组、筛选、链接、编辑删除、完成及重启持久化均通过。\n')
 } finally {
   if (context) await closeWithin(() => context.close())
