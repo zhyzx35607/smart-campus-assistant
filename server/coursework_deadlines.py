@@ -73,6 +73,7 @@ def list_coursework(db, student_id, course=None, time_zone_name="Asia/Shanghai")
 
 
 def create_coursework(db, args):
+    _validate_course(db, args.student_id, args.course)
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     cursor = db.execute(
         "INSERT INTO coursework_deadlines "
@@ -86,6 +87,7 @@ def create_coursework(db, args):
 
 def update_coursework(db, item_id, args):
     _owned_coursework(db, item_id, args.student_id)
+    _validate_course(db, args.student_id, args.course)
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     db.execute(
         "UPDATE coursework_deadlines SET title = ?, course = ?, due_at = ?, notes = ?, "
@@ -126,6 +128,15 @@ def _owned_coursework(db, item_id, student_id):
     if not row:
         raise HTTPException(404, "没有找到这项课程作业。")
     return row
+
+
+def _validate_course(db, student_id, course):
+    row = db.execute(
+        "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' AND title = ? LIMIT 1",
+        (student_id, course),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(422, "请选择该学生课表中的课程。")
 
 
 def _item(row, now, time_zone):

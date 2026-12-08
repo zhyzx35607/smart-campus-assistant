@@ -119,11 +119,32 @@ def test_coursework_crud_filter_completion_and_restart(client, tmp_path):
 
 def test_coursework_requires_zoned_deadline_and_safe_submission_link(client):
     naive = client.post(
-        "/api/coursework", json=coursework("demo-001", "作业", "课程", "2026-12-08T12:00")
+        "/api/coursework", json=coursework("demo-001", "作业", "数据素养", "2026-12-08T12:00")
     )
     assert naive.status_code == 422
     unsafe = client.post(
         "/api/coursework",
-        json=coursework("demo-001", "作业", "课程", due_after(1), submit_url="javascript:alert(1)"),
+        json=coursework("demo-001", "作业", "数据素养", due_after(1), submit_url="javascript:alert(1)"),
     )
     assert unsafe.status_code == 422
+
+
+def test_coursework_requires_a_course_in_the_students_schedule(client):
+    due_at = due_after(1)
+    invalid = client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "作业", "其他学生的课程", due_at),
+    )
+    assert invalid.status_code == 422
+
+    created = client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "作业", "数据素养", due_at),
+    )
+    item_id = created.json()["item"]["id"]
+    edited = client.patch(
+        f"/api/coursework/{item_id}",
+        json=coursework("demo-001", "作业", "其他学生的课程", due_at),
+    )
+    assert edited.status_code == 422
+    assert client.get("/api/coursework", params={"student_id": "demo-001"}).json()["items"][0]["course"] == "数据素养"

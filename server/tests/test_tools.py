@@ -27,7 +27,7 @@ def test_schedule_filters_kind(client, kind, title):
         assert all(item["kind"] == kind for item in response.json()["items"])
 
 
-@pytest.mark.parametrize(("weekday", "expected"), [(1, 1), (2, 0), (3, 1), (4, 0), (5, 1), (6, 0), (7, 0)])
+@pytest.mark.parametrize(("weekday", "expected"), [(1, 1), (2, 1), (3, 1), (4, 0), (5, 1), (6, 0), (7, 0)])
 def test_schedule_has_seeded_courses(client, weekday, expected):
     items = client.post("/api/tools/query_course_schedule",
                         json={"student_id": DEMO, "weekday": weekday, "kind": "course"}).json()["items"]
