@@ -305,6 +305,7 @@ try {
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
   await page.reload()
   await page.locator('[data-tab="chat"]').click()
+  await page.locator('#home-coursework-list [data-coursework-group="overdue"] [data-coursework]').filter({ hasText: 'SMOKE：逾期作业' }).waitFor({ state: 'visible' })
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
 
   console.log('阶段 7/7：首页完成、刷新及后端重启持久化、重新打开与逾期状态恢复已通过。')
