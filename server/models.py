@@ -329,3 +329,25 @@ class ExamStudyPlanReschedule(Request):
 class ExamStudyTaskDate(Request):
     student_id: Actor
     scheduled_date: Date
+
+
+class OfficeHourActor(Request):
+    student_id: Actor
+
+
+class OfficeHourSlotCreate(Request):
+    instructor_id: Actor
+    instructor_name: Short
+    course_code: Short
+    course_title: Short
+    date: Date
+    start: Time
+    end: Time
+    location: Short
+    notes: Annotated[str, StringConstraints(max_length=500)] = ""
+
+    @model_validator(mode="after")
+    def valid_interval(self):
+        if self.start >= self.end:
+            raise ValueError("答疑结束时间必须晚于开始时间。")
+        return self

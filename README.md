@@ -36,6 +36,12 @@ python3 scripts/smoke_course_calendar.py
 
 复习计划保存在后端数据中，与每周课表及手机日历导出数据分开。此功能不会将复习任务写入 `.ics` 课表日历，也不依赖额外的通知或日历同步服务。
 
+## 课程作业与截止时间
+
+启动后端并配置浏览器版连接后，打开“课程作业”可按个人课程新增、编辑或删除作业，填写标题、截止日期时间、备注和可选提交链接。首页按今天、未来七天和已逾期分组显示待办，可按课程筛选。截止时间按录入设备的本地时区解释，API 以 UTC 时间戳保存，页面按当前设备时区显示。
+
+勾选“完成”只记录学生在本应用中自行确认已完成，重新打开可撤销该记录。它不代表已在学校系统提交，也不会连接学校账号、抓取作业或同步教务平台；需要提交时可自行打开作业链接前往学校系统。
+
 ## 启动后端
 
 需要 Python 3.12 和支持 FTS5 的 SQLite，标准 Python Docker 镜像已包含 FTS5。
@@ -85,7 +91,7 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines
 python3 -m pytest -q server/tests
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
@@ -96,9 +102,12 @@ npm ci
 npm test
 npm run build
 npm run smoke:exam-planner
+cd ..
+python3 scripts/smoke-coursework-deadlines.py
 ```
 
 浏览器冒烟测试会启动真实 API 和 H5，创建不同考试日期的计划，核对容量与缺口，完成任务后模拟逾期并主动重排，最后刷新页面检查保存状态。
+课程作业冒烟测试会在两门个人课程中创建今天、未来七天和逾期事项，检查首页分组、课程筛选、链接、编辑删除、完成与服务重启后的状态恢复。
 
 维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
 

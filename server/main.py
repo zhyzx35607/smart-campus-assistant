@@ -9,8 +9,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from . import exam_study_plans, study_groups, textbooks
+from . import (
+    coursework_deadlines,
+    exam_study_plans,
+    office_hours,
+    study_groups,
+    textbooks,
+)
 from .agent import Agent
+from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .models import (
     Chat,
     Comment,
@@ -182,6 +189,38 @@ def create_app(db_path=None, provider=None):
     def exam_study_task_date(plan_id: int, task_id: int, args: ExamStudyTaskDate):
         with store.connection(write=True) as db:
             return exam_study_plans.update_task_date(db, plan_id, task_id, args)
+
+    @application.get("/api/coursework")
+    def coursework_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        course: str | None = Query(default=None, min_length=1, max_length=100),
+        time_zone: str = Query(default="Asia/Shanghai", min_length=1, max_length=100),
+    ):
+        with store.connection() as db:
+            return coursework_deadlines.list_coursework(db, student_id, course, time_zone)
+
+    @application.post("/api/coursework", status_code=201)
+    def coursework_create(args: CourseworkWrite):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.create_coursework(db, args)
+
+    @application.patch("/api/coursework/{item_id}")
+    def coursework_update(item_id: int, args: CourseworkWrite):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.update_coursework(db, item_id, args)
+
+    @application.patch("/api/coursework/{item_id}/completion")
+    def coursework_completion(item_id: int, args: CourseworkCompletion):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.set_coursework_completion(db, item_id, args)
+
+    @application.delete("/api/coursework/{item_id}")
+    def coursework_delete(
+        item_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.delete_coursework(db, item_id, student_id)
 
     @application.delete("/api/exam-study-plans/{plan_id}/tasks/{task_id}")
     def exam_study_task_delete(

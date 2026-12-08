@@ -1,0 +1,119 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi.testclient import TestClient
+
+from server.main import create_app
+from smart_campus_assistant.coursework_deadlines import (
+    classify_deadline,
+    normalize_due_at,
+    resolve_timezone,
+)
+
+
+def due_after(days, hour=23):
+    local = datetime.now(ZoneInfo("Asia/Shanghai")) + timedelta(days=days)
+    return local.replace(hour=hour, minute=59, second=0, microsecond=0).isoformat()
+
+
+def coursework(student_id, title, course, due_at, **overrides):
+    return {
+        "student_id": student_id,
+        "title": title,
+        "course": course,
+        "due_at": due_at,
+        "notes": "",
+        "submit_url": None,
+        **overrides,
+    }
+
+
+def test_deadline_timezone_and_group_boundaries():
+    zone = resolve_timezone("Asia/Shanghai")
+    now = datetime(2026, 12, 8, 10, tzinfo=zone)
+    assert normalize_due_at(datetime(2026, 12, 8, 20, tzinfo=zone)) == "2026-12-08T12:00:00Z"
+    assert classify_deadline("2026-12-08T11:00:00Z", now=now, time_zone=zone) == "today"
+    assert classify_deadline("2026-12-15T15:59:00Z", now=now, time_zone=zone) == "upcoming"
+    assert classify_deadline("2026-12-08T01:59:00Z", now=now, time_zone=zone) == "overdue"
+    assert classify_deadline("2026-12-15T16:00:00Z", now=now, time_zone=zone) == "later"
+    assert classify_deadline("2026-12-08T01:59:00Z", now=now, time_zone=zone, completed=True) == "completed"
+
+
+def test_coursework_crud_filter_completion_and_restart(client, tmp_path):
+    today = due_after(0)
+    upcoming = due_after(3)
+    overdue = due_after(-1)
+    first = client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "阅读报告", "数据素养", today, submit_url="https://submit.example/report"),
+    )
+    second = client.post(
+        "/api/coursework", json=coursework("demo-001", "数据实验", "数据素养", upcoming, notes="上传 PDF")
+    )
+    other_course = client.post(
+        "/api/coursework", json=coursework("demo-001", "短评", "星图设计", overdue)
+    )
+    assert (first.status_code, second.status_code, other_course.status_code) == (201, 201, 201)
+    assert first.json()["item"]["due_at"].endswith("Z")
+    assert first.json()["item"]["due_group"] == "today"
+    assert second.json()["item"]["due_group"] == "upcoming"
+    assert other_course.json()["item"]["due_group"] == "overdue"
+
+    filtered = client.get("/api/coursework", params={"student_id": "demo-001", "course": "数据素养"})
+    assert [item["title"] for item in filtered.json()["items"]] == ["阅读报告", "数据实验"]
+    assert client.get("/api/coursework", params={"student_id": "demo-002"}).json()["items"] == []
+    item_id = first.json()["item"]["id"]
+    assert client.patch(
+        f"/api/coursework/{item_id}",
+        json=coursework("demo-001", "阅读报告（修订）", "数据素养", today, notes="补充说明",
+                        submit_url="https://submit.example/revised"),
+    ).json()["item"]["notes"] == "补充说明"
+    assert client.patch(
+        f"/api/coursework/{item_id}/completion", json={"student_id": "demo-001", "completed": True}
+    ).json()["item"]["due_group"] == "completed"
+    assert client.patch(
+        f"/api/coursework/{item_id}/completion", json={"student_id": "demo-001", "completed": True}
+    ).json()["item"]["completed_at"]
+    overdue_id = other_course.json()["item"]["id"]
+    assert client.patch(
+        f"/api/coursework/{overdue_id}/completion", json={"student_id": "demo-001", "completed": True}
+    ).json()["item"]["due_group"] == "completed"
+
+    database = tmp_path / "campus.sqlite3"
+    with TestClient(create_app(database)) as restarted:
+        persisted = restarted.get("/api/coursework", params={"student_id": "demo-001"}).json()["items"]
+        done = next(item for item in persisted if item["id"] == item_id)
+        assert done["completed"] is True
+        assert done["submit_url"] == "https://submit.example/revised"
+        expired_done = next(item for item in persisted if item["id"] == overdue_id)
+        assert expired_done["completed"] is True
+        reopened_expired = restarted.patch(
+            f"/api/coursework/{overdue_id}/completion", json={"student_id": "demo-001", "completed": False}
+        ).json()["item"]
+        assert reopened_expired["due_group"] == "overdue"
+        reopened = restarted.patch(
+            f"/api/coursework/{item_id}/completion", json={"student_id": "demo-001", "completed": False}
+        ).json()["item"]
+        assert reopened["due_group"] == "today"
+        assert reopened["completed_at"] is None
+        assert restarted.get(
+            "/api/coursework", params={"student_id": "demo-001", "time_zone": "Not/AZone"}
+        ).status_code == 422
+        assert restarted.patch(
+            f"/api/coursework/{item_id}/completion", json={"student_id": "demo-002", "completed": False}
+        ).status_code == 404
+        assert restarted.delete(
+            f"/api/coursework/{item_id}", params={"student_id": "demo-001"}
+        ).json() == {"deleted": True}
+
+
+def test_coursework_requires_zoned_deadline_and_safe_submission_link(client):
+    naive = client.post(
+        "/api/coursework", json=coursework("demo-001", "作业", "课程", "2026-12-08T12:00")
+    )
+    assert naive.status_code == 422
+    unsafe = client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "作业", "课程", due_after(1), submit_url="javascript:alert(1)"),
+    )
+    assert unsafe.status_code == 422

@@ -8,6 +8,7 @@ import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
 import { mountExamStudyPlanner } from './exam_study_planner'
+import { mountCourseworkDeadlines } from './coursework_deadlines'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDateTime,
@@ -25,7 +26,8 @@ const tabs = [
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
   ['exam-review', '考试复习', '▣'],
-  ['assignments', '作业计划', '✓'],
+  ['coursework', '课程作业', '✓'],
+  ['assignments', '事项日程', '◷'],
   ['class-calendar', '我的课表', '▣'],
   ['office-hours', '教师答疑', '◴'],
   ['classrooms', '空教室', '▦'],
@@ -177,6 +179,7 @@ app.innerHTML = `
         <h2 id="home-review-heading">今日复习清单</h2>
         <div id="today-review-list" class="today-review-list" aria-live="polite"></div>
       </section>
+      <section class="home-coursework" id="home-coursework" aria-label="课程作业截止事项"></section>
       <h2>校园问答</h2>
       <div class="prompts" aria-label="示例问题">
         <button type="button" data-prompt="图书馆可以借几本书？">图书借阅</button>
@@ -235,9 +238,12 @@ app.innerHTML = `
       <p class="planner-intro">选择个人课程，填写考试日期、复习章节和每周可用时间。计划独立保存，可随时调整未完成任务。</p>
       <div id="exam-review-app"></div>
     </section>
+    <section class="panel" id="coursework" hidden>
+      <div id="coursework-app"></div>
+    </section>
     <section class="panel" id="assignments" hidden>
-      <h2>课程截止日程</h2>
-      <p class="planner-intro">把作业、考试和下一步行动放在一起。课程截止事项保存在此浏览器中，并按学号分别记录。</p>
+      <h2>综合事项日程</h2>
+      <p class="planner-intro">此工具用于拆分个人事项和导出日历。课程作业截止请在“课程作业”中管理，考试复习请在“考试复习”中管理。</p>
       <form id="assignment-form" class="fields assignment-entry">
         <label>课程<input name="course" list="assignment-courses" maxlength="100" required placeholder="选择或输入课程"><datalist id="assignment-courses"></datalist></label>
         <label>事项<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
@@ -397,6 +403,7 @@ find('class-calendar').insertAdjacentHTML('afterbegin', `<div class="course-offi
   <button type="button" class="secondary" id="open-course-office">查找教师答疑</button></div>`)
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
+const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
@@ -1105,6 +1112,7 @@ async function show(section: string) {
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
   if (section === 'booking') await bookings()
+  if (section === 'chat' || section === 'coursework') await coursework.refresh()
   if (section === 'office-hours') {
     if (officeView === 'student') await loadStudentOfficeHours()
     else await loadInstructorOfficeHours()
@@ -1144,7 +1152,10 @@ find('student').addEventListener('change', () => {
   renderAssignmentPlanner()
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab)
-  else void examReview.refresh()
+  else {
+    void examReview.refresh()
+    void coursework.refresh()
+  }
 })
 const initialRoute = new URLSearchParams(location.search).get('route')
 void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : initialRoute === 'office-hours' ? 'office-hours' : 'chat')

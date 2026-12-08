@@ -107,6 +107,47 @@ CREATE TABLE IF NOT EXISTS exam_study_tasks (
     completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)), completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS exam_study_task_plan ON exam_study_tasks(plan_id, sequence, id);
+CREATE TABLE IF NOT EXISTS coursework_deadlines (
+    id INTEGER PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    course TEXT NOT NULL,
+    due_at TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    submit_url TEXT,
+    completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+    completed_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS coursework_student_due
+    ON coursework_deadlines(student_id, completed, due_at, id);
+CREATE TABLE IF NOT EXISTS office_hour_slots (
+    id INTEGER PRIMARY KEY,
+    instructor_id TEXT NOT NULL,
+    instructor_name TEXT NOT NULL,
+    course_code TEXT NOT NULL,
+    course_title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    start TEXT NOT NULL,
+    end TEXT NOT NULL,
+    location TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','booked'))
+);
+CREATE INDEX IF NOT EXISTS office_hour_slot_search
+    ON office_hour_slots(status, date, start, course_code);
+CREATE TABLE IF NOT EXISTS office_hour_appointments (
+    id INTEGER PRIMARY KEY,
+    slot_id INTEGER NOT NULL REFERENCES office_hour_slots(id),
+    student_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'booked' CHECK(status IN ('booked','cancelled')),
+    cancelled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_booked_office_hour_appointment
+    ON office_hour_appointments(slot_id) WHERE status = 'booked';
+CREATE INDEX IF NOT EXISTS office_hour_appointment_student
+    ON office_hour_appointments(student_id, status, slot_id);
 """
 
 CLASSROOMS = (

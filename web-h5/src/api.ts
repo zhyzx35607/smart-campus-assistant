@@ -70,6 +70,37 @@ export interface StudySession {
   status: 'open' | 'full'
 }
 
+export interface OfficeHourSlot {
+  id: number
+  instructor_id: string
+  instructor_name: string
+  course_code: string
+  course_title: string
+  date: string
+  start: string
+  end: string
+  location: string
+  notes?: string
+  status: 'available' | 'booked'
+  student_id?: string | null
+}
+
+export interface OfficeHourAppointment extends OfficeHourSlot {
+  appointment_id: number
+  student_id: string
+  appointment_status?: 'booked' | 'cancelled'
+}
+
+export interface OfficeHourSlotFilters {
+  instructor_id?: string
+  course_code?: string
+}
+
+export interface OfficeHourAppointmentFilters {
+  student_id?: string
+  instructor_id?: string
+}
+
 export interface ExamStudyTask {
   id: number
   chapter: string
@@ -101,11 +132,174 @@ export interface ExamStudyPlanInput {
   chapters: { name: string; estimated_minutes: number }[]
 }
 
+export interface CourseworkItem {
+  id: number | string
+  student_id: string
+  title: string
+  course: string
+  due_at: string
+  notes: string | null
+  submit_url: string | null
+  completed: boolean
+  completed_at: string | null
+  due_group: 'today' | 'upcoming' | 'overdue' | 'later' | 'completed'
+}
+
+export interface CourseworkInput {
+  student_id: string
+  title: string
+  course: string
+  due_at: string
+  notes?: string
+  submit_url?: string
+}
+
+const courseworkStorageKey = (student_id: string) => `nebula-coursework-deadlines-v1:${encodeURIComponent(student_id)}`
+
+function localCoursework(student_id: string): CourseworkItem[] {
+  try {
+    const saved = localStorage.getItem(courseworkStorageKey(student_id))
+    if (saved) return JSON.parse(saved) as CourseworkItem[]
+  } catch {
+    // Keep the local demo usable when browser storage is unavailable.
+  }
+  return []
+}
+
+function saveLocalCoursework(student_id: string, items: CourseworkItem[]): void {
+  try {
+    localStorage.setItem(courseworkStorageKey(student_id), JSON.stringify(items))
+  } catch {
+    // The current browser session still holds the updated list.
+  }
+}
+
+function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {
+  if (item.completed) return 'completed'
+  const now = new Date()
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const tomorrow = new Date(today)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  const weekAfter = new Date(today)
+  weekAfter.setDate(weekAfter.getDate() + 8)
+  const deadline = new Date(item.due_at)
+  if (deadline < now) return 'overdue'
+  if (deadline < tomorrow) return 'today'
+  if (deadline < weekAfter) return 'upcoming'
+  return 'later'
+}
+
+function refreshLocalCoursework(student_id: string, items: CourseworkItem[]): CourseworkItem[] {
+  const refreshed = items.map((item) => ({ ...item, due_group: localDueGroup(item) }))
+  saveLocalCoursework(student_id, refreshed)
+  return refreshed
+}
+
+export async function listCoursework(
+  student_id: string, course = '', time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+): Promise<{ items: CourseworkItem[] }> {
+  if (isOffline) {
+    const items = refreshLocalCoursework(student_id, localCoursework(student_id))
+      .filter((item) => !course || item.course === course)
+      .sort((a, b) => a.due_at.localeCompare(b.due_at))
+    return { items }
+  }
+  const params = new URLSearchParams({ student_id, time_zone })
+  if (course) params.set('course', course)
+  return read(`/api/coursework?${params}`)
+}
+
+export async function createCoursework(fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
+  if (isOffline) {
+    const item: CourseworkItem = {
+      ...fields,
+      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      notes: fields.notes ?? null,
+      submit_url: fields.submit_url ?? null,
+      completed: false,
+      completed_at: null,
+      due_group: 'today',
+    }
+    const items = refreshLocalCoursework(fields.student_id, [...localCoursework(fields.student_id), item])
+    return { item: items.find((entry) => entry.id === item.id)! }
+  }
+  return request('/api/coursework', fields)
+}
+
+export async function updateCoursework(id: number | string, fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
+  if (isOffline) {
+    const items = localCoursework(fields.student_id).map((item) => item.id === id ? { ...item, ...fields } : item)
+    const updated = refreshLocalCoursework(fields.student_id, items).find((item) => item.id === id)
+    if (!updated) throw Error('未找到这项课程作业。')
+    return { item: updated }
+  }
+  return request(`/api/coursework/${id}`, fields, 'PATCH')
+}
+
+export async function setCourseworkCompletion(
+  id: number | string, student_id: string, completed: boolean,
+): Promise<{ item: CourseworkItem }> {
+  if (isOffline) {
+    const items = localCoursework(student_id).map((item) => item.id === id
+      ? { ...item, completed, completed_at: completed ? new Date().toISOString() : null }
+      : item)
+    const updated = refreshLocalCoursework(student_id, items).find((item) => item.id === id)
+    if (!updated) throw Error('未找到这项课程作业。')
+    return { item: updated }
+  }
+  return request(`/api/coursework/${id}/completion`, { student_id, completed }, 'PATCH')
+}
+
+export async function deleteCoursework(id: number | string, student_id: string): Promise<{ deleted: boolean }> {
+  if (isOffline) {
+    saveLocalCoursework(student_id, localCoursework(student_id).filter((item) => item.id !== id))
+    return { deleted: true }
+  }
+  const params = new URLSearchParams({ student_id })
+  return remove(`/api/coursework/${id}?${params}`)
+}
+
 export async function listStudySessions(student_id: string, query = ''): Promise<{ items: StudySession[] }> {
   if (isOffline) return demoListStudySessions(student_id, query, state)
   const params = new URLSearchParams({ student_id })
   if (query.trim()) params.set('query', query.trim())
   return read<{ items: StudySession[] }>(`/api/study-groups?${params}`)
+}
+
+export async function listOfficeHourSlots(filters: OfficeHourSlotFilters): Promise<{ items: OfficeHourSlot[] }> {
+  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
+  const params = new URLSearchParams()
+  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
+  if (filters.course_code) params.set('course_code', filters.course_code)
+  return read(`/api/office-hours/slots?${params}`)
+}
+
+export async function createOfficeHourSlot(fields: Fields): Promise<{ item: OfficeHourSlot }> {
+  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
+  return request('/api/office-hours/slots', fields)
+}
+
+export async function bookOfficeHourSlot(slotId: number, student_id: string): Promise<{ item: OfficeHourAppointment }> {
+  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
+  return request(`/api/office-hours/slots/${slotId}/book`, { student_id })
+}
+
+export async function listOfficeHourAppointments(
+  filters: OfficeHourAppointmentFilters,
+): Promise<{ items: OfficeHourAppointment[] }> {
+  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
+  const params = new URLSearchParams()
+  if (filters.student_id) params.set('student_id', filters.student_id)
+  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
+  return read(`/api/office-hours/appointments?${params}`)
+}
+
+export async function cancelOfficeHourAppointment(
+  appointmentId: number, student_id: string,
+): Promise<{ item: OfficeHourAppointment }> {
+  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
+  return request(`/api/office-hours/appointments/${appointmentId}/cancel`, { student_id })
 }
 
 export async function createStudySession(fields: Fields): Promise<{ item: StudySession }> {
