@@ -7,7 +7,8 @@
     "dev": "vite",
     "test": "vitest run --exclude 'e2e/**'",
     "test:browser": "playwright test",
-    "smoke:exam-itinerary": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-itinerary.spec.ts",
+    "smoke:exam-itinerary": "python3 ../scripts/smoke-exam-itinerary.py",
+    "smoke:exam-itinerary:playwright": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-itinerary.spec.ts",
     "smoke:exam-planner": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-study-planner.spec.ts",
     "smoke:mobile": "vitest run src/lost_found.smoke.test.ts",
     "build": "tsc --noEmit && vite build"

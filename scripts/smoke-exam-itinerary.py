@@ -86,7 +86,7 @@ def main():
         environment["CAMPUS_API_PORT"] = str(api_port)
         environment["CAMPUS_WEB_PORT"] = str(web_port)
         environment["PLAYWRIGHT_BROWSERS_PATH"] = ".playwright-cache"
-        subprocess.run(["npm", "run", "smoke:exam-itinerary"], cwd=WEB, env=environment, check=True)
+        subprocess.run(["npm", "run", "smoke:exam-itinerary:playwright"], cwd=WEB, env=environment, check=True)
         check_printed_pdf()
 
         for _ in range(40):
