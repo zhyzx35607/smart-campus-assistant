@@ -91,16 +91,6 @@ export interface ExamStudyPlan {
   appointment_status?: 'booked' | 'cancelled'
 }
 
-export interface OfficeHourSlotFilters {
-  instructor_id?: string
-  course_code?: string
-}
-
-export interface OfficeHourAppointmentFilters {
-  student_id?: string
-  instructor_id?: string
-}
-
 export interface ExamStudyTask {
   id: number
   chapter: string
@@ -265,41 +255,6 @@ export async function listStudySessions(student_id: string, query = ''): Promise
   const params = new URLSearchParams({ student_id })
   if (query.trim()) params.set('query', query.trim())
   return read<{ items: StudySession[] }>(`/api/study-groups?${params}`)
-}
-
-export async function listOfficeHourSlots(filters: OfficeHourSlotFilters): Promise<{ items: OfficeHourSlot[] }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  const params = new URLSearchParams()
-  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
-  if (filters.course_code) params.set('course_code', filters.course_code)
-  return read(`/api/office-hours/slots?${params}`)
-}
-
-export async function createOfficeHourSlot(fields: Fields): Promise<{ item: OfficeHourSlot }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request('/api/office-hours/slots', fields)
-}
-
-export async function bookOfficeHourSlot(slotId: number, student_id: string): Promise<{ item: OfficeHourAppointment }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request(`/api/office-hours/slots/${slotId}/book`, { student_id })
-}
-
-export async function listOfficeHourAppointments(
-  filters: OfficeHourAppointmentFilters,
-): Promise<{ items: OfficeHourAppointment[] }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  const params = new URLSearchParams()
-  if (filters.student_id) params.set('student_id', filters.student_id)
-  if (filters.instructor_id) params.set('instructor_id', filters.instructor_id)
-  return read(`/api/office-hours/appointments?${params}`)
-}
-
-export async function cancelOfficeHourAppointment(
-  appointmentId: number, student_id: string,
-): Promise<{ item: OfficeHourAppointment }> {
-  if (isOffline) throw Error('教师答疑功能需要连接校园助手后端。')
-  return request(`/api/office-hours/appointments/${appointmentId}/cancel`, { student_id })
 }
 
 export async function createStudySession(fields: Fields): Promise<{ item: StudySession }> {

@@ -900,10 +900,6 @@ async function show(section: string) {
   }
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
-  if (section === 'office-hours') {
-    if (officeView === 'student') await loadStudentOfficeHours()
-    else await loadInstructorOfficeHours()
-  }
   if (section === 'study-groups') await studyGroups()
   if (section === 'exam-review') await examReview.refresh()
   if (section === 'assignments') {
