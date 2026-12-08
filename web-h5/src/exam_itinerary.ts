@@ -105,6 +105,7 @@ export function mountExamItinerary(
   let owner = ''
   let editingId: number | string | null = null
   let busy = false
+  let refreshGeneration = 0
 
   homeRoot.innerHTML = `<div class="home-exam-heading"><div><h2>最近考试</h2><p>按你登记的个人考试信息显示。</p></div><button type="button" class="secondary" data-open-exams>管理考试</button></div>
     <div class="home-exam-next" aria-live="polite"></div>`
@@ -183,9 +184,10 @@ export function mountExamItinerary(
 
   const refresh = async () => {
     const currentOwner = student()
+    const generation = ++refreshGeneration
     owner = currentOwner
     const [itemsResult, coursesResult] = await Promise.allSettled([listExamItinerary(currentOwner), loadCourses(currentOwner)])
-    if (student() !== currentOwner || owner !== currentOwner) return
+    if (generation !== refreshGeneration || student() !== currentOwner || owner !== currentOwner) return
     if (itemsResult.status === 'fulfilled') items = itemsResult.value.items
     else {
       items = []
@@ -268,7 +270,7 @@ export function mountExamItinerary(
 
   managerRoot.addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-exam-edit], [data-exam-delete]')
-    if (!button || busy) return
+    if (!button) return
     const id = button.dataset.examEdit ?? button.dataset.examDelete
     const item = items.find((candidate) => String(candidate.id) === id)
     if (!item) return
@@ -297,6 +299,7 @@ export function mountExamItinerary(
       form.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
+    if (busy) return
     busy = true
     button.disabled = true
     try {
