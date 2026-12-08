@@ -31,6 +31,9 @@ def classify_deadline(
     if completed:
         return "completed"
 
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("当前时间必须包含时区偏移。")
+
     deadline = datetime.fromisoformat(due_at)
     if deadline.tzinfo is None or deadline.utcoffset() is None:
         raise ValueError("截止时间必须包含时区偏移。")

@@ -80,6 +80,8 @@ python3 scripts/smoke-coursework-deadlines.py
 
 以下命令与 GitHub Actions CI 执行的代码检查、测试、构建和考试行程冒烟验证一致。网页相关命令需在 `web-h5` 目录运行。
 
+个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入考试、检查冲突提示与首页展示、生成打印 PDF，并重启 API 验证数据持久化。
+
 ```bash
 python -m pip install -r server/requirements-dev.txt
 python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary

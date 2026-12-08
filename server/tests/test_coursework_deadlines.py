@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from fastapi.testclient import TestClient
 
 from server.main import create_app
@@ -37,6 +38,15 @@ def test_deadline_timezone_and_group_boundaries():
     assert classify_deadline("2026-12-08T01:59:00Z", now=now, time_zone=zone) == "overdue"
     assert classify_deadline("2026-12-15T16:00:00Z", now=now, time_zone=zone) == "later"
     assert classify_deadline("2026-12-08T01:59:00Z", now=now, time_zone=zone, completed=True) == "completed"
+
+
+def test_deadline_classification_requires_timezone_offsets():
+    zone = resolve_timezone("Asia/Shanghai")
+    aware_now = datetime(2026, 12, 8, 10, tzinfo=zone)
+    with pytest.raises(ValueError, match="当前时间必须包含时区偏移"):
+        classify_deadline("2026-12-08T11:00:00+00:00", now=datetime(2026, 12, 8, 10), time_zone=zone)
+    with pytest.raises(ValueError, match="截止时间必须包含时区偏移"):
+        classify_deadline("2026-12-08T11:00:00", now=aware_now, time_zone=zone)
 
 
 def test_coursework_crud_filter_completion_and_restart(client, tmp_path):
