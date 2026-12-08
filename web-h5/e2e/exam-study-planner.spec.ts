@@ -98,7 +98,7 @@ test('学生创建、完成并重排考试复习计划', async ({ page }) => {
   const pendingTaskId = await pendingInput.getAttribute('data-review-complete')
   const yesterday = localDateAfter(-1)
   const expired = await page.request.patch(
-    `http://127.0.0.1:8000/api/exam-study-plans/${firstPlanId}/tasks/${pendingTaskId}/date`,
+    `http://127.0.0.1:${process.env.CAMPUS_API_PORT ?? '8000'}/api/exam-study-plans/${firstPlanId}/tasks/${pendingTaskId}/date`,
     { data: { student_id: 'demo-001', scheduled_date: yesterday } },
   )
   expect(expired.ok()).toBe(true)

@@ -85,9 +85,9 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
     by_title: dict[str, list[dict[str, list[str]]]] = {}
     for event in events:
         by_title.setdefault(event["SUMMARY"][0], []).append(event)
-        if not any(key.startswith("DTSTART;TZID=Asia/Shanghai:") for key in event):
+        if not any(key == "DTSTART;TZID=Asia/Shanghai" for key in event):
             raise RuntimeError("课程 DTSTART 缺少 Asia/Shanghai 时区。")
-        if not any(key.startswith("DTEND;TZID=Asia/Shanghai:") for key in event):
+        if not any(key == "DTEND;TZID=Asia/Shanghai" for key in event):
             raise RuntimeError("课程 DTEND 缺少 Asia/Shanghai 时区。")
 
     def dated(title: str, date_value: str) -> dict[str, list[str]] | None:

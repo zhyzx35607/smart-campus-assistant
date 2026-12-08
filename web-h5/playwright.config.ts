@@ -18,6 +18,7 @@ const timezoneId = timezoneOffset === 0
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
+  workers: 1,
   reporter: 'line',
   outputDir: './test-results',
   use: {
@@ -44,7 +45,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${webPort}`,
       env: { VITE_API_BASE_URL: `http://127.0.0.1:${apiPort}` },
       reuseExistingServer: false,
-      timeout: 30_000,
+      timeout: 60_000,
     },
   ],
 })

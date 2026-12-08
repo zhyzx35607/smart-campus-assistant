@@ -26,9 +26,9 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
   const reminder = page.locator('#ct-reminder')
   await expect(reminder).toBeVisible()
   await expect(reminder.locator('option')).toHaveCount(3)
-  await expect(reminder.locator('option').nth(0)).toHaveValue('0')
-  await expect(reminder.locator('option').nth(1)).toHaveValue('10')
-  await expect(reminder.locator('option').nth(2)).toHaveValue('30')
+  await expect(reminder.locator('option').nth(0)).toHaveAttribute('value', '0')
+  await expect(reminder.locator('option').nth(1)).toHaveAttribute('value', '10')
+  await expect(reminder.locator('option').nth(2)).toHaveAttribute('value', '30')
   await reminder.selectOption('30')
 
   const exportResponsePromise = page.waitForResponse((response) => {

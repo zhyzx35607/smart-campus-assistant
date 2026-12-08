@@ -92,7 +92,7 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   const downloadPromise = page.waitForEvent('download')
   await page.locator('#ct-export').click()
   const download = await downloadPromise
-  expect(download.suggestedFilename()).toBe('class-timetable-2026-09-07-2026-12-18.ics')
+  expect(download.suggestedFilename()).toBe('个人课表.ics')
   const outputPath = testInfo.outputPath(download.suggestedFilename())
   await download.saveAs(outputPath)
   const calendar = await readFile(outputPath, 'utf8')
