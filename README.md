@@ -78,6 +78,8 @@ npm --prefix web-h5 ci
 
 运行 CI 使用的后端与前端检查：
 
+个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入考试、检查冲突提示与首页展示、生成打印 PDF，并重启 API 验证数据持久化。
+
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
 python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary
