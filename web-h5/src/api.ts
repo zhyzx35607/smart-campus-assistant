@@ -70,7 +70,7 @@ export interface StudySession {
   status: 'open' | 'full'
 }
 
-export interface OfficeHourSlot {
+export interface ExamStudyTask {
   id: number
   instructor_id: string
   instructor_name: string
@@ -85,8 +85,8 @@ export interface OfficeHourSlot {
   student_id?: string | null
 }
 
-export interface OfficeHourAppointment extends OfficeHourSlot {
-  appointment_id: number
+export interface ExamStudyPlan {
+  id: number
   student_id: string
   appointment_status?: 'booked' | 'cancelled'
 }

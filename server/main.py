@@ -32,8 +32,6 @@ from .models import (
     LostFoundCreate,
     LostFoundSearch,
     LostHandoff,
-    OfficeHourActor,
-    OfficeHourSlotCreate,
     Post,
     StudySessionCreate,
     StudySessionMember,
@@ -303,42 +301,6 @@ def create_app(db_path=None, provider=None):
     def study_group_leave(session_id: int, args: StudySessionMember):
         with store.connection(write=True) as db:
             return study_groups.leave_session(db, session_id, args.student_id)
-
-    @application.get("/api/office-hours/slots")
-    def office_hour_slots(
-        instructor_id: str | None = Query(default=None, min_length=1, max_length=32,
-                                           pattern=r"^[A-Za-z0-9_-]+$"),
-        course_code: str | None = Query(default=None, min_length=1, max_length=100),
-    ):
-        with store.connection() as db:
-            return office_hours.list_slots(db, instructor_id, course_code)
-
-    @application.post("/api/office-hours/slots", status_code=201)
-    def office_hour_slot_create(args: OfficeHourSlotCreate):
-        with store.connection(write=True) as db:
-            return office_hours.publish_slot(db, args)
-
-    @application.post("/api/office-hours/slots/{slot_id}/book", status_code=201)
-    def office_hour_slot_book(slot_id: int, args: OfficeHourActor):
-        with store.connection(write=True) as db:
-            return office_hours.book_slot(db, slot_id, args.student_id)
-
-    @application.get("/api/office-hours/appointments")
-    def office_hour_appointments(
-        student_id: str | None = Query(default=None, min_length=1, max_length=32,
-                                       pattern=r"^[A-Za-z0-9_-]+$"),
-        instructor_id: str | None = Query(default=None, min_length=1, max_length=32,
-                                           pattern=r"^[A-Za-z0-9_-]+$"),
-    ):
-        if bool(student_id) == bool(instructor_id):
-            raise HTTPException(422, detail="Provide exactly one of student_id or instructor_id.")
-        with store.connection() as db:
-            return office_hours.list_appointments(db, student_id=student_id, instructor_id=instructor_id)
-
-    @application.post("/api/office-hours/appointments/{appointment_id}/cancel")
-    def office_hour_appointment_cancel(appointment_id: int, args: OfficeHourActor):
-        with store.connection(write=True) as db:
-            return office_hours.cancel_appointment(db, appointment_id, args.student_id)
 
     return application
 

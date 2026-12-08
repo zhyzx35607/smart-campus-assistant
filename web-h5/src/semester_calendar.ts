@@ -5,8 +5,6 @@ export interface CalendarMeeting {
   start: string
   end: string
   room: string
-  teacher?: string
-  detailsUrl?: string
   weeks: number[] | null
   parity?: 'odd' | 'even' | null
 }
@@ -22,10 +20,7 @@ export interface ColumnMapping {
   start: string
   end: string
   room: string
-  teacher?: string
-  detailsUrl?: string
   weeks: string
-  meetingId?: string
 }
 
 export interface SemesterOptions {
@@ -77,19 +72,6 @@ export function parseCsv(source: string): string[][] {
 
 const timeIsValid = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
 
-export function validateCourseDetailsUrl(value: string): void {
-  if (!value.trim()) return
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch {
-    throw new Error('课程详情链接必须是完整网址。')
-  }
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error('课程详情链接必须以 http:// 或 https:// 开头。')
-  }
-}
-
 const weekdayNames: Record<string, number> = {
   mon: 1, monday: 1, '星期一': 1, '周一': 1,
   tue: 2, tues: 2, tuesday: 2, '星期二': 2, '周二': 2,
@@ -125,14 +107,13 @@ function parseWeekSelection(value: string, rowNumber: number): { weeks: number[]
 export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): CalendarMeeting[] {
   const headers = rows[0]
   const indexes = Object.fromEntries(
-    (['course', 'weekday', 'start', 'end', 'room', 'teacher', 'detailsUrl', 'weeks', 'meetingId'] as const)
-      .map((key) => [key, mapping[key] ? headers.indexOf(mapping[key]!) : -1]),
+    (Object.keys(mapping) as (keyof ColumnMapping)[])
+      .map((key) => [key, mapping[key] ? headers.indexOf(mapping[key]) : -1]),
   ) as Record<keyof ColumnMapping, number>
   for (const key of ['course', 'weekday', 'start', 'end', 'room'] as const) {
     if (indexes[key] < 0) throw new Error(`请为${{ course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室' }[key]}选择 CSV 列。`)
   }
 
-  const seenIds = new Set<string>()
   return rows.slice(1).map((cells, index) => {
     const rowNumber = index + 2
     const value = (key: keyof ColumnMapping) => indexes[key] < 0 ? '' : (cells[indexes[key]] ?? '').trim()
@@ -143,46 +124,17 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): Cale
     if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) throw new Error(`第 ${rowNumber} 行星期请填写 1 到 7 或有效的星期名称。`)
     if (!timeIsValid(start) || !timeIsValid(end) || start >= end) throw new Error(`第 ${rowNumber} 行需要有效时间，且结束时间晚于开始时间。`)
     if (!course) throw new Error(`第 ${rowNumber} 行缺少课程名称。`)
-    const detailsUrl = value('detailsUrl')
-    if (detailsUrl) {
-      let parsedUrl: URL
-      try {
-        parsedUrl = new URL(detailsUrl)
-      } catch {
-        throw new Error(`第 ${rowNumber} 行课程详情链接必须是完整的网址。`)
-      }
-      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        throw new Error(`第 ${rowNumber} 行课程详情链接必须以 http:// 或 https:// 开头。`)
-      }
-    }
     const selection = parseWeekSelection(value('weeks'), rowNumber)
-    const meetingId = value('meetingId') || stableMeetingId(course, weekday, start, end, value('room'))
-    if (seenIds.has(meetingId)) throw new Error(`第 ${rowNumber} 行课程编号“${meetingId}”重复。`)
-    seenIds.add(meetingId)
     return {
-      id: meetingId,
+      id: `meeting-${index + 1}`,
       course,
       weekday,
       start,
       end,
       room: value('room'),
-      teacher: value('teacher'),
-      detailsUrl,
       ...selection,
     }
   })
-}
-
-function stableHash(value: string): string {
-  let hash = 14_695_981_039_346_656_037n
-  for (const byte of new TextEncoder().encode(value)) {
-    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 1_099_511_628_211n)
-  }
-  return hash.toString(16).padStart(16, '0')
-}
-
-function stableMeetingId(course: string, weekday: number, start: string, end: string, room: string): string {
-  return `meeting-${stableHash([course, weekday, start, end, room].join('\0'))}`
 }
 
 function addDays(date: string, days: number): string {
@@ -356,25 +308,20 @@ export function exportSemesterCalendar(
   validateSemesterOptions(options)
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula University//Class Calendar//EN',
-    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:个人课程表',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Class timetable',
     `X-WR-TIMEZONE:${escapeIcs(options.timeZone)}`,
     ...vtimezoneLines(options),
   ]
   for (const event of occurrences) {
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${stableHash(`${event.id}\0${event.date}`)}@smart-campus-assistant`,
+      `UID:${escapeIcs(`${event.id}-${event.date}`)}@smart-campus-assistant`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}`,
       `DTSTART;TZID=${options.timeZone}:${localDateTime(event.date, event.start)}`,
       `DTEND;TZID=${options.timeZone}:${localDateTime(event.date, event.end)}`,
       `SUMMARY:${escapeIcs(event.course)}`,
     )
     if (event.room) lines.push(`LOCATION:${escapeIcs(event.room)}`)
-    if (event.teacher) lines.push(`DESCRIPTION:${escapeIcs(`教师：${event.teacher}`)}`)
-    if (event.detailsUrl) {
-      validateCourseDetailsUrl(event.detailsUrl)
-      lines.push(`URL:${new URL(event.detailsUrl).href}`)
-    }
     lines.push('END:VEVENT')
   }
   lines.push('END:VCALENDAR')

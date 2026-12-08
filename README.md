@@ -1,32 +1,23 @@
-# 星云大学校园助手
+# 星云大学 · Nebula University
 
 Smart Campus Assistant v2.0 是一个虚构大学的开源校园服务平台。浏览器演示包含政策问答、课表和考试查询、按考试日期安排复习任务、每周自习规划、作业日程、空教室筛选、研讨间预约、失物招领和二手教材交换。学生可勾选每日复习进度，并在漏做后重新安排未完成任务。微信小程序可连接同一后端，也可独立体验本地问答。项目内的政策、人员、地点与演示记录均为虚构。
 
-[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [英文文档](README.en.md) · [个人课表与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
+[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [English documentation](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
-## 快速启动浏览器版
+## 浏览器与微信小程序
 
-需要 Node.js 22。执行以下命令后，在终端显示的本地地址打开校园助手。
+- H5 打开即可操作，无须登录、API 或模型密钥。离线预约及失物招领数据保存在当前浏览器。
+- 本地开发 H5 时，在 `web-h5` 执行 `npm ci` 和 `npm run dev`。
+- 在微信开发者工具中导入仓库根目录，使用公开配置的 `touristappid`。默认使用离线资料。在开发者工具的调试控制台执行 `wx.setStorageSync('campusApiBase', 'http://localhost:8000')` 后重新打开聊天页即可连接本地 API。开发工具可为本地联调关闭域名校验。真机需配置受信任的 HTTPS 请求域名。移除该存储项即可回到离线模式。聊天服务使用固定的演示学号。
+- 学生可从个人中心打开“课表与手机日历”，导入 CSV、检查单双周和假期/考试例外，并下载带时区的整学期 `.ics`。课表保存在当前浏览器存储中；微信小程序发布方需将 GitHub Pages 域名加入 web-view 业务域名。
 
-```bash
-cd web-h5
-npm ci
-npm run dev
-```
+## 学生端考试复习计划
 
-浏览器版的演示功能无需登录、后端或模型密钥。离线预约和失物招领记录保存在当前浏览器中。
+启动 API 和 H5 后，在页面顶部输入演示学号 `demo-001`，打开“考试复习”。从个人课程列表选择课程，填写考试日期、复习章节及各章节预计分钟数，再填写每周星期一至星期日每天可用于复习的分钟数并创建计划。系统按考试日期前的可用时间分配任务，同时显示每日总时长。如果时间不够，计划会保留未安排任务并显示缺口，学生可移除未完成任务或增加每周可用时间后重新安排。
 
-## 个人课表与手机日历
+例如，为“数据素养”期末考试（2027-01-15）创建计划，填写“数据采集与清洗”60 分钟、“数据分析”90 分钟、“可视化表达”90 分钟和“数据伦理”120 分钟，并按自己的安排填写一周七天的可用时长。创建后，首页的“今日复习”会列出当天任务。完成一项后勾选对应任务，进度会保存。某项任务过期未完成时，打开该计划并选择“重排未完成任务”，系统会保留已完成记录，只重新安排剩余任务；也可直接修改单项任务日期。刷新页面后可继续查看计划和完成状态。需要为另一门个人课程安排考试时，可重复创建独立计划。
 
-在页面导航中打开“我的课表”，导入 CSV 或手动维护课程，设置学期日期、教学周数和校区时区。预览会按教学周、单双周和例外日期展开具体上课日期，并列出同日时间重叠的课程，不会自动删除或修改原课表。可按单门课程或整学期下载标准 `.ics` 文件，文件包含课程名称、教室、教师和课程详情链接，可导入手机或桌面日历。课表保存在当前浏览器中。仓库提供包含单双周与一次撞课的虚构学期样例和端到端冒烟脚本：
-
-```bash
-python3 scripts/smoke_course_calendar.py
-```
-
-也可运行 `python3 -m smart_campus_assistant.class_timetable --help` 查看简体中文命令行说明。
-
-微信小程序发布方需将 GitHub Pages 域名加入 `web-view` 业务域名。
+复习计划保存在后端数据中，与每周课表及手机日历导出数据分开。此功能不会将复习任务写入 `.ics` 课表日历，也不依赖额外的通知或日历同步服务。
 
 ## 学生端考试复习计划
 
@@ -44,22 +35,16 @@ python3 scripts/smoke_course_calendar.py
 
 ## 启动后端
 
-需要 Python 3.12 和支持 FTS5 的 SQLite，标准 Python Docker 镜像已包含 FTS5。
+需要 Python 3.12 和支持 FTS5 的 SQLite（标准 Python Docker 镜像已包含）。
 
 ```bash
-python3 -m pip install -r server/requirements-dev.txt
-python3 -m uvicorn server.main:app
+python -m pip install -r server/requirements-dev.txt
+python -m uvicorn server.main:app
 ```
 
-也可使用 Docker Compose 启动：
+也可运行 `docker compose up --build -d`。Compose 将数据库保存在命名卷中，默认使用 8000 端口。结束体验时运行 `docker compose down --remove-orphans`。
 
-```bash
-docker compose up --build -d
-```
-
-Compose 默认使用 8000 端口，并将数据库保存在命名卷中。体验结束后运行 `docker compose down --remove-orphans`。
-
-启动后可访问 [OpenAPI 文档](http://localhost:8000/docs)，或发送一条示例查询：
+运行后可访问 [OpenAPI 文档](http://localhost:8000/docs)。以下示例使用公开的演示学号。
 
 ```bash
 curl http://localhost:8000/api/chat -H 'Content-Type: application/json' \
@@ -111,4 +96,6 @@ python3 scripts/smoke-coursework-deadlines.py
 
 维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
 
-[MIT 许可证](LICENSE)
+维护者在仓库 **Settings → Pages → Build and deployment** 中将来源选择为 **GitHub Actions**。通过全部 CI 检查的 `main` 推送会自动部署 H5。
+
+[MIT License](LICENSE)
