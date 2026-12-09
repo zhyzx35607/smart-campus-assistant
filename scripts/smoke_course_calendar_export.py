@@ -147,7 +147,7 @@ def main() -> None:
     environment = os.environ.copy()
     environment["CAMPUS_API_PORT"] = str(api_port)
     environment["CAMPUS_WEB_PORT"] = str(web_port)
-    with tempfile.TemporaryDirectory(prefix="course-calendar-smoke-") as directory:
+    with tempfile.TemporaryDirectory(prefix=".tmp-course-calendar-smoke-", dir=ROOT) as directory:
         output = Path(directory)
         environment["PLAYWRIGHT_BROWSERS_PATH"] = str(output / "playwright-browsers")
         environment["CAMPUS_DB_PATH"] = str(output / "campus.sqlite3")

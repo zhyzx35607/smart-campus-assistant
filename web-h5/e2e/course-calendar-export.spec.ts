@@ -31,13 +31,15 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
   await expect(reminder.locator('option').nth(2)).toHaveAttribute('value', '30')
   await reminder.selectOption('30')
 
+  const exportButton = page.locator('#ct-export')
+  await expect(exportButton).toBeEnabled()
   const exportResponsePromise = page.waitForResponse((response) => {
     const url = new URL(response.url())
     return url.pathname === '/api/course-calendar/export'
       && response.request().method() === 'POST'
   })
   const downloadPromise = page.waitForEvent('download')
-  await page.locator('#ct-export').click()
+  await exportButton.click()
   const [exportResponse, download] = await Promise.all([exportResponsePromise, downloadPromise])
   expect(exportResponse.ok()).toBeTruthy()
   expect(exportResponse.headers()['content-type']).toMatch(/^text\/calendar(?:;|$)/i)
