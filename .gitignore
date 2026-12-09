@@ -8,6 +8,7 @@ build/
 web-h5/test-results/
 web-h5/playwright-report/
 web-h5/.playwright-cache/
+.factory-playwright-cache/
 
 # IDE
 .idea/
