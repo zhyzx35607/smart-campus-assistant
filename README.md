@@ -15,10 +15,12 @@
 
 ## 安装与运行
 
-需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。先在仓库根目录安装依赖：
+需要 Python 3.12、Node.js 22 和支持 FTS5 的 SQLite。建议把 Python 环境放在临时目录，避免把虚拟环境写进仓库：
 
 ```bash
-python3 -m pip install -r server/requirements.txt
+python3 -m venv "${TMPDIR:-/tmp}/venv"
+source "${TMPDIR:-/tmp}/venv/bin/activate"
+python -m pip install -r server/requirements.txt
 npm --prefix web-h5 ci
 ```
 
@@ -85,7 +87,7 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 
 导入的日历是下载时课表的一份快照，不会随课表修改自动更新。再次导入同一学期文件时，日历应用可能新增重复事件。建议先为课程单独建立日历，课表更新后删除旧日历或旧事件，再导入新文件。
 
-安装项目依赖后，可运行 `python3 scripts/smoke_course_calendar_export.py`，通过真实学生课表页面下载 ICS，并自动核对单双周、指定周次、跨月日期、停课、调课、课程时间地点、时区和提醒设置。
+安装项目依赖后，可运行 `python scripts/smoke_course_calendar_export.py`，通过真实学生课表页面下载 ICS，并自动核对单双周、指定周次、跨月日期、停课、调课、课程时间地点、时区和提醒设置。
 
 ## 后端接口与配置
 
@@ -101,27 +103,27 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 
 ## 检查
 
-按代码块中的目录切换顺序运行本地检查，可完成 GitHub Actions CI 中的 Python 检查、课表导出测试、网页测试、构建和真实入口冒烟验证。
+以下命令与 `.github/workflows/ci.yml` 中的后端、小程序和网页检查保持一致，也会运行真实课表页面的 ICS 下载冒烟验证。先激活安装依赖时创建的虚拟环境。
 
 个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入考试、检查冲突提示与首页展示、生成打印 PDF，并重启 API 验证数据持久化。
 
 ```bash
-python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export
-python3 -m pytest -q server/tests
-python3 -m pytest -q tests/test_textbook_exchange.py
-python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
-python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
-python3 -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
+python -m pip install -r server/requirements-dev.txt
+python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export
+python -m pytest -q server/tests
+python -m pytest -q tests/test_textbook_exchange.py
+python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
+python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+python -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
 npm ci
 npm run typecheck
-python3 -m pip install -r server/requirements.txt
+python -m pip install -r server/requirements.txt
 cd web-h5
 npm ci
 npm test
 npm run build
 cd ..
-python3 scripts/smoke_course_calendar_export.py
+python scripts/smoke_course_calendar_export.py
 cd web-h5
 npm run smoke:exam-itinerary
 npm run smoke:coursework-deadlines
