@@ -166,6 +166,25 @@ def _moved_event(course: Mapping, adjustment: Mapping, semester_start: date, sem
     return _event(replacement, new_day)
 
 
+def _validate_adjustments(adjustments: Iterable[Mapping]) -> None:
+    for adjustment in adjustments:
+        action = _field(adjustment, "action")
+        if action not in {"cancel", "move", "add"}:
+            raise ValueError("调课 action 必须是 cancel、move 或 add。")
+        if action in {"cancel", "move"}:
+            original_date = _field(adjustment, "original_date", "from_date")
+            if original_date is None:
+                raise ValueError("停课或调课记录需要填写原上课日期。")
+            _as_date(original_date, "调课原日期")
+            if _field(adjustment, "schedule_id", "course_id", "title", "course", "course_name") is None:
+                raise ValueError("停课或调课记录需要包含课程标识。")
+        if action in {"move", "add"}:
+            new_date = _field(adjustment, "date", "new_date")
+            if new_date is None:
+                raise ValueError("调课或补课记录需要填写上课日期。")
+            _as_date(new_date, "调课日期" if action == "move" else "补课日期")
+
+
 def expand_course_events(
     courses: Iterable[Mapping],
     semester_start: date | str,
@@ -184,6 +203,7 @@ def expand_course_events(
 
     source_courses = [_record(course) for course in courses]
     exceptions = [_record(adjustment) for adjustment in adjustments]
+    _validate_adjustments(exceptions)
     events: list[CalendarEvent] = []
 
     for course in source_courses:
@@ -225,10 +245,8 @@ def expand_course_events(
             day = _as_date(_field(item, "date", "new_date"), "补课日期")
             if first <= day <= last:
                 events.append(_event(item, day))
-        elif action not in {"cancel", "move"}:
-            raise ValueError("调课 action 必须是 cancel、move 或 add。")
-
-    return sorted(events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
+    unique_events = dict.fromkeys(events)
+    return sorted(unique_events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
 
 
 def build_course_calendar_ics(

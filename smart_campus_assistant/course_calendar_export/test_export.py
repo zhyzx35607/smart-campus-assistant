@@ -1,5 +1,12 @@
 """个人课表按教学周展开和日历序列化。"""
 
+import pytest
+
+from smart_campus_assistant.class_timetable.timetable import (
+    ClassMeeting,
+    build_ics,
+    expand_timetable,
+)
 from smart_campus_assistant.course_calendar_export import (
     build_course_calendar_ics,
     expand_course_events,
@@ -67,3 +74,68 @@ def test_calendar_uses_semester_timezone_and_selected_reminder():
     assert "DTEND;TZID=Asia/Shanghai:20260907T103000\r\n" in content
     assert "LOCATION:星轨教学楼 101\r\n" in content
     assert "TRIGGER:-PT30M\r\n" in content
+
+
+def test_event_uid_stays_stable_when_an_earlier_event_is_added():
+    original_events = expand_timetable(
+        [ClassMeeting("数据素养", 1, "09:00", "10:30")],
+        "2026-09-07",
+        "2026-09-07",
+    )
+    original = build_ics(original_events, "Asia/Shanghai")
+    with_earlier_class = build_ics(
+        expand_timetable(
+            [
+                ClassMeeting("数据素养", 1, "09:00", "10:30"),
+                ClassMeeting("新加课程", 1, "08:00", "08:45"),
+            ],
+            "2026-09-07",
+            "2026-09-07",
+        ),
+        "Asia/Shanghai",
+    )
+
+    def course_uid(content, title):
+        event = next(
+            block
+            for block in content.split("BEGIN:VEVENT\r\n")[1:]
+            if f"SUMMARY:{title}\r\n" in block
+        )
+        return next(line[4:] for line in event.split("\r\n") if line.startswith("UID:"))
+
+    assert course_uid(original, "数据素养") == course_uid(with_earlier_class, "数据素养")
+
+
+def test_adjustments_need_an_original_date():
+    with pytest.raises(ValueError, match="原上课日期"):
+        expand_course_events(
+            _courses(),
+            "2026-09-07",
+            "2026-10-16",
+            [{"schedule_id": "weekly", "action": "cancel"}],
+        )
+
+
+def test_identical_moved_event_is_deduplicated_but_other_time_is_kept():
+    events = expand_course_events(
+        [_courses()[0]],
+        "2026-09-07",
+        "2026-10-19",
+        [
+            {"schedule_id": "weekly", "action": "move", "original_date": "2026-10-05", "date": "2026-10-12"},
+            {
+                "schedule_id": "weekly",
+                "action": "move",
+                "original_date": "2026-10-19",
+                "date": "2026-10-12",
+                "start": "11:00",
+                "end": "12:00",
+            },
+        ],
+    )
+    same_day = [event for event in events if event.date.isoformat() == "2026-10-12"]
+
+    assert [(event.start, event.end) for event in same_day] == [
+        ("09:00", "10:30"),
+        ("11:00", "12:00"),
+    ]

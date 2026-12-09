@@ -309,12 +309,12 @@ def build_ics(
             f"TZOFFSETTO:{_offset(offset)}", f"TZNAME:{_escape(probe.tzname() or time_zone)}", "END:STANDARD",
         ])
     lines.append("END:VTIMEZONE")
-    for index, event in enumerate(items):
+    for event in items:
         meeting = ClassMeeting(event.course, event.date.isoweekday(), event.start, event.end, event.room)
         _validate_meeting(meeting)
         start = datetime.combine(event.date, time.fromisoformat(event.start), tzinfo=zone)
         end = datetime.combine(event.date, time.fromisoformat(event.end), tzinfo=zone)
-        key = "\0".join((str(index), event.date.isoformat(), event.start, event.end, event.course, event.room))
+        key = f"{event.date.isoformat()}\0{event.start}\0{event.end}\0{event.course}\0{event.room}"
         uid = hashlib.sha256(key.encode("utf-8")).hexdigest()
         lines.extend([
             "BEGIN:VEVENT", f"UID:{uid}@smart-campus-assistant", f"DTSTAMP:{now}",
