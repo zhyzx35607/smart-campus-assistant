@@ -15,6 +15,13 @@
         <text class="voice-quick-icon">🎤</text>
         <text class="voice-quick-text">语音提问</text>
       </view>
+      <view class="room-finder-entry" bindtap="goToRoomFinder">
+        <view class="room-finder-entry-copy">
+          <text class="room-finder-entry-title">查找空闲教室</text>
+          <text class="room-finder-entry-desc">按日期和时段找个自习位置</text>
+        </view>
+        <text class="room-finder-entry-arrow">›</text>
+      </view>
       <view class="hot-tags" wx:if="{{hotSearches.length > 0}}">
         <text class="hot-label">热搜：</text>
         <scroll-view scroll-x class="tag-scroll" enhanced show-scrollbar="{{false}}">

@@ -18,6 +18,10 @@ export interface ToolReply {
   item?: Row
   rooms?: Row[]
   matches?: Row[]
+  date?: string
+  start?: string
+  end?: string
+  conflicts?: Row[]
   answer?: string
   citations?: Citation[]
 }
@@ -48,15 +52,19 @@ export function policy(query: string): ChatReply {
 }
 
 const schedules = [
-  { id: 1, student_id: 'demo-001', weekday: 1, kind: 'course', title: '计算思维', start: '09:00', end: '10:30', location: '星辰教学楼 A101' },
-  { id: 2, student_id: 'demo-001', weekday: 3, kind: 'course', title: '数字媒介与社会', start: '14:00', end: '15:30', location: '极光教学楼 B201' },
-  { id: 3, student_id: 'demo-001', weekday: 5, kind: 'exam', title: '高等数学', start: '10:00', end: '12:00', location: '星辰教学楼 A203' },
+  { id: 1, student_id: 'demo-001', weekday: 1, kind: 'course', title: '数据素养', classroom_id: 'orbit-101', start: '09:00', end: '10:30', location: '星轨教学楼 101' },
+  { id: 2, student_id: 'demo-001', weekday: 2, kind: 'course', title: '数字叙事', classroom_id: 'light-302', start: '13:00', end: '14:30', location: '晨光教学楼 302' },
+  { id: 3, student_id: 'demo-001', weekday: 3, kind: 'course', title: '星图设计', classroom_id: 'orbit-204', start: '14:00', end: '15:30', location: '星轨教学楼 204' },
+  { id: 4, student_id: 'demo-001', weekday: 5, kind: 'course', title: '协作写作', classroom_id: 'light-201', start: '10:00', end: '11:30', location: '晨光教学楼 201' },
+  { id: 5, student_id: 'demo-001', weekday: 5, kind: 'exam', title: '数据素养期末考', classroom_id: 'light-302', start: '10:00', end: '11:30', location: '晨光教学楼 302' },
+  { id: 6, student_id: 'demo-002', weekday: 2, kind: 'course', title: '校园生态', classroom_id: 'light-201', start: '13:30', end: '15:00', location: '晨光教学楼 201' },
 ]
 
 const classrooms = [
-  { id: 'A101', building: '星辰教学楼', capacity: 35, occupied_day: 1, start: '09:00', end: '10:30' },
-  { id: 'A203', building: '星辰教学楼', capacity: 65, occupied_day: 5, start: '10:00', end: '12:00' },
-  { id: 'B201', building: '极光教学楼', capacity: 80, occupied_day: 3, start: '14:00', end: '15:30' },
+  { id: 'orbit-101', name: '101', building: '星轨教学楼', capacity: 28, campus: '星轨校区', room_type: '普通教室' },
+  { id: 'orbit-204', name: '204', building: '星轨教学楼', capacity: 48, campus: '星轨校区', room_type: '阶梯教室' },
+  { id: 'light-201', name: '201', building: '晨光教学楼', capacity: 60, campus: '晨光校区', room_type: '普通教室' },
+  { id: 'light-302', name: '302', building: '晨光教学楼', capacity: 36, campus: '晨光校区', room_type: '阶梯教室' },
 ]
 
 const rooms = [
@@ -76,9 +84,13 @@ function localDateTime(daysAgo = 0) {
   return date.toISOString().slice(0, 16)
 }
 
-const weekNumber = (date: string) => new Date(date + 'T12:00:00').getDay() || 7
+const weekNumber = (date: string) => new Date(date + 'T12:00:00Z').getUTCDay() || 7
 export const overlaps = (firstStart: string, firstEnd: string, secondStart: string, secondEnd: string) =>
   firstStart < secondEnd && secondStart < firstEnd
+
+function occursOn(schedule: { weekday?: number; date?: string }, date: string): boolean {
+  return schedule.date ? schedule.date === date : schedule.weekday === weekNumber(date)
+}
 
 function required(value?: string | number): string {
   if (value === undefined || !String(value).trim()) throw Error('请填写必填字段。')
@@ -392,10 +404,31 @@ export function demoTool(name: string, fields: Fields, state: DemoState): ToolRe
         (!fields.weekday || Number(fields.weekday) === item.weekday) && (!fields.kind || item.kind === fields.kind)) }
     case 'find_empty_classrooms': {
       const { date, start, end } = dateRange(fields)
-      return { items: classrooms.filter((room) => (!fields.building || room.building.includes(String(fields.building))) &&
-        room.capacity >= Number(fields.capacity || 0) &&
-        (room.occupied_day !== weekNumber(date) || !overlaps(start, end, room.start, room.end)),
-      ).map(({ id, building, capacity }) => ({ id, building, capacity, date, start, end })) }
+      const ownCourses = schedules.filter((course) => course.student_id === fields.student_id &&
+        course.kind === 'course' && occursOn(course, date))
+      const conflicts = ownCourses.filter((course) => overlaps(start, end, course.start, course.end))
+      if (conflicts.length) {
+        return {
+          date, start, end,
+          conflicts: conflicts.map(({ title, location, start: courseStart, end: courseEnd }) => ({
+            title, date, start: courseStart, end: courseEnd, location,
+          })),
+          items: [],
+        }
+      }
+      const selectedCampus = String(fields.campus || '').trim().toLocaleLowerCase()
+      const selectedType = String(fields.room_type || '').trim().toLocaleLowerCase()
+      const selectedBuilding = String(fields.building || '').trim().toLocaleLowerCase()
+      const items = classrooms.filter((room) => (!selectedCampus || room.campus.toLocaleLowerCase() === selectedCampus) &&
+        (!selectedType || room.room_type.toLocaleLowerCase() === selectedType) &&
+        (!selectedBuilding || room.building.toLocaleLowerCase() === selectedBuilding) &&
+        !schedules.some((schedule) => schedule.classroom_id === room.id && occursOn(schedule, date) &&
+          overlaps(start, end, schedule.start, schedule.end)),
+      ).map((room) => ({
+        ...room, location: `${room.building} ${room.name}`, available_date: date,
+        available_from: start, available_until: end,
+      }))
+      return { date, start, end, conflicts: [], items }
     }
     case 'book_study_room':
       return manageBooking(fields, state)

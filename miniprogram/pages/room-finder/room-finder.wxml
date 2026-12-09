@@ -1,0 +1,75 @@
+<view class="page">
+  <view class="intro">
+    <text class="title">按空闲时间找教室</text>
+    <text class="description">选择日期和时段，自动避开你的课程安排。</text>
+  </view>
+
+  <view class="search-card">
+    <view class="field-row">
+      <text class="field-label">日期</text>
+      <picker mode="date" value="{{date}}" bindchange="onDateChange">
+        <view class="field-value">{{date}}<text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <view class="field-row time-row">
+      <text class="field-label">空闲时段</text>
+      <view class="time-fields">
+        <picker mode="time" value="{{startTime}}" bindchange="onStartTimeChange">
+          <view class="time-value">{{startTime}}</view>
+        </picker>
+        <text class="time-separator">至</text>
+        <picker mode="time" value="{{endTime}}" bindchange="onEndTimeChange">
+          <view class="time-value">{{endTime}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="field-row">
+      <text class="field-label">校区</text>
+      <picker mode="selector" range="{{campuses}}" value="{{campusIndex}}" bindchange="onCampusChange">
+        <view class="field-value">{{campuses[campusIndex]}}<text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <view class="field-row last-field">
+      <text class="field-label">教室类型</text>
+      <picker mode="selector" range="{{roomTypes}}" value="{{roomTypeIndex}}" bindchange="onRoomTypeChange">
+        <view class="field-value">{{roomTypes[roomTypeIndex]}}<text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <button class="search-button" loading="{{loading}}" disabled="{{loading}}" bindtap="searchRooms">{{loading ? '正在查询…' : '查找可用教室'}}</button>
+    <text class="privacy-hint">结果会排除你在所选时段内的课程。</text>
+  </view>
+
+  <view class="results-heading" wx:if="{{hasSearched && !errorMessage}}">
+    <text class="results-title">可用教室</text>
+    <text class="results-count">{{rooms.length}} 间</text>
+  </view>
+
+  <view class="conflict-card" wx:if="{{conflicts.length > 0}}">
+    <text class="conflict-title">这个时段与你的课程冲突</text>
+    <view class="conflict-item" wx:for="{{conflicts}}" wx:key="index">
+      <text class="conflict-course">{{item.title}}</text>
+      <text class="conflict-time">{{item.start}}–{{item.end}}</text>
+    </view>
+  </view>
+
+  <view class="room-card" wx:for="{{rooms}}" wx:key="id">
+    <view class="room-topline">
+      <text class="room-name">{{item.name}}</text>
+      <text class="room-type">{{item.room_type}}</text>
+    </view>
+    <text class="room-location">{{item.campus}} · {{item.location}}</text>
+    <view class="room-meta">
+      <text>{{item.building}}</text>
+      <text>{{item.capacity}} 个座位</text>
+    </view>
+    <view class="free-time"><text class="free-dot"></text>空闲 {{item.available_from}}–{{item.available_until}}</view>
+  </view>
+
+  <view class="empty-state" wx:if="{{hasSearched && !loading && !errorMessage && rooms.length === 0}}">
+    <text class="empty-icon">⌕</text>
+    <text class="empty-title">暂时没有符合条件的教室</text>
+    <text class="empty-description">试试调整校区、教室类型或时间范围。</text>
+  </view>
+
+  <view class="error-state" wx:if="{{errorMessage}}">{{errorMessage}}</view>
+</view>

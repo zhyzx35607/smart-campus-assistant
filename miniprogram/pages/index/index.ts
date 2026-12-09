@@ -205,6 +205,10 @@ Component({
       wx.navigateTo({ url: '/pages/search/search' })
     },
 
+    goToRoomFinder() {
+      wx.navigateTo({ url: '/pages/room-finder/room-finder' })
+    },
+
     goToCommunity() {
       wx.switchTab({ url: '/pages/community/community' })
     },

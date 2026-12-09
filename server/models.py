@@ -159,6 +159,22 @@ class Classrooms(Request):
         return self
 
 
+class RoomFinder(Request):
+    student_id: Actor
+    date: Date
+    start: Time
+    end: Time
+    campus: Short | None = None
+    room_type: Short | None = None
+    building: Short | None = None
+
+    @model_validator(mode="after")
+    def interval(self):
+        if self.start >= self.end:
+            raise ValueError("结束时间必须晚于开始时间。")
+        return self
+
+
 class Booking(Request):
     action: Literal["list", "book", "cancel"] = "book"
     student_id: Actor | None = None

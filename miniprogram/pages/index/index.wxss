@@ -372,6 +372,41 @@
   font-weight: 600;
 }
 
+.room-finder-entry {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 20rpx;
+  background: #ffffff;
+  border: 1rpx solid #dbeafe;
+}
+
+.room-finder-entry-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.room-finder-entry-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.room-finder-entry-desc {
+  font-size: 22rpx;
+  color: #64748b;
+}
+
+.room-finder-entry-arrow {
+  font-size: 40rpx;
+  color: #2563eb;
+}
+
 /* ====== 个性化推荐 ====== */
 .rec-reason {
   font-size: 22rpx;

@@ -40,6 +40,7 @@ from .models import (
     LostFoundSearch,
     LostHandoff,
     Post,
+    RoomFinder,
     StudySessionCreate,
     StudySessionMember,
     TextbookListing,
@@ -47,6 +48,7 @@ from .models import (
     TextbookSeller,
 )
 from .provider import Provider
+from .room_finder_api import search_room_finder
 from .services import (
     ToolError,
     add_comment,
@@ -204,6 +206,31 @@ def create_app(db_path=None, provider=None):
         if calendar is None:
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         return calendar
+
+    @application.get("/api/room-finder")
+    def room_finder(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        date: str = Query(...),
+        start: str = Query(...),
+        end: str = Query(...),
+        campus: str | None = Query(default=None, max_length=100),
+        room_type: str | None = Query(default=None, max_length=100),
+        building: str | None = Query(default=None, max_length=100),
+    ):
+        try:
+            args = RoomFinder.model_validate({
+                "student_id": student_id,
+                "date": date,
+                "start": start,
+                "end": end,
+                "campus": campus,
+                "room_type": room_type,
+                "building": building,
+            })
+        except ValidationError as exc:
+            raise HTTPException(422, detail=exc.errors(include_context=False, include_input=False)) from exc
+        with store.connection() as db:
+            return search_room_finder(db, args)
 
     @application.post("/api/course-calendar/export")
     def course_calendar_export(args: CourseCalendarExport):

@@ -35,12 +35,28 @@ describe('policy citations', () => {
 })
 
 describe('campus tools', () => {
-  it('returns the demo schedule', () => expect(demoTool(schedule, { student_id }, initialState()).items).toHaveLength(3))
+  it('returns the demo schedule', () => expect(demoTool(schedule, { student_id }, initialState()).items).toHaveLength(5))
   it('filters schedule by weekday', () => expect(demoTool(schedule, { student_id, weekday: 1 }, initialState()).items).toHaveLength(1))
-  it('filters exams', () => expect(demoTool(schedule, { student_id, kind: 'exam' }, initialState()).items?.[0].title).toBe('高等数学'))
+  it('filters exams', () => expect(demoTool(schedule, { student_id, kind: 'exam' }, initialState()).items?.[0].title).toBe('数据素养期末考'))
   it('keeps schedules separate', () => expect(demoTool(schedule, { student_id: 'another' }, initialState()).items).toEqual([]))
-  it('excludes occupied rooms', () => expect(demoTool(classrooms, time, initialState()).items?.map((item) => item.id)).toEqual(['A203', 'B201']))
-  it('filters capacity and building together', () => expect(demoTool(classrooms, { ...time, building: '星辰', capacity: 50 }, initialState()).items?.map((item) => item.id)).toEqual(['A203']))
+  it('reports a personal course conflict without returning rooms', () => {
+    expect(demoTool(classrooms, { student_id, date: '2026-12-14', start: '09:30', end: '10:00' }, initialState()))
+      .toMatchObject({ date: '2026-12-14', conflicts: [{ title: '数据素养', start: '09:00', end: '10:30' }], items: [] })
+  })
+  it('filters by campus, type and building and shows the available location and slot', () => {
+    expect(demoTool(classrooms, {
+      student_id, date: '2026-12-14', start: '10:30', end: '12:00',
+      campus: '晨光校区', room_type: '阶梯教室', building: '晨光教学楼',
+    }, initialState()).items).toMatchObject([{
+      id: 'light-302', location: '晨光教学楼 302', available_date: '2026-12-14',
+      available_from: '10:30', available_until: '12:00',
+    }])
+  })
+  it('excludes rooms occupied by another student', () => {
+    expect(demoTool(classrooms, {
+      student_id: 'demo-003', date: '2026-12-15', start: '13:30', end: '14:30',
+    }, initialState()).items?.map((item) => item.id)).toEqual(['orbit-101', 'orbit-204'])
+  })
   it.each([
     { date: '2026-02-31' },
     { date: 'xyz' },

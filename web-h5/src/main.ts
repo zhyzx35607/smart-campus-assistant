@@ -1,5 +1,5 @@
 import {
-  chat, createStudySession, isOffline, joinStudySession, leaveStudySession,
+  chat, createStudySession, findAvailableRooms, isOffline, joinStudySession, leaveStudySession,
   listStudySessions, tool,
 } from './api'
 import type { StudySession, Textbook, TextbookReservationView } from './api'
@@ -274,9 +274,11 @@ app.innerHTML = `
     <section class="panel" id="class-calendar" hidden></section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
+      <p>选择日期和自习时段，系统会排除与本人课程冲突的时间，并按校区、类型和教学楼筛选。</p>
       <form id="classroom-form" class="fields">
-        <label>教学楼<input name="building" placeholder="全部教学楼"></label>
-        <label>最少座位数<input type="number" min="1" max="500" name="capacity" placeholder="不限"></label>
+        <label>校区<select name="campus"><option value="">全部校区</option><option>星轨校区</option><option>晨光校区</option></select></label>
+        <label>教室类型<select name="room_type"><option value="">全部类型</option><option>普通教室</option><option>阶梯教室</option></select></label>
+        <label>教学楼<select name="building"><option value="">全部教学楼</option><option>星轨教学楼</option><option>晨光教学楼</option></select></label>
         ${timeFields}<button>查询教室</button>
       </form>
       <div id="classroom-results" role="status"></div>
@@ -418,8 +420,12 @@ function rowCard(name: string, row: Row, actions = false) {
     const weekday = dayOptionsText[Number(row.weekday) - 1] ?? row.weekday
     detail = [kind, weekday, row.date, row.start, row.end, row.location ?? row.classroom]
   } else if (name === 'find_empty_classrooms') {
-    title = row.name ?? row.room ?? row.room_id ?? row.id
-    detail = [row.building, row.capacity !== undefined ? `${row.capacity} 座` : undefined, row.start, row.end]
+    title = row.name ?? row.room ?? row.classroom ?? row.room_id ?? row.id
+    const location = row.location ?? [row.campus, row.building].filter(Boolean).join(' · ')
+    const availableFrom = row.available_from ?? row.start
+    const availableUntil = row.available_until ?? row.end
+    detail = [location, row.room_type, row.capacity !== undefined ? `${row.capacity} 座` : undefined,
+      row.available_date ?? row.date, availableFrom && availableUntil ? `可用 ${availableFrom}–${availableUntil}` : undefined]
   } else if (name === 'book_study_room') {
     title = row.room_name ?? row.room_id
     detail = [row.date, row.start, row.end, stateLabels[String(row.status)] ?? row.status]
@@ -779,9 +785,18 @@ form('schedule-form', 'schedule-results', async (element) => {
 })
 
 form('classroom-form', 'classroom-results', async (element) => {
-  const name = 'find_empty_classrooms'
-  const result = await tool(name, values(element))
-  find('classroom-results').innerHTML = cards(name, result.items)
+  const query = { ...values(element), student_id: student() } as {
+    student_id: string; date: string; start: string; end: string; campus?: string; room_type?: string; building?: string
+  }
+  const result = await findAvailableRooms(query)
+  if (result.conflicts?.length) {
+    const courseNames = result.conflicts.map((item) => item.title).filter(Boolean).join('、')
+    status('classroom-results', `你在 ${query.date} ${query.start}–${query.end} 有课程冲突${courseNames ? `：${courseNames}` : ''}，请换一个时段。`)
+  } else if (!result.items?.length) {
+    status('classroom-results', `在 ${query.date} ${query.start}–${query.end} 没有符合筛选条件的空闲教室。`)
+  } else {
+    find('classroom-results').innerHTML = cards('find_empty_classrooms', result.items)
+  }
 })
 
 async function bookings() {

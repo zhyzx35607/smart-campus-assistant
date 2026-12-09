@@ -10,7 +10,7 @@
 - 学生可直接在首页或课程作业页面勾选完成或重新打开。勾选只表示本人记录为已完成，不表示学校系统已经收到提交；重新打开后，作业会按截止时间回到首页相应分组。本应用不会抓取学校账号或同步学校提交状态。
 - 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持手动记录时间、地点和备注，首页展示最近一场考试，行程列表指出实际时间重叠。
 - 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。连接后端时也可从“我的课表”读取当前学期课表，按实际上课日期、单双周、地点和已登记的停课、调课记录导出，并选择课前提醒。每周自习规划会根据课表空档查找时间。
-- 校园服务还包括政策问答、空教室查询、研讨间预约、学习小组、失物招领和二手教材交换。问答会展示来源条款。
+- 校园服务还包括政策问答、按个人空闲时间查询教室、研讨间预约、学习小组、失物招领和二手教材交换。问答会展示来源条款。
 - 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。离线功能保存在当前浏览器，连接 API 后，考试行程、课程作业和其他 API 数据保存在 SQLite。
 
 ## 安装与运行
@@ -31,6 +31,14 @@ npm --prefix web-h5 ci
 打开终端显示的网址，在学号栏输入 `demo-001`。按 Ctrl+C 会停止网页并结束 API。也可用 `docker compose up --build -d` 启动后端，接口文档位于 <http://localhost:8000/docs>。
 
 默认数据库位于 `.campus-data/campus.sqlite3`，可通过 `CAMPUS_DB_PATH` 指定其他位置。浏览器离线数据保存在当前浏览器中，切换浏览器或清除站点数据后不会自动迁移。
+
+## 按空闲时间查找教室
+
+在学生首页的“空教室”入口选择日期、开始和结束时间、校区及教室类型，再查询。示例学号 `demo-001` 会使用已加载的个人课表；查询时段与本人课程冲突时不显示可用教室。可用结果会列出校区、教学楼、教室、容量和对应空闲时段。浏览器演示可离线浏览示例教室；连接 API 后会结合后端教室、教室占用和个人课程记录查询。
+
+用演示课表可核对冲突排除：选择 `2026-12-14`（星期一）`09:30–10:00`，`demo-001` 当天 `09:00–10:30` 有“数据素养”，结果应提示本人课程冲突且不返回教室。将时段改为 `10:30–12:00` 后，再按“星轨校区”和“普通教室”筛选，即可查看符合条件教室的位置和空闲时间。也可直接调用 `GET /api/room-finder`，提供 `student_id`、`date`、`start` 和 `end`，并可选传入 `campus`、`room_type` 与 `building`。
+
+Python 调用方可使用 `smart_campus_assistant.room_finder.find_available_rooms`，传入教室、学生课程、日期和起止时间；可选传入校区、教室类型、教室占用，以及学期日期和调课记录。函数返回完整覆盖该时段的教室，并为每项附上地点和空闲时段。
 
 ## 课程作业使用说明
 
@@ -107,12 +115,14 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder
 python3 -m pytest -q server/tests
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
 python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
 python3 -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
+python3 -m pytest -q tests/test_room_finder.py
+python3 scripts/smoke-room-finder.py
 npm ci
 npm run typecheck
 python3 -m pip install -r server/requirements.txt

@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/room-finder/room-finder",
     "pages/chat/chat",
     "pages/community/community",
     "pages/profile/profile",

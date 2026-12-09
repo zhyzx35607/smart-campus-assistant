@@ -9,7 +9,8 @@ from .knowledge import POLICY_SCHEMA, seed_policies
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS classrooms (
-    id TEXT PRIMARY KEY, building TEXT NOT NULL, name TEXT NOT NULL, capacity INTEGER NOT NULL
+    id TEXT PRIMARY KEY, building TEXT NOT NULL, name TEXT NOT NULL, capacity INTEGER NOT NULL,
+    campus TEXT NOT NULL DEFAULT '星轨校区', room_type TEXT NOT NULL DEFAULT '普通教室'
 );
 CREATE TABLE IF NOT EXISTS schedule (
     id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, weekday INTEGER NOT NULL,
@@ -186,10 +187,10 @@ CREATE INDEX IF NOT EXISTS office_hour_appointment_student
 """
 
 CLASSROOMS = (
-    ("orbit-101", "星轨教学楼", "101", 28),
-    ("orbit-204", "星轨教学楼", "204", 48),
-    ("light-201", "晨光教学楼", "201", 60),
-    ("light-302", "晨光教学楼", "302", 36),
+    ("orbit-101", "星轨教学楼", "101", 28, "星轨校区", "普通教室"),
+    ("orbit-204", "星轨教学楼", "204", 48, "星轨校区", "阶梯教室"),
+    ("light-201", "晨光教学楼", "201", 60, "晨光校区", "普通教室"),
+    ("light-302", "晨光教学楼", "302", 36, "晨光校区", "阶梯教室"),
 )
 ROOMS = (("nova-a", "星图图书馆 · 新星 A", 4), ("nova-b", "星图图书馆 · 新星 B", 8))
 SCHEDULE = (
@@ -243,7 +244,16 @@ class Store:
             db.executescript(SCHEMA + POLICY_SCHEMA)
         with self.connection(write=True) as db:
             migrate_lost_items(db)
-            db.executemany("INSERT OR IGNORE INTO classrooms VALUES (?, ?, ?, ?)", CLASSROOMS)
+            migrate_classrooms(db)
+            db.executemany(
+                """INSERT OR IGNORE INTO classrooms
+                   (id,building,name,capacity,campus,room_type) VALUES (?,?,?,?,?,?)""",
+                CLASSROOMS,
+            )
+            db.executemany(
+                "UPDATE classrooms SET campus = ?, room_type = ? WHERE id = ?",
+                ((campus, room_type, room_id) for room_id, _, _, _, campus, room_type in CLASSROOMS),
+            )
             db.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)", ROOMS)
             db.executemany("INSERT OR IGNORE INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", SCHEDULE)
             db.executemany(
@@ -277,6 +287,14 @@ class Store:
                 "(1,'demo-002','欢迎来到星云大学广场','一起分享学习计划与校园活动。')"
             )
             db.execute("INSERT OR IGNORE INTO post_tags VALUES (1,'校园生活')")
+
+
+def migrate_classrooms(db):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(classrooms)")}
+    if "campus" not in columns:
+        db.execute("ALTER TABLE classrooms ADD COLUMN campus TEXT NOT NULL DEFAULT '星轨校区'")
+    if "room_type" not in columns:
+        db.execute("ALTER TABLE classrooms ADD COLUMN room_type TEXT NOT NULL DEFAULT '普通教室'")
 
 
 def migrate_lost_items(db):

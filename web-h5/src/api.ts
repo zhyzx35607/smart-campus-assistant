@@ -9,6 +9,17 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
 const storageKey = 'nebula-campus-demo-v2'
 export const isOffline = !baseUrl
 
+export interface RoomFinderQuery extends Fields {
+  student_id: string
+  date: string
+  start: string
+  end: string
+  campus?: string
+  room_type?: string
+  building?: string
+  capacity?: number
+}
+
 export interface TextbookReservation {
   id?: number
   reservation_id?: number
@@ -617,4 +628,13 @@ export async function tool(name: string, fields: Fields): Promise<ToolReply> {
     return result
   }
   return navigator.locks ? navigator.locks.request(storageKey, runMutation) : runMutation()
+}
+
+export async function findAvailableRooms(fields: RoomFinderQuery): Promise<ToolReply> {
+  if (isOffline) return demoTool('find_empty_classrooms', fields, state)
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== '') params.set(name, String(value))
+  }
+  return read(`/api/room-finder?${params}`)
 }
