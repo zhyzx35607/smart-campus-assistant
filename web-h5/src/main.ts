@@ -205,15 +205,16 @@ app.innerHTML = `
       <div id="schedule-results" role="status"></div>
     </section>
     <section class="panel" id="planner" hidden>
-      <h2>每周自习计划</h2>
+      <h2>课表空档与自习计划</h2>
       <div class="planner-toolbar">
-        <label>显示这一周<input id="week-start" type="date" required></label>
+        <label ${isOffline ? 'hidden' : ''}>查看范围<select id="study-gap-range"><option value="week">本周</option><option value="day">当天</option></select></label>
+        <label><span id="study-gap-date-label">${isOffline ? '选择周起始日期' : '选择周内日期'}</span><input id="week-start" type="date" required></label>
       </div>
       <section id="study-gap-online" ${isOffline ? 'hidden' : ''}>
         <p class="planner-intro">课程来自个人课表，选择空档即可填写自习任务。保存后可编辑或删除，系统会提示课程和计划冲突。</p>
         <div id="study-gap-status" role="status" aria-live="polite"></div>
         <div id="study-session-conflict" role="status" aria-live="polite"></div>
-        <div id="study-gap-days" class="study-gap-days" aria-label="每周课程、空档和自习计划" aria-live="polite"></div>
+        <div id="study-gap-days" class="study-gap-days" aria-label="课程、空档和自习计划" aria-live="polite"></div>
         <form id="study-session-form" class="fields study-session-form">
           <h3 class="wide" id="study-session-heading">安排自习</h3>
           <label>任务<input name="task" maxlength="120" required placeholder="例如：完成算法习题"></label>
@@ -469,6 +470,7 @@ let studyGapDays: StudyGapDay[] = []
 let studyGapPlans: StudyGapPlan[] = []
 let editingStudyPlanId: number | null = null
 let studyGapRequest = 0
+let studyGapRange: 'day' | 'week' = 'week'
 
 function dateInWeek(weekStart: string, offset: number): string {
   const [year, month, day] = weekStart.split('-').map(Number)
@@ -524,11 +526,13 @@ function renderStudyGapDays() {
 async function loadStudyGapPlans(successMessage?: string) {
   const requestId = ++studyGapRequest
   const owner = student()
-  const weekStart = find<HTMLInputElement>('week-start').value
-  if (!weekStart) return
-  status('study-gap-status', '正在读取本周课表和自习计划…')
+  const selectedDate = find<HTMLInputElement>('week-start').value
+  if (!selectedDate) return
+  const startDate = studyGapRange === 'week' ? mondayOf(selectedDate) : selectedDate
+  const endDate = studyGapRange === 'week' ? dateInWeek(startDate, 6) : startDate
+  status('study-gap-status', studyGapRange === 'week' ? '正在读取本周课表和自习计划…' : '正在读取当天课表和自习计划…')
   try {
-    const result = await listStudyGapPlans(owner, weekStart, dateInWeek(weekStart, 6))
+    const result = await listStudyGapPlans(owner, startDate, endDate)
     if (requestId !== studyGapRequest || owner !== student()) return
     studyGapDays = result.days
     studyGapPlans = result.items
@@ -634,6 +638,16 @@ function renderStudySuggestions() {
 find<HTMLInputElement>('week-start').value = mondayOf(today)
 refreshPlanner()
 
+find<HTMLSelectElement>('study-gap-range').addEventListener('change', (event) => {
+  studyGapRange = (event.target as HTMLSelectElement).value as 'day' | 'week'
+  const selectedDate = find<HTMLInputElement>('week-start').value
+  find('study-gap-date-label').textContent = studyGapRange === 'week' ? '选择周内日期' : '选择日期'
+  if (studyGapRange === 'week' && selectedDate) {
+    find<HTMLInputElement>('week-start').value = mondayOf(selectedDate)
+  }
+  if (!isOffline) void loadStudyGapPlans()
+})
+
 form('planner-import', 'planner-status', async (element) => {
   const file = (new FormData(element).get('timetable'))
   if (!(file instanceof File) || !file.size) throw Error('请选择 CSV 文件。')
@@ -649,7 +663,10 @@ form('study-search', 'study-suggestions', async () => renderStudySuggestions())
 
 find('week-start').addEventListener('change', () => {
   const weekInput = find<HTMLInputElement>('week-start')
-  weekInput.value = weekInput.value ? mondayOf(weekInput.value) : mondayOf(today)
+  const selectedDate = weekInput.value
+  weekInput.value = selectedDate && !isOffline && studyGapRange === 'day'
+    ? selectedDate
+    : mondayOf(selectedDate || today)
   refreshPlanner()
   if (!isOffline) void loadStudyGapPlans()
 })
