@@ -61,6 +61,7 @@ jobs:
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
       - run: npm run smoke:exam-itinerary
+      - run: npm run smoke:coursework-deadlines
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
