@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test'
+
+test('学生查看课表空档、保存自习并在编辑时收到课程冲突提示', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+
+  await page.goto('/')
+  await page.locator('#student').fill('demo-001')
+  const plannerTab = page.locator('[data-tab="planner"]')
+  await plannerTab.click()
+
+  const weekStart = page.locator('#week-start')
+  await weekStart.fill('2026-12-14')
+  const days = page.locator('#study-gap-days')
+  const monday = days.locator('[data-study-date="2026-12-14"]')
+  await expect(monday).toContainText('数据素养')
+  await expect(monday).toContainText('09:00')
+  await expect(monday).toContainText('10:30')
+
+  const freeSlot = monday.locator('[data-add-free-slot]').first()
+  await expect(freeSlot).toBeVisible()
+  const form = page.locator('#study-session-form')
+  await freeSlot.click()
+  await form.locator('[name="task"]').fill('完成算法习题')
+  await form.getByRole('button', { name: '保存计划' }).click()
+
+  const savedPlan = page.locator('[data-study-session]').filter({ hasText: '完成算法习题' })
+  await expect(savedPlan).toBeVisible()
+  const planId = await savedPlan.getAttribute('data-study-session')
+  expect(planId).toBeTruthy()
+
+  await page.reload()
+  await page.locator('[data-tab="planner"]').click()
+  await page.locator('#week-start').fill('2026-12-14')
+  const persistedPlan = page.locator(`[data-study-session="${planId}"]`)
+  await expect(persistedPlan).toContainText('完成算法习题')
+
+  await persistedPlan.locator('[data-edit-study-session]').click()
+  await form.locator('[name="start"]').fill('09:30')
+  await form.locator('[name="end"]').fill('10:00')
+  await form.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.locator('#study-session-conflict')).toContainText('数据素养')
+  await expect(page.locator('#study-session-conflict')).toContainText('冲突')
+  expect(pageErrors).toEqual([])
+})

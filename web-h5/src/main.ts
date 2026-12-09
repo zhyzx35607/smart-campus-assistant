@@ -1,8 +1,10 @@
 import {
-  chat, createStudySession, findAvailableRooms, isOffline, joinStudySession, leaveStudySession,
-  listStudySessions, tool,
+  chat, createStudySession, createStudyGapPlan, deleteStudyGapPlan, findAvailableRooms, isOffline,
+  joinStudySession, leaveStudySession, listStudyGapPlans, listStudySessions, updateStudyGapPlan, tool,
 } from './api'
-import type { StudySession, Textbook, TextbookReservationView } from './api'
+import type {
+  StudyGapConflict, StudyGapDay, StudyGapPlan, StudySession, Textbook, TextbookReservationView,
+} from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
 import { mountClassTimetable } from './class_timetable'
@@ -204,33 +206,52 @@ app.innerHTML = `
     </section>
     <section class="panel" id="planner" hidden>
       <h2>每周自习计划</h2>
-      <p class="planner-intro">导入或手动整理每周课程，在空档中安排自习。课表保存在此浏览器中。</p>
-      <form id="planner-import" class="planner-import">
-        <label>课程 CSV 文件<input type="file" name="timetable" accept=".csv,text/csv" required></label>
-        <button>导入课表</button>
-      </form>
-      <div id="planner-status" role="status"></div>
-      <div id="overlap-warning" role="status"></div>
       <div class="planner-toolbar">
         <label>显示这一周<input id="week-start" type="date" required></label>
+      </div>
+      <section id="study-gap-online" ${isOffline ? 'hidden' : ''}>
+        <p class="planner-intro">课程来自个人课表，选择空档即可填写自习任务。保存后可编辑或删除，系统会提示课程和计划冲突。</p>
+        <div id="study-gap-status" role="status" aria-live="polite"></div>
+        <div id="study-session-conflict" role="status" aria-live="polite"></div>
+        <div id="study-gap-days" class="study-gap-days" aria-label="每周课程、空档和自习计划" aria-live="polite"></div>
+        <form id="study-session-form" class="fields study-session-form">
+          <h3 class="wide" id="study-session-heading">安排自习</h3>
+          <label>任务<input name="task" maxlength="120" required placeholder="例如：完成算法习题"></label>
+          <label>日期<input name="date" type="date" required></label>
+          <label>开始时间<input name="start" type="time" required></label>
+          <label>结束时间<input name="end" type="time" required></label>
+          <div class="study-session-form-actions wide">
+            <button id="study-session-submit">保存计划</button>
+            <button type="button" class="secondary" id="study-session-cancel" hidden>取消编辑</button>
+          </div>
+        </form>
+      </section>
+      <section id="study-gap-offline" ${isOffline ? '' : 'hidden'}>
+        <p class="planner-intro">导入或手动整理每周课程，在空档中安排自习。课表保存在此浏览器中。</p>
+        <form id="planner-import" class="planner-import">
+          <label>课程 CSV 文件<input type="file" name="timetable" accept=".csv,text/csv" required></label>
+          <button>导入课表</button>
+        </form>
+        <div id="planner-status" role="status"></div>
+        <div id="overlap-warning" role="status"></div>
         <button type="button" class="secondary" id="export-calendar">导出本周日历 (.ics)</button>
-      </div>
-      <div id="week-calendar" class="week-calendar" aria-label="每周课程和自习日历"></div>
-      <h3>查找自习时间</h3>
-      <form id="study-search" class="fields study-search">
-        <label>时长（分钟）<input type="number" name="duration" min="15" max="600" step="15" value="90" required></label>
-        <label>每天最早开始<input type="time" name="windowStart" value="09:00" required></label>
-        <label>每天最晚结束<input type="time" name="windowEnd" value="18:00" required></label>
-        <button>查找自习时间</button>
-      </form>
-      <div id="study-suggestions" role="status"></div>
-      <div class="subheading planner-heading"><h3>每周课程（可直接修改）</h3><button type="button" class="secondary" id="add-class">添加课程</button></div>
-      <div class="class-table-wrap">
-        <table class="class-table">
-          <thead><tr><th>星期</th><th>开始</th><th>结束</th><th>课程</th><th>教室</th><th><span class="visually-hidden">操作</span></th></tr></thead>
-          <tbody id="class-list"></tbody>
-        </table>
-      </div>
+        <div id="week-calendar" class="week-calendar" aria-label="每周课程和自习日历"></div>
+        <h3>查找自习时间</h3>
+        <form id="study-search" class="fields study-search">
+          <label>时长（分钟）<input type="number" name="duration" min="15" max="600" step="15" value="90" required></label>
+          <label>每天最早开始<input type="time" name="windowStart" value="09:00" required></label>
+          <label>每天最晚结束<input type="time" name="windowEnd" value="18:00" required></label>
+          <button>查找自习时间</button>
+        </form>
+        <div id="study-suggestions" role="status"></div>
+        <div class="subheading planner-heading"><h3>每周课程（可直接修改）</h3><button type="button" class="secondary" id="add-class">添加课程</button></div>
+        <div class="class-table-wrap">
+          <table class="class-table">
+            <thead><tr><th>星期</th><th>开始</th><th>结束</th><th>课程</th><th>教室</th><th><span class="visually-hidden">操作</span></th></tr></thead>
+            <tbody id="class-list"></tbody>
+          </table>
+        </div>
+      </section>
     </section>
     <section class="panel" id="exam-review" hidden>
       <h2>考试复习计划</h2>
@@ -444,10 +465,111 @@ const dayOptionsText = ['星期一', '星期二', '星期三', '星期四', '星
 
 let plannerSuggestions: StudySuggestion[] = []
 let hasSearchedForStudyTime = false
+let studyGapDays: StudyGapDay[] = []
+let studyGapPlans: StudyGapPlan[] = []
+let editingStudyPlanId: number | null = null
+let studyGapRequest = 0
 
 function dateInWeek(weekStart: string, offset: number): string {
   const [year, month, day] = weekStart.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
+}
+
+function conflictText(conflict: StudyGapConflict): string {
+  return `与${conflict.kind}“${conflict.title}”冲突（${conflict.start}–${conflict.end}）`
+}
+
+function renderStudyGapConflicts() {
+  const conflicts = studyGapDays.flatMap((day) => day.plans.flatMap((plan) =>
+    (plan.conflicts ?? []).map((conflict) => ({ plan, conflict })),
+  ))
+  const container = find('study-session-conflict')
+  if (!conflicts.length) {
+    container.replaceChildren()
+    return
+  }
+  container.innerHTML = `<div class="study-gap-conflict-notice"><strong>发现日程冲突</strong><ul>${conflicts.map(({ plan, conflict }) =>
+    `<li>${text(plan.task)}（${text(plan.date)} ${text(plan.start)}–${text(plan.end)}）：${text(conflictText(conflict))}</li>`,
+  ).join('')}</ul></div>`
+}
+
+function renderStudyGapDays() {
+  const container = find('study-gap-days')
+  container.innerHTML = studyGapDays.map((day) => {
+    const classes = day.classes.length ? day.classes.map((meeting) => `<article class="study-gap-event study-gap-course">
+      <time>${text(meeting.start)}–${text(meeting.end)}</time><strong>${text(meeting.course)}</strong>${meeting.room ? `<small>${text(meeting.room)}</small>` : ''}
+    </article>`).join('') : '<p class="study-gap-empty">当天没有课程</p>'
+    const freeSlots = day.free_slots.length ? day.free_slots.map((slot) => `<article class="study-gap-free-slot">
+      <div><strong>${text(slot.start)}–${text(slot.end)}</strong><small>${slot.duration_minutes} 分钟空档</small></div>
+      <button type="button" class="secondary" data-add-free-slot="${text(slot.date)}" data-start="${text(slot.start)}" data-end="${text(slot.end)}">安排自习</button>
+    </article>`).join('') : '<p class="study-gap-empty">没有 30 分钟以上的空档</p>'
+    const plans = day.plans.length ? day.plans.map((plan) => {
+      const conflicts = plan.conflicts ?? []
+      return `<article class="study-gap-event study-gap-plan${conflicts.length ? ' has-conflict' : ''}" data-study-session="${text(plan.id)}">
+      <time>${text(plan.start)}–${text(plan.end)}</time><strong>${text(plan.task)}</strong>
+      ${conflicts.length ? `<small class="study-gap-inline-conflict">${conflicts.map((conflict) => text(conflictText(conflict))).join('；')}</small>` : ''}
+      <div class="study-gap-plan-actions"><button type="button" class="secondary" data-edit-study-session="${text(plan.id)}">编辑</button><button type="button" class="secondary" data-delete-study-session="${text(plan.id)}">删除</button></div>
+    </article>`
+    }).join('') : '<p class="study-gap-empty">尚未安排自习</p>'
+    return `<section class="study-gap-day" data-study-date="${text(day.date)}">
+      <h3><span>${text(dayOptionsText[new Date(`${day.date}T12:00:00`).getDay() === 0 ? 6 : new Date(`${day.date}T12:00:00`).getDay() - 1])}</span><time datetime="${text(day.date)}">${text(day.date.slice(5))}</time></h3>
+      <div class="study-gap-day-section"><h4>课程</h4>${classes}</div>
+      <div class="study-gap-day-section"><h4>空档</h4>${freeSlots}</div>
+      <div class="study-gap-day-section"><h4>自习计划</h4>${plans}</div>
+    </section>`
+  }).join('')
+  renderStudyGapConflicts()
+}
+
+async function loadStudyGapPlans(successMessage?: string) {
+  const requestId = ++studyGapRequest
+  const owner = student()
+  const weekStart = find<HTMLInputElement>('week-start').value
+  if (!weekStart) return
+  status('study-gap-status', '正在读取本周课表和自习计划…')
+  try {
+    const result = await listStudyGapPlans(owner, weekStart, dateInWeek(weekStart, 6))
+    if (requestId !== studyGapRequest || owner !== student()) return
+    studyGapDays = result.days
+    studyGapPlans = result.items
+    renderStudyGapDays()
+    if (successMessage) status('study-gap-status', successMessage)
+    else find('study-gap-status').replaceChildren()
+  } catch (error) {
+    if (requestId !== studyGapRequest || owner !== student()) return
+    studyGapDays = []
+    studyGapPlans = []
+    find('study-gap-days').replaceChildren()
+    find('study-session-conflict').replaceChildren()
+    status('study-gap-status', error instanceof Error ? error.message : '课表空档加载失败，请稍后重试。', true)
+  }
+}
+
+function resetStudySessionForm() {
+  const element = find<HTMLFormElement>('study-session-form')
+  element.reset()
+  editingStudyPlanId = null
+  find('study-session-heading').textContent = '安排自习'
+  find<HTMLButtonElement>('study-session-cancel').hidden = true
+  find<HTMLButtonElement>('study-session-submit').textContent = '保存计划'
+}
+
+function editStudySession(plan: StudyGapPlan) {
+  const element = find<HTMLFormElement>('study-session-form')
+  const fields = new FormData(element)
+  fields.set('task', plan.task)
+  fields.set('date', plan.date)
+  fields.set('start', plan.start)
+  fields.set('end', plan.end)
+  for (const [name, value] of fields) {
+    const input = element.elements.namedItem(name)
+    if (input instanceof HTMLInputElement) input.value = String(value)
+  }
+  editingStudyPlanId = plan.id
+  find('study-session-heading').textContent = '编辑自习计划'
+  find<HTMLButtonElement>('study-session-submit').textContent = '保存修改'
+  find<HTMLButtonElement>('study-session-cancel').hidden = false
+  find<HTMLFormElement>('study-session-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
 function renderClassEditor() {
@@ -529,7 +651,66 @@ find('week-start').addEventListener('change', () => {
   const weekInput = find<HTMLInputElement>('week-start')
   weekInput.value = weekInput.value ? mondayOf(weekInput.value) : mondayOf(today)
   refreshPlanner()
+  if (!isOffline) void loadStudyGapPlans()
 })
+
+form('study-session-form', 'study-gap-status', async (element) => {
+  const fields = new FormData(element)
+  const plan = {
+    student_id: student(),
+    task: String(fields.get('task') ?? '').trim(),
+    date: String(fields.get('date') ?? ''),
+    start: String(fields.get('start') ?? ''),
+    end: String(fields.get('end') ?? ''),
+  }
+  const result = editingStudyPlanId === null
+    ? await createStudyGapPlan(plan)
+    : await updateStudyGapPlan(editingStudyPlanId, plan)
+  resetStudySessionForm()
+  const message = result.conflicts.length
+    ? '计划已保存，请查看下方冲突提示并调整时间。'
+    : '计划已保存。'
+  await loadStudyGapPlans(message)
+})
+
+find('study-gap-days').addEventListener('click', async (event) => {
+  const target = event.target as HTMLElement
+  const addButton = target.closest<HTMLButtonElement>('[data-add-free-slot]')
+  if (addButton) {
+    resetStudySessionForm()
+    const formElement = find<HTMLFormElement>('study-session-form')
+    const dateField = formElement.elements.namedItem('date') as HTMLInputElement
+    const startField = formElement.elements.namedItem('start') as HTMLInputElement
+    const endField = formElement.elements.namedItem('end') as HTMLInputElement
+    const taskField = formElement.elements.namedItem('task') as HTMLInputElement
+    dateField.value = addButton.dataset.addFreeSlot!
+    startField.value = addButton.dataset.start!
+    endField.value = addButton.dataset.end!
+    taskField.focus()
+    return
+  }
+  const editButton = target.closest<HTMLButtonElement>('[data-edit-study-session]')
+  if (editButton) {
+    const plan = studyGapPlans.find((item) => item.id === Number(editButton.dataset.editStudySession))
+    if (plan) editStudySession(plan)
+    return
+  }
+  const deleteButton = target.closest<HTMLButtonElement>('[data-delete-study-session]')
+  if (!deleteButton) return
+  deleteButton.disabled = true
+  const id = Number(deleteButton.dataset.deleteStudySession)
+  try {
+    await deleteStudyGapPlan(id, student())
+    if (editingStudyPlanId === id) resetStudySessionForm()
+    await loadStudyGapPlans('自习计划已删除。')
+  } catch (error) {
+    status('study-gap-status', error instanceof Error ? error.message : '删除计划失败，请稍后重试。', true)
+  } finally {
+    deleteButton.disabled = false
+  }
+})
+
+find('study-session-cancel').addEventListener('click', resetStudySessionForm)
 
 find('class-list').addEventListener('change', (event) => {
   const input = (event.target as HTMLElement).closest<HTMLInputElement | HTMLSelectElement>('[data-field]')
@@ -920,6 +1101,7 @@ async function show(section: string) {
     find(id).hidden = section !== id
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
+  if (section === 'planner' && !isOffline) await loadStudyGapPlans()
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()

@@ -2,6 +2,7 @@
 
 import os
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -13,6 +14,7 @@ from . import (
     coursework_deadlines,
     exam_itinerary,
     exam_study_plans,
+    study_gap_plans,
     study_groups,
     textbooks,
 )
@@ -41,6 +43,8 @@ from .models import (
     LostHandoff,
     Post,
     RoomFinder,
+    StudyGapPlanCreate,
+    StudyGapPlanUpdate,
     StudySessionCreate,
     StudySessionMember,
     TextbookListing,
@@ -181,6 +185,38 @@ def create_app(db_path=None, provider=None):
     def exam_study_plan_update(plan_id: int, args: ExamStudyPlanUpdate):
         with store.connection(write=True) as db:
             return exam_study_plans.update_availability(db, plan_id, args)
+
+    @application.get("/api/study-gap-plans")
+    def study_gap_plan_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        start_date: str | None = Query(default=None),
+        end_date: str | None = Query(default=None),
+    ):
+        try:
+            first = date.fromisoformat(start_date) if start_date else None
+            last = date.fromisoformat(end_date) if end_date else None
+        except ValueError as error:
+            raise HTTPException(422, "日期格式必须为 YYYY-MM-DD。") from error
+        with store.connection() as db:
+            return study_gap_plans.list_plans(db, student_id, first, last)
+
+    @application.post("/api/study-gap-plans", status_code=201)
+    def study_gap_plan_create(args: StudyGapPlanCreate):
+        with store.connection(write=True) as db:
+            return study_gap_plans.create_plan(db, args)
+
+    @application.patch("/api/study-gap-plans/{plan_id}")
+    def study_gap_plan_update(plan_id: int, args: StudyGapPlanUpdate):
+        with store.connection(write=True) as db:
+            return study_gap_plans.update_plan(db, plan_id, args)
+
+    @application.delete("/api/study-gap-plans/{plan_id}")
+    def study_gap_plan_delete(
+        plan_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return study_gap_plans.delete_plan(db, plan_id, student_id)
 
     @application.post("/api/exam-study-plans/{plan_id}/reschedule")
     def exam_study_plan_reschedule(plan_id: int, args: ExamStudyPlanReschedule):

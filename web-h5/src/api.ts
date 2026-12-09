@@ -212,6 +212,70 @@ export interface CourseCalendar {
   adjustments: CourseCalendarAdjustment[]
 }
 
+export interface StudyGapPlan {
+  id: number
+  student_id: string
+  task: string
+  date: string
+  start: string
+  end: string
+  created_at: string
+  updated_at: string
+  conflicts?: StudyGapConflict[]
+}
+
+export interface StudyGapPlanInput {
+  student_id: string
+  task?: string
+  date?: string
+  start?: string
+  end?: string
+}
+
+export interface StudyGapConflict {
+  kind: string
+  title: string
+  start: string
+  end: string
+}
+
+export interface StudyGapDay {
+  date: string
+  classes: { course: string; start: string; end: string; room: string }[]
+  plans: (Pick<StudyGapPlan, 'id' | 'task' | 'date' | 'start' | 'end'> & { conflicts: StudyGapConflict[] })[]
+  free_slots: { date: string; start: string; end: string; duration_minutes: number }[]
+}
+
+export async function listStudyGapPlans(
+  studentId: string, startDate?: string, endDate?: string,
+): Promise<{ items: StudyGapPlan[]; days: StudyGapDay[] }> {
+  if (isOffline) throw Error('连接校园服务后才能读取课表空档和自习计划。')
+  const params = new URLSearchParams({ student_id: studentId })
+  if (startDate) params.set('start_date', startDate)
+  if (endDate) params.set('end_date', endDate)
+  return read(`/api/study-gap-plans?${params}`)
+}
+
+export async function createStudyGapPlan(
+  fields: Required<StudyGapPlanInput>,
+): Promise<{ item: StudyGapPlan; conflicts: StudyGapConflict[] }> {
+  if (isOffline) throw Error('连接校园服务后才能保存自习计划。')
+  return request('/api/study-gap-plans', fields)
+}
+
+export async function updateStudyGapPlan(
+  id: number, fields: StudyGapPlanInput,
+): Promise<{ item: StudyGapPlan; conflicts: StudyGapConflict[] }> {
+  if (isOffline) throw Error('连接校园服务后才能修改自习计划。')
+  return request(`/api/study-gap-plans/${id}`, fields, 'PATCH')
+}
+
+export async function deleteStudyGapPlan(id: number, studentId: string): Promise<{ deleted: boolean }> {
+  if (isOffline) throw Error('连接校园服务后才能删除自习计划。')
+  const params = new URLSearchParams({ student_id: studentId })
+  return remove(`/api/study-gap-plans/${id}?${params}`)
+}
+
 export async function getCourseCalendar(student_id: string): Promise<CourseCalendar> {
   if (isOffline) throw Error('连接校园服务后才能读取个人课表。')
   const params = new URLSearchParams({ student_id })

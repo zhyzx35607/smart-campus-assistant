@@ -126,6 +126,18 @@ CREATE TABLE IF NOT EXISTS exam_study_tasks (
     completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)), completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS exam_study_task_plan ON exam_study_tasks(plan_id, sequence, id);
+CREATE TABLE IF NOT EXISTS study_gap_plans (
+    id INTEGER PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    task TEXT NOT NULL,
+    date TEXT NOT NULL,
+    start TEXT NOT NULL,
+    end TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS study_gap_plan_student_date
+    ON study_gap_plans(student_id, date, start, end, id);
 CREATE TABLE IF NOT EXISTS coursework_deadlines (
     id INTEGER PRIMARY KEY,
     student_id TEXT NOT NULL,

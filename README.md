@@ -2,14 +2,14 @@
 
 星云大学校园助手是一个面向学生场景的开源校园服务演示，包含校园问答、个人课表、课程作业、考试复习、个人考试行程、空教室、自习规划、研讨间预约、学习小组、失物招领和二手教材交换。浏览器端可离线体验部分功能，连接后端后可保存个人数据并使用协作服务。项目中的学校、地点、人员和演示数据均为虚构。
 
-[打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
+[打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划（CSV 导入）](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
 ## 功能
 
 - 首页按今天、未来七天和已逾期展示未完成作业，并设有已完成分组，支持按课程筛选。可在个人课程中新增、编辑或删除作业，并填写截止时间、备注和可选提交链接。
 - 学生可直接在首页或课程作业页面勾选完成或重新打开。勾选只表示本人记录为已完成，不表示学校系统已经收到提交；重新打开后，作业会按截止时间回到首页相应分组。本应用不会抓取学校账号或同步学校提交状态。
 - 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持手动记录时间、地点和备注，首页展示最近一场考试，行程列表指出实际时间重叠。
-- 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。连接后端时也可从“我的课表”读取当前学期课表，按实际上课日期、单双周、地点和已登记的停课、调课记录导出，并选择课前提醒。每周自习规划会根据课表空档查找时间。
+- 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。连接后端时也可从“我的课表”读取当前学期课表，按实际上课日期、单双周、地点和已登记的停课、调课记录导出，并选择课前提醒。“自习计划”可按周查看个人课表中的课程、空闲时段和已安排计划，并在空档中新增或编辑任务，保存时提示课程冲突。
 - 校园服务还包括政策问答、按个人空闲时间查询教室、研讨间预约、学习小组、失物招领和二手教材交换。问答会展示来源条款。
 - 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。离线功能保存在当前浏览器，连接 API 后，考试行程、课程作业和其他 API 数据保存在 SQLite。
 
@@ -57,6 +57,21 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 ```
 
 脚本会启动隔离的本地 API 和网页，使用两门课程创建不同截止时间的作业，并在临时数据库中验证分组排序、筛选、链接、编辑删除、首页完成与重新打开和重启后的数据持久化。
+
+## 按课表空档安排自习
+
+打开学生页面顶部的“自习计划”，选择周起始日期即可查看一周每天的课程、空闲时段和已保存的自习计划。连接 API 时，页面按当前学号从个人课表读取课程，并使用后端保存计划；离线演示仍可在原自习计划区域导入 CSV 课表并在当前浏览器中使用。
+
+在某天空闲时段选择“安排自习”，填写任务名称、日期和起止时间后保存。选择已有计划可编辑或删除。保存时间与课程重叠时，计划仍会保存，页面会显示冲突课程及其时间，方便调整计划。再次编辑到空档并保存后，冲突提示会随之更新。
+
+以演示账号 `demo-001` 验证：将周起始日期设为 `2026-12-14`，星期一应显示“数据素养”`09:00–10:30`，同时列出当天空闲时段。新增“复习数据素养”，安排在 `09:30–10:00` 并保存，页面应提示与“数据素养”课程冲突。将计划改为 `10:30–11:30` 后保存，冲突提示应消失。连接 API 时计划会保存在后端，重启后仍可查看。
+
+安装项目依赖后，在 `web-h5` 目录运行以下命令，通过真实学生页面读取演示课表、查看空档、保存并刷新计划，再编辑到课程时间内验证冲突提示：
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts
+```
 
 ## 个人考试行程示例
 
@@ -117,7 +132,7 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner
 python3 -m pytest -q server/tests
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py

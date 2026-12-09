@@ -435,6 +435,39 @@ class ExamStudyTaskDate(Request):
     scheduled_date: Date
 
 
+class StudyGapPlanCreate(Request):
+    student_id: Actor
+    task: Short
+    date: Date
+    start: Time
+    end: Time
+
+    @model_validator(mode="after")
+    def valid_interval(self):
+        if self.start >= self.end:
+            raise ValueError("自习结束时间必须晚于开始时间。")
+        return self
+
+
+class StudyGapPlanUpdate(Request):
+    student_id: Actor
+    task: Short | None = None
+    date: Date | None = None
+    start: Time | None = None
+    end: Time | None = None
+
+    @model_validator(mode="after")
+    def has_updates(self):
+        updates = self.model_fields_set - {"student_id"}
+        if not updates:
+            raise ValueError("至少需要填写一个要修改的字段。")
+        if any(getattr(self, field) is None for field in updates):
+            raise ValueError("修改字段不能留空。")
+        if self.start and self.end and self.start >= self.end:
+            raise ValueError("自习结束时间必须晚于开始时间。")
+        return self
+
+
 class OfficeHourActor(Request):
     student_id: Actor
 
