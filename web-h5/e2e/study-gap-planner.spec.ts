@@ -39,7 +39,7 @@ test('学生查看课表空档、保存自习并在编辑时收到课程冲突�
   const planId = await savedPlan.getAttribute('data-study-session')
   expect(planId).toBeTruthy()
 
-  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.reload({ waitUntil: 'commit' })
   await page.locator('[data-tab="planner"]').click()
   await page.locator('#week-start').fill('2026-12-14')
   const persistedPlan = page.locator(`[data-study-session="${planId}"]`)
@@ -61,7 +61,7 @@ test('学生查看课表空档、保存自习并在编辑时收到课程冲突�
   await expect(page.locator('#study-session-conflict')).toBeEmpty()
   await expect(persistedPlan.locator('time')).toHaveText('10:30–11:30')
 
-  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.reload({ waitUntil: 'commit' })
   await page.locator('[data-tab="planner"]').click()
   await page.locator('#week-start').fill('2026-12-14')
   await expect(page.locator(`[data-study-session="${planId}"]`)).toContainText('完成算法习题')
