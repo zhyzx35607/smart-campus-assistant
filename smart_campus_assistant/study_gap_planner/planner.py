@@ -40,6 +40,7 @@ class StudyPlan:
     date: date | str
     start: str
     end: str
+    id: str | None = None
 
     def __post_init__(self) -> None:
         plan_date = _as_date(self.date)
@@ -145,7 +146,7 @@ def check_conflicts(
         if event_date == plan.date and start < plan_end and end > plan_start:
             conflicts.append(ScheduleConflict("课程", title, _time_text(start), _time_text(end)))
     for existing in plans:
-        if existing.date != plan.date:
+        if existing.date != plan.date or (plan.id is not None and existing.id == plan.id):
             continue
         start, end = _minutes(existing.start), _minutes(existing.end)
         if start < plan_end and end > plan_start:

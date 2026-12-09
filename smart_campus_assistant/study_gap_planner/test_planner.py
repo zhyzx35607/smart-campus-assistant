@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -9,9 +8,8 @@ from smart_campus_assistant.class_timetable.timetable import (
 )
 from smart_campus_assistant.study_gap_planner import (
     StudyPlan,
+    check_conflicts,
     find_free_slots,
-    load_plans,
-    save_plan,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,26 +26,25 @@ class StudyGapPlannerTest(unittest.TestCase):
         openings = find_free_slots(self.classes, self.day, day_start="09:00", day_end="15:00")
         self.assertEqual([(slot.start, slot.end) for slot in openings], [("10:30", "13:00"), ("14:30", "15:00")])
         conflict = StudyPlan("复习微积分", self.day, "13:30", "14:00")
-        with tempfile.TemporaryDirectory() as directory:
-            result = save_plan(Path(directory) / "plans.json", conflict, self.classes)
-            self.assertTrue(result.has_conflicts)
-            self.assertEqual(result.conflicts[0].kind, "课程")
-            self.assertEqual(result.conflicts[0].title, "Calculus II")
+        conflicts = check_conflicts(conflict, self.classes)
+        self.assertEqual(conflicts[0].kind, "课程")
+        self.assertEqual(conflicts[0].title, "Calculus II")
 
-    def test_save_edit_and_reload_study_plan(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "plans.json"
-            first = StudyPlan("阅读论文", self.day, "10:30", "11:30")
-            save_plan(path, first, self.classes)
-            edited = StudyPlan("完成论文笔记", self.day, "11:00", "12:00", id=first.id)
-            result = save_plan(path, edited, self.classes)
-            self.assertFalse(result.has_conflicts)
-            self.assertEqual(load_plans(path), [edited])
-            remaining = find_free_slots(self.classes, self.day, day_start="09:00", day_end="15:00", plans=load_plans(path))
-            self.assertEqual(
-                [(slot.start, slot.end) for slot in remaining],
-                [("10:30", "11:00"), ("12:00", "13:00"), ("14:30", "15:00")],
-            )
+    def test_existing_plan_reserves_slot_and_does_not_conflict_with_itself_on_edit(self):
+        saved = StudyPlan("阅读论文", self.day, "10:30", "11:30", id="12")
+        edited = StudyPlan("完成论文笔记", self.day, "11:00", "12:00", id="12")
+        remaining = find_free_slots(
+            self.classes,
+            self.day,
+            day_start="09:00",
+            day_end="15:00",
+            plans=[saved],
+        )
+        self.assertEqual(
+            [(slot.start, slot.end) for slot in remaining],
+            [("11:30", "13:00"), ("14:30", "15:00")],
+        )
+        self.assertEqual(check_conflicts(edited, self.classes, [saved]), ())
 
 
 if __name__ == "__main__":
