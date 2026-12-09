@@ -101,24 +101,28 @@ npm --prefix web-h5 run smoke:coursework-deadlines
 
 ## 检查
 
-以下命令与 GitHub Actions CI 执行的代码检查、测试、构建和考试行程冒烟验证一致。网页相关命令需在 `web-h5` 目录运行。
+按代码块中的目录切换顺序运行本地检查，可完成 GitHub Actions CI 中的 Python 检查、课表导出测试、网页测试、构建和真实入口冒烟验证。
 
 个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入考试、检查冲突提示与首页展示、生成打印 PDF，并重启 API 验证数据持久化。
 
 ```bash
-python -m pip install -r server/requirements-dev.txt
-python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary
-python -m pytest -q server/tests
-python -m pytest -q tests/test_textbook_exchange.py
-python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
-python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+python3 -m pip install -r server/requirements-dev.txt
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export
+python3 -m pytest -q server/tests
+python3 -m pytest -q tests/test_textbook_exchange.py
+python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
+python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+python3 -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
 npm ci
 npm run typecheck
-python -m pip install -r server/requirements.txt
+python3 -m pip install -r server/requirements.txt
 cd web-h5
 npm ci
 npm test
 npm run build
+cd ..
+python3 scripts/smoke_course_calendar_export.py
+cd web-h5
 npm run smoke:exam-itinerary
 ```
 

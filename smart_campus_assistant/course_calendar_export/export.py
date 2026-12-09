@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from smart_campus_assistant.class_timetable.timetable import (
     CalendarEvent,
@@ -40,6 +40,14 @@ def _as_date(value: date | str, label: str) -> date:
         return date.fromisoformat(value)
     except (TypeError, ValueError) as error:
         raise ValueError(f"{label} 必须使用 YYYY-MM-DD。") from error
+
+
+def _as_time(value: time | str | None, label: str) -> str:
+    if isinstance(value, time):
+        if value.tzinfo is not None or value.second or value.microsecond:
+            raise ValueError(f"{label} 必须是整分钟的本地时间。")
+        return value.strftime("%H:%M")
+    return str(value or "")
 
 
 def _week_selection(row: Mapping) -> tuple[frozenset[int] | None, str | None]:
@@ -98,8 +106,8 @@ def _meeting(row: Mapping) -> ClassMeeting:
     return ClassMeeting(
         course=_course_name(row),
         weekday=weekday,
-        start=str(row.get("start", "")),
-        end=str(row.get("end", "")),
+        start=_as_time(row.get("start"), "课程开始时间"),
+        end=_as_time(row.get("end"), "课程结束时间"),
         room=_location(row),
         teaching_weeks=weeks,
         week_parity=parity,
@@ -139,7 +147,19 @@ def _moved_event(course: Mapping, adjustment: Mapping, semester_start: date, sem
         "start": _field(adjustment, "start", default=course["start"]),
         "end": _field(adjustment, "end", default=course["end"]),
     }
-    if any(_field(adjustment, name) is not None for name in ("location", "room", "building", "classroom")):
+    if any(
+        _field(adjustment, name) is not None
+        for name in (
+            "location",
+            "room",
+            "building",
+            "classroom",
+            "classroom_name",
+            "classroom_number",
+            "room_name",
+            "classroom_id",
+        )
+    ):
         replacement["location"] = _location(adjustment)
     else:
         replacement["location"] = _location(course)

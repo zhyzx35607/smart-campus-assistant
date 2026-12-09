@@ -88,6 +88,10 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
         if not any(key == "DTEND;TZID=Asia/Shanghai" for key in event):
             raise RuntimeError("课程 DTEND 缺少 Asia/Shanghai 时区。")
 
+    expected_counts = {"数据素养": 15, "星图设计": 8, "协作写作": 8, "数字叙事": 8}
+    if {title: len(by_title.get(title, [])) for title in expected_counts} != expected_counts:
+        raise RuntimeError("课程事件数量与演示课表中的单双周、指定周次或停课记录不符。")
+
     def dated(title: str, date_value: str) -> dict[str, list[str]] | None:
         stamp = date_value.replace("-", "")
         return next((event for event in by_title.get(title, [])
@@ -115,22 +119,21 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
     if dated("数据素养", "2026-10-05") or dated("数据素养", "2026-11-02"):
         raise RuntimeError("ICS 未正确应用 10 月调课或 11 月停课记录。")
 
-    for event in by_title["星图设计"]:
+    def teaching_week(event: dict[str, list[str]]) -> int:
         stamp = next(value for key, values in event.items() if key.startswith("DTSTART;TZID=") for value in values)
         month = stamp[4:6]
         day = stamp[6:8]
         actual_date = f"2026-{month}-{day}"
-        # 学期第 1 周从 2026-09-07 开始，奇数周课程只能落在奇数周。
-        week_number = (date.fromisoformat(actual_date) - date.fromisoformat("2026-09-07")).days // 7 + 1
-        if week_number % 2 != 1:
-            raise RuntimeError(f"单周课程出现在第 {week_number} 周：{actual_date}")
+        return (date.fromisoformat(actual_date) - date.fromisoformat("2026-09-07")).days // 7 + 1
+
+    if any(teaching_week(event) % 2 != 1 for event in by_title["星图设计"]):
+        raise RuntimeError("单周课程出现在偶数教学周。")
     for title in ("协作写作", "数字叙事"):
-        for event in by_title[title]:
-            stamp = next(value for key, values in event.items() if key.startswith("DTSTART;TZID=") for value in values)
-            actual_date = f"2026-{stamp[4:6]}-{stamp[6:8]}"
-            week_number = (date.fromisoformat(actual_date) - date.fromisoformat("2026-09-07")).days // 7 + 1
-            if week_number % 2 != 0:
-                raise RuntimeError(f"{title} 双周课程出现在第 {week_number} 周：{actual_date}")
+        if any(teaching_week(event) % 2 != 0 for event in by_title[title]):
+            raise RuntimeError(f"{title} 双周课程出现在奇数教学周。")
+    selected_weeks = sorted(teaching_week(event) for event in by_title["数字叙事"])
+    if selected_weeks != list(range(2, 17, 2)):
+        raise RuntimeError(f"指定周次课程实际出现在第 {selected_weeks} 周。")
 
     print("真实课表接口返回学期、课程和调课记录，下载 ICS 的 39 场课程、单双周、指定周次、跨月日期、时段、地点、时区和 30 分钟提醒均符合预期。")
 
