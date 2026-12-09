@@ -73,6 +73,13 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts
 ```
 
+2026-12-09 验证结果如下。
+
+- `python3 -m pytest -q server/tests` 通过，141 项测试通过，7 条警告。
+- `cd web-h5 && npm test` 通过，53 项测试通过。
+- `cd web-h5 && npm run build` 和 `python3 -m ruff check smart_campus_assistant/study_gap_planner` 均通过。
+- 使用隔离 API 和网页运行 `study-gap-planner.spec.ts`，1 项端到端测试通过，覆盖示例课程读取、创建并刷新自习计划、编辑后显示课程冲突、改到空档后清除冲突并再次刷新确认保存。
+
 ## 个人考试行程示例
 
 启动 API 和网页后，在“考试行程”中为 `demo-001` 添加以下安排：
