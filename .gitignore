@@ -35,6 +35,7 @@ project.private.config.json
 *.tmp
 *.temp
 .tmp-course-calendar-smoke/
+coursework-deadlines-smoke-*/
 
 # Project docs (not part of miniprogram)
 校务问答机器人网站/
