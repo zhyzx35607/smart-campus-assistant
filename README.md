@@ -124,6 +124,7 @@ cd ..
 python3 scripts/smoke_course_calendar_export.py
 cd web-h5
 npm run smoke:exam-itinerary
+npm run smoke:coursework-deadlines
 ```
 
 维护者可在 GitHub 仓库设置中将 Pages 发布来源设为 GitHub Actions。`main` 分支通过 CI 后会自动部署网页演示。
