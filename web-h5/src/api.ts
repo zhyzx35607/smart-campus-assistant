@@ -322,7 +322,7 @@ function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {
   const weekAfter = new Date(today)
   weekAfter.setDate(weekAfter.getDate() + 8)
   const deadline = new Date(item.due_at)
-  if (deadline < now) return 'overdue'
+  if (deadline <= now) return 'overdue'
   if (deadline < tomorrow) return 'today'
   if (deadline < weekAfter) return 'upcoming'
   return 'later'

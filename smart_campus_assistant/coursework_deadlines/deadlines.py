@@ -27,7 +27,7 @@ def classify_deadline(
     time_zone: ZoneInfo,
     completed: bool = False,
 ) -> str:
-    """返回 completed、overdue、today、upcoming 或 later。"""
+    """返回分组；completed 仅表示学生自行勾选，不代表学校平台已提交。"""
     if completed:
         return "completed"
 
