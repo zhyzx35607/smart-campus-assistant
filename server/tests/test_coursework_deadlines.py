@@ -148,3 +148,45 @@ def test_coursework_requires_a_course_in_the_students_schedule(client):
     )
     assert edited.status_code == 422
     assert client.get("/api/coursework", params={"student_id": "demo-001"}).json()["items"][0]["course"] == "数据素养"
+
+
+def test_coursework_calendar_export_filters_course_and_adds_reminders(client):
+    due_at = due_after(2)
+    client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "报告, 第一版", "数据素养", due_at, notes="提交最终版"),
+    )
+    completed = client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "已完成报告", "数据素养", due_at),
+    ).json()["item"]
+    client.patch(
+        f"/api/coursework/{completed['id']}/completion",
+        json={"student_id": "demo-001", "completed": True},
+    )
+    client.post(
+        "/api/coursework",
+        json=coursework("demo-001", "另一门课实验", "星图设计", due_at),
+    )
+
+    response = client.get(
+        "/api/coursework/export",
+        params={"student_id": "demo-001", "course": "数据素养", "reminder_minutes": 30},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/calendar")
+    assert "attachment; filename=\"coursework-deadlines.ics\"" in response.headers["content-disposition"]
+    assert response.text.endswith("\r\n")
+    assert "SUMMARY:作业截止：报告\\, 第一版" in response.text
+    assert "DESCRIPTION:课程：数据素养\\n提交最终版" in response.text
+    assert "TRIGGER:-PT30M" in response.text
+    assert "另一门课实验" not in response.text
+    all_coursework = client.get(
+        "/api/coursework/export",
+        params={"student_id": "demo-001", "course": "数据素养", "include_completed": True},
+    )
+    assert all_coursework.text.count("BEGIN:VEVENT") == 2
+    assert client.get(
+        "/api/coursework/export",
+        params={"student_id": "demo-001", "course": "数据素养"},
+    ).text.count("BEGIN:VEVENT") == 1

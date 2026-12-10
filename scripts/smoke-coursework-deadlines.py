@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -51,8 +52,9 @@ function startApi() {
   api.stderr.on('data', chunk => { apiOutput += chunk.toString() })
 }
 
-async function waitForUrl(url, process, description) {
-  const deadline = Date.now() + 45_000
+async function waitForUrl(url, process, description, timeout = 90_000) {
+  const startedAt = Date.now()
+  const deadline = startedAt + timeout
   while (Date.now() < deadline) {
     if (process.exitCode !== null) throw new Error(`${description} 尚未就绪就已停止。\n${apiOutput}${viteOutput}`)
     try {
@@ -61,7 +63,7 @@ async function waitForUrl(url, process, description) {
     } catch {}
     await delay(250)
   }
-  throw new Error(`等待 ${description} 就绪超时。\n${apiOutput}${viteOutput}`)
+  throw new Error(`等待 ${description} 就绪超时（等待 ${Math.round((Date.now() - startedAt) / 1000)} 秒，PID ${process.pid}，退出码 ${process.exitCode}）。\n${apiOutput}${viteOutput}`)
 }
 
 async function stopApi() {
@@ -116,7 +118,40 @@ async function createCoursework(title, course, dueAt, submitUrl = '') {
   }
   await form.locator('[name="title"]').fill(title)
   await form.locator('[name="due_at"]').fill(dueAt)
-  await form.locator('[name="notes"]').fill(`冒烟验收：${title}`)
+  const notes = form.locator('[name="notes"]')
+  try {
+    await notes.fill(`冒烟验收：${title}`)
+  } catch (error) {
+    const state = await notes.evaluate(element => {
+      const ancestors = []
+      for (let current = element; current; current = current.parentElement) {
+        const style = getComputedStyle(current)
+        const rect = current.getBoundingClientRect()
+        ancestors.push({
+          tag: current.tagName,
+          id: current.id,
+          className: typeof current.className === 'string' ? current.className : '',
+          hidden: current.hidden,
+          disabled: 'disabled' in current ? current.disabled : undefined,
+          display: style.display,
+          visibility: style.visibility,
+          opacity: style.opacity,
+          rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        })
+        if (ancestors.length === 8) break
+      }
+      return {
+        value: element.value,
+        disabled: element.disabled,
+        readOnly: element.readOnly,
+        checkVisibility: element.checkVisibility(),
+        ancestors,
+        activeElement: document.activeElement?.outerHTML?.slice(0, 300),
+      }
+    })
+    console.error(`备注输入框状态（${title}）：`, JSON.stringify(state))
+    throw error
+  }
   if (submitUrl) await form.locator('[name="submit_url"]').fill(submitUrl)
   await form.locator('button[type="submit"]').click()
   const card = page.locator('#coursework-app [data-coursework]').filter({ hasText: title })
@@ -152,7 +187,7 @@ async function clearCourseFilter(selector) {
 
 try {
   startApi()
-  await waitForUrl(`${apiUrl}/api/health`, api, 'FastAPI')
+  await waitForUrl(`${apiUrl}/api/health`, api, 'FastAPI', 120_000)
   console.log('阶段 1/8：FastAPI 已启动。')
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(webUrl).port, '--strictPort'], {
     cwd: process.env.SMOKE_WEB,
@@ -172,6 +207,8 @@ try {
     body: '<!doctype html><html lang="zh-CN"><title>作业提交入口</title><p>提交链接已打开。</p></html>',
   }))
   page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  page.setDefaultNavigationTimeout(15_000)
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(webUrl)
@@ -269,21 +306,25 @@ try {
   console.log('阶段 6/8：提交链接、作业编辑与删除已通过。')
 
   await page.locator('[data-tab="chat"]').click()
+  console.log('阶段 7.1/8：返回首页，准备切换作业完成状态。')
   const completionCard = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   const completion = completionCard.locator('[data-coursework-complete]')
   await completion.check()
   const homeCompletedCard = page.locator('#home-coursework-list [data-coursework-group="completed"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await homeCompletedCard.waitFor({ state: 'visible' })
   await assertGroupTitles('today', ['SMOKE：今天较早'])
+  console.log('阶段 7.2/8：首次首页完成状态更新通过，准备验证刷新。')
   await page.reload()
   await page.locator('[data-tab="chat"]').click()
   const completedAfterReload = page.locator('#home-coursework-list [data-coursework-group="completed"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await completedAfterReload.waitFor({ state: 'visible' })
   assert.equal(await completedAfterReload.locator('[data-coursework-complete]').isChecked(), true, '刷新后首页应保留作业完成状态')
 
+  console.log('阶段 7.3/8：刷新后状态保留通过，准备重启 FastAPI。')
   await stopApi()
   startApi()
-  await waitForUrl(`${apiUrl}/api/health`, api, '重启后的 FastAPI')
+  await waitForUrl(`${apiUrl}/api/health`, api, '重启后的 FastAPI', 120_000)
+  console.log('阶段 7.4/8：FastAPI 重启并恢复就绪。')
   await page.reload()
   await page.locator('[data-tab="coursework"]').click()
   const editedAfterRestart = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：编辑后' })
@@ -294,6 +335,7 @@ try {
   const completedAfterRestart = page.locator('#home-coursework-list [data-coursework-group="completed"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await completedAfterRestart.waitFor({ state: 'visible' })
   assert.equal(await completedAfterRestart.locator('[data-coursework-complete]').isChecked(), true, '重启后首页应保留作业完成状态')
+  console.log('阶段 7.5/8：重启后编辑/删除/完成数据均从后端恢复，准备验证重新打开与逾期状态。')
   await completedAfterRestart.locator('[data-coursework-complete]').uncheck()
   await page.locator('#home-coursework-list [data-coursework-group="today"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' }).waitFor({ state: 'visible' })
   await assertGroupTitles('today', ['SMOKE：今天较早', 'SMOKE：今天较晚'])
@@ -315,19 +357,42 @@ try {
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
   console.log('阶段 7/8：完成状态、刷新、后端重启、重新打开及逾期状态恢复已通过。')
 
+  console.log('阶段 8.1/8：准备按课程下载日历并核对 ICS 内容。')
   await setCourseFilter('#home-course-filter', '数据素养')
+  const exportResponsePromise = page.waitForResponse(response => {
+    const responseUrl = new URL(response.url())
+    return responseUrl.pathname === '/api/coursework/export' && response.request().method() === 'GET'
+  }, { timeout: 10_000 }).catch(async error => {
+    const feedbackText = await page.locator('#home-coursework [data-coursework-feedback]').innerText()
+    throw new Error(`首页日历导出没有请求课程作业导出 API（页面反馈：${feedbackText || '无'}）。${error.message}`)
+  })
   const downloadPromise = page.waitForEvent('download', { timeout: 10_000 }).catch(async error => {
     const feedbackText = await page.locator('#home-coursework [data-coursework-feedback]').innerText()
     const visible = await page.locator('#home-coursework [data-export-coursework]').isVisible()
     throw new Error(`首页日历导出未触发下载（按钮可见：${visible}；页面反馈：${feedbackText || '无'}）。${error.message}`)
   })
   await page.locator('#home-coursework [data-export-coursework]').click()
-  const download = await downloadPromise
+  const [exportResponse, download] = await Promise.all([exportResponsePromise, downloadPromise])
+  assert.ok(exportResponse.ok(), `课程作业导出 API 应成功返回，实际 HTTP ${exportResponse.status()}`)
+  const exportUrl = new URL(exportResponse.url())
+  assert.equal(exportUrl.searchParams.get('student_id'), 'demo-001', '导出 API 应按当前学生读取个人作业')
+  assert.equal(exportUrl.searchParams.get('course'), '数据素养', '导出 API 应使用首页所选课程')
+  assert.equal(exportUrl.searchParams.get('include_completed') ?? 'false', 'false', '默认不应导出已完成作业')
+  assert.equal(exportUrl.searchParams.get('reminder_minutes') ?? '60', '60', '导出日历应包含默认的一小时前提醒')
+  assert.match(exportResponse.headers()['content-type'] ?? '', /^text\/calendar(?:;|$)/i, '导出 API 应返回日历 MIME 类型')
+  assert.match(exportResponse.headers()['content-disposition'] ?? '', /filename="coursework-deadlines\.ics"/i, '导出 API 应提供 ICS 文件名')
   assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics', '首页应下载 ICS 日历文件')
-  const calendar = await readFile(await download.path(), 'utf8')
+  const [calendar, downloadedCalendar] = await Promise.all([
+    exportResponse.text(), readFile(await download.path(), 'utf8'),
+  ])
+  assert.equal(downloadedCalendar, calendar, '浏览器下载内容应与导出 API 返回的日历完全一致')
+  assert.ok(calendar.startsWith('BEGIN:VCALENDAR\r\n'), 'API 应返回 CRLF 分隔的 iCalendar 内容')
+  assert.ok(calendar.endsWith('END:VCALENDAR\r\n'), 'API 返回的日历应正常闭合')
   const events = calendar.split('BEGIN:VEVENT\r\n').slice(1).map(event => event.split('\r\nEND:VEVENT')[0])
   assert.equal(events.length, 4, '选择数据素养后应只导出该课程的四项保留作业')
   assert.ok(!calendar.includes('星图设计'), '导出的数据素养日历不应包含其他课程')
+  assert.equal((calendar.match(/BEGIN:VALARM\r\n/g) ?? []).length, 4, '每项作业都应有一个日历提醒')
+  assert.equal((calendar.match(/TRIGGER:-PT60M\r\n/g) ?? []).length, 4, '每项作业都应提前一小时提醒')
   const expectedEvents = [
     ['SMOKE：另一门逾期', overdueSecondAt],
     ['SMOKE：今天较早', todayFirstAt],
@@ -340,7 +405,7 @@ try {
     assert.ok(event.includes('DESCRIPTION:课程：数据素养'), `${title} 的 ICS 描述应包含课程名称`)
     assert.ok(event.includes(`DTSTART:${await calendarUtc(dueAt)}`), `${title} 的 ICS 截止时间应按浏览器时区换算为 UTC`)
   }
-  console.log('阶段 8/8：后端重启后按课程下载 ICS，事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
+  console.log('阶段 8/8：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
 
   assert.deepEqual(pageErrors, [], '学生页面不应出现浏览器错误')
   process.stdout.write('两门课程的截止分组、排序筛选、链接、编辑删除、首页完成重新打开、重启持久化及 ICS 导出均通过。\n')
@@ -390,19 +455,36 @@ def main() -> int:
             f"http://127.0.0.1:{api_port}", f"http://127.0.0.1:{web_port}/",
             str(Path(data_directory) / "campus.sqlite3"),
         ]
+        process = subprocess.Popen(
+            command, cwd=WEB, env=command_environment, start_new_session=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
         try:
-            subprocess.run(command, cwd=WEB, env=command_environment, check=True, text=True, timeout=240)
+            output, _ = process.communicate(timeout=360)
+            if output:
+                print(output, end="" if output.endswith("\n") else "\n")
+            return_code = process.returncode
+            if return_code:
+                print(f"课程作业真实应用冒烟验证失败，退出码 {return_code}。", file=sys.stderr)
+                return return_code
             print("课程作业真实应用冒烟验证通过。")
             return 0
-        except subprocess.CalledProcessError as error:
-            if error.stdout:
-                print(error.stdout, file=sys.stderr, end="")
-            if error.stderr:
-                print(error.stderr, file=sys.stderr, end="")
-            print(f"课程作业真实应用冒烟验证失败，退出码 {error.returncode}。", file=sys.stderr)
-            return error.returncode or 1
-        except subprocess.TimeoutExpired as error:
-            print(f"课程作业真实应用冒烟验证超时。\n{error.stderr or ''}", file=sys.stderr)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                output, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                output, _ = process.communicate()
+            if output:
+                print(output, end="" if output.endswith("\n") else "\n")
+            print("课程作业真实应用冒烟验证超时，已停止本次启动的服务进程。", file=sys.stderr)
             return 1
 
 

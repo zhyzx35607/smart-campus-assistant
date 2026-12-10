@@ -320,6 +320,23 @@ def create_app(db_path=None, provider=None):
         with store.connection(write=True) as db:
             return coursework_deadlines.delete_coursework(db, item_id, student_id)
 
+    @application.get("/api/coursework/export")
+    def coursework_export(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        course: str | None = Query(default=None, min_length=1, max_length=100),
+        include_completed: bool = False,
+        reminder_minutes: int = Query(default=60, ge=0, le=10080),
+    ):
+        with store.connection() as db:
+            content = coursework_deadlines.export_coursework_calendar(
+                db, student_id, course, include_completed, reminder_minutes
+            )
+        return Response(
+            content=content,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="coursework-deadlines.ics"'},
+        )
+
     @application.get("/api/exam-itinerary")
     def exam_itinerary_list(
         student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")

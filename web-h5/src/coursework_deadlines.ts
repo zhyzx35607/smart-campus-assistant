@@ -1,8 +1,7 @@
 import {
-  createCoursework, deleteCoursework, isOffline, listCoursework, setCourseworkCompletion, tool, updateCoursework,
+  createCoursework, deleteCoursework, exportCourseworkCalendar, isOffline, listCoursework, setCourseworkCompletion, tool, updateCoursework,
 } from './api'
 import type { CourseworkInput, CourseworkItem } from './api'
-import { exportDeadlinesCalendar } from './assignment_planner'
 import './coursework_deadlines.css'
 
 type DueGroup = CourseworkItem['due_group']
@@ -55,25 +54,16 @@ function feedback(root: HTMLElement, message: string, error = false): void {
   target.classList.toggle('error', error)
 }
 
-function downloadCalendar(items: CourseworkItem[], root: HTMLElement): void {
+async function downloadCalendar(course: string, studentId: string, root: HTMLElement): Promise<void> {
   try {
-    const assignments = items.map((item) => {
-      const dueAt = new Date(item.due_at)
-      const localDueAt = new Date(dueAt.getTime() - dueAt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-      return {
-        id: String(item.id), title: item.title, course: item.course, notes: item.notes ?? '',
-        deadline: localDueAt.slice(0, 10), dueAt: localDueAt,
-        estimatedMinutes: 1, completedMinutes: 0, completed: item.completed,
-      }
-    })
-    const calendar = exportDeadlinesCalendar(assignments)
-    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const calendar = await exportCourseworkCalendar(studentId, course)
+    const url = URL.createObjectURL(calendar)
     const link = document.createElement('a')
     link.href = url
     link.download = 'coursework-deadlines.ics'
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    feedback(root, `已导出 ${items.length} 项课程作业日历。`)
+    feedback(root, '课程作业日历已下载。')
   } catch (error) {
     feedback(root, error instanceof Error ? error.message : '日历文件无法导出。', true)
   }
@@ -320,14 +310,15 @@ export function mountCourseworkDeadlines(
     if (target.closest('[data-open-coursework]')) openManager()
     if (target.closest('[data-export-coursework]')) {
       const selected = homeRoot.querySelector<HTMLSelectElement>('#home-course-filter')?.value ?? ''
-      downloadCalendar(items.filter((item) => !selected || item.course === selected), homeRoot)
+      void downloadCalendar(selected, student(), homeRoot)
     }
   })
 
   managerRoot.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-export-coursework]')) {
-      downloadCalendar(filtered('coursework-course-filter'), managerRoot)
+      const selected = managerRoot.querySelector<HTMLSelectElement>('#coursework-course-filter')?.value ?? ''
+      void downloadCalendar(selected, student(), managerRoot)
       return
     }
     const button = target.closest<HTMLButtonElement>('[data-coursework-edit], [data-coursework-delete]')

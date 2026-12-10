@@ -6,7 +6,17 @@
 
 勾选截止事项可将所选项目导出为包含具体时间的 `.ics` 日历事件。`demo-001` 示例学号显示虚构的初始清单。[`examples/assignments/coursework.csv`](../../examples/assignments/coursework.csv) 可从事项日程页面导入，支持可选的 `course`、`due_at`、`type`、`priority`、`notes` 字段，以及用竖线分隔的 `steps` 字段。
 
-Python 命令行工具读取 CSV 中的 `title`、`deadline`、`estimated_minutes` 和可选的 `completed_minutes` 列，按截止日期将剩余用时分配到每天的学习计划中，并显示未能安排的用时。它导出的 `.ics` 是按日期提醒的学习计划，不设置具体时间：
+Python 命令行也可直接维护个人作业清单。新增、按课程筛选、修改截止日期、切换状态和导出截止提醒都写入同一个 JSON 文件；默认位置为 `~/.local/share/smart-campus-assistant/assignments.json`，也可用 `--store` 指定位置：
+
+```bash
+python3 -m smart_campus_assistant.assignment_planner add --title '实验报告' --course '数据结构' --deadline 2027-01-20 --estimated-minutes 120
+python3 -m smart_campus_assistant.assignment_planner list --course '数据结构'
+python3 -m smart_campus_assistant.assignment_planner edit 作业编号 --deadline 2027-01-22
+python3 -m smart_campus_assistant.assignment_planner status 作业编号 --complete
+python3 -m smart_campus_assistant.assignment_planner export --out /tmp/assignments.ics --course '数据结构'
+```
+
+旧版学习时间分配命令仍可读取 CSV 中的 `title`、`deadline`、`estimated_minutes` 和可选的 `completed_minutes` 列，按截止日期将剩余用时分配到每天的学习计划中，并显示未能安排的用时。它导出的 `.ics` 是按日期提醒的学习计划，不设置具体时间：
 
 ```bash
 python -m smart_campus_assistant.assignment_planner examples/assignments/coursework.csv --daily-minutes 90 --out /tmp/study-plan.ics

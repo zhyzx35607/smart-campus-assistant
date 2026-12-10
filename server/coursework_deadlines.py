@@ -72,6 +72,81 @@ def list_coursework(db, student_id, course=None, time_zone_name="Asia/Shanghai")
     return {"items": [_item(row, now, time_zone) for row in rows]}
 
 
+def export_coursework_calendar(
+    db, student_id, course=None, include_completed=False, reminder_minutes=60
+):
+    """Serialize a student's saved coursework deadlines as an importable ICS calendar."""
+    query = "SELECT * FROM coursework_deadlines WHERE student_id = ?"
+    parameters = [student_id]
+    if not include_completed:
+        query += " AND completed = 0"
+    if course:
+        query += " AND course = ?"
+        parameters.append(course)
+    query += " ORDER BY due_at, id"
+    rows = db.execute(query, parameters).fetchall()
+    stamped = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Nebula University//Coursework Deadlines//ZH",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:课程作业截止提醒",
+    ]
+    for row in rows:
+        due_at_value = row["due_at"]
+        if due_at_value.endswith("Z"):
+            due_at_value = due_at_value[:-1] + "+00:00"
+        due_at = datetime.fromisoformat(due_at_value)
+        due_utc = due_at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        title = row["title"]
+        description = [f"课程：{row['course']}"]
+        if row["notes"].strip():
+            description.append(row["notes"].strip())
+        if row["submit_url"]:
+            description.append(f"提交链接：{row['submit_url']}")
+        lines.extend([
+            "BEGIN:VEVENT",
+            f"UID:coursework-{row['id']}@nebula-campus",
+            f"DTSTAMP:{stamped}",
+            f"DTSTART:{due_utc}",
+            f"SUMMARY:{_escape_ics('作业截止：' + title)}",
+            f"DESCRIPTION:{_escape_ics(chr(10).join(description))}",
+            "BEGIN:VALARM",
+            f"TRIGGER:-PT{reminder_minutes}M",
+            "ACTION:DISPLAY",
+            f"DESCRIPTION:{_escape_ics('课程作业即将截止：' + title)}",
+            "END:VALARM",
+            "END:VEVENT",
+        ])
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold_ics(line) for line in lines) + "\r\n"
+
+
+def _escape_ics(value):
+    value = "".join(char for char in value if char in "\n\t" or ord(char) >= 32)
+    return value.replace("\\", "\\\\").replace("\r\n", "\n").replace("\r", "\n") \
+        .replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
+
+
+def _fold_ics(line):
+    """Fold content lines at the RFC 5545 75-octet limit, counting UTF-8 bytes."""
+    parts = []
+    current = ""
+    byte_count = 0
+    for char in line:
+        size = len(char.encode("utf-8"))
+        if byte_count + size > 75:
+            parts.append(current)
+            current = " "
+            byte_count = 1
+        current += char
+        byte_count += size
+    parts.append(current)
+    return "\r\n".join(parts)
+
+
 def create_coursework(db, args):
     _validate_course(db, args.student_id, args.course)
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")

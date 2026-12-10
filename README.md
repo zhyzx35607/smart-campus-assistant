@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 首页按今天、未来七天和已逾期展示未完成作业，并设有已完成分组，支持按课程筛选。可在个人课程中新增、编辑或删除作业，并填写截止时间、备注和可选提交链接；按课程筛选后可导出作业截止日历 `.ics`。
+- 学生首页展示今天、未来七天、已逾期和已完成的作业，截止时间按设备本地时区显示。进入课程作业管理后，可为个人课程新增、编辑或删除作业，并填写截止时间、备注和可选提交链接；在首页或管理页按课程筛选，即可导出对应作业的截止日历 `.ics`。
 - 学生可直接在首页或课程作业页面勾选完成或重新打开。勾选只表示本人记录为已完成，不表示学校系统已经收到提交；重新打开后，作业会按截止时间回到首页相应分组。本应用不会抓取学校账号或同步学校提交状态。
 - 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持手动记录时间、地点和备注，首页展示最近一场考试，行程列表指出实际时间重叠。
 - 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。连接后端时也可从“我的课表”读取当前学期课表，按实际上课日期、单双周、地点和已登记的停课、调课记录导出，并选择课前提醒。“自习计划”可按周查看个人课表中的课程、空闲时段和已安排计划，并在空档中新增或编辑任务，保存时提示课程冲突。
@@ -141,7 +141,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
 python3 -m pytest -q server/tests
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py

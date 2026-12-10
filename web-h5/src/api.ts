@@ -423,6 +423,18 @@ export async function listCoursework(
   return read(`/api/coursework?${params}`)
 }
 
+export async function exportCourseworkCalendar(student_id: string, course = ''): Promise<Blob> {
+  if (isOffline) throw Error('连接校园服务后才能导出课程作业日历。')
+  const params = new URLSearchParams({ student_id, include_completed: 'false', reminder_minutes: '60' })
+  if (course) params.set('course', course)
+  const response = await fetch(`${baseUrl}/api/coursework/export?${params}`)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
+  }
+  return response.blob()
+}
+
 export async function createCoursework(fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
   if (isOffline) {
     const item: CourseworkItem = {
