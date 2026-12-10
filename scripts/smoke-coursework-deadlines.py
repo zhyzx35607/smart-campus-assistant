@@ -24,6 +24,7 @@ def free_port() -> int:
 NODE_SMOKE = r"""
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
 
@@ -101,6 +102,10 @@ async function localDeadline(days, hour, minute) {
   }, { days, hour, minute })
 }
 
+async function calendarUtc(wallDateTime) {
+  return page.evaluate(value => new Date(value).toISOString().replace(/[-:]/g, '').replace('.000Z', 'Z'), wallDateTime)
+}
+
 async function createCoursework(title, course, dueAt, submitUrl = '') {
   const form = page.locator('#coursework-form')
   const courseField = form.locator('[name="course"]')
@@ -148,7 +153,7 @@ async function clearCourseFilter(selector) {
 try {
   startApi()
   await waitForUrl(`${apiUrl}/api/health`, api, 'FastAPI')
-  console.log('阶段 1/7：FastAPI 已启动。')
+  console.log('阶段 1/8：FastAPI 已启动。')
   vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(webUrl).port, '--strictPort'], {
     cwd: process.env.SMOKE_WEB,
     env: { ...process.env, VITE_API_BASE_URL: apiUrl },
@@ -157,7 +162,7 @@ try {
   vite.stdout.on('data', chunk => { viteOutput += chunk.toString() })
   vite.stderr.on('data', chunk => { viteOutput += chunk.toString() })
   await waitForUrl(webUrl, vite, 'Vite')
-  console.log('阶段 2/7：学生端已启动。')
+  console.log('阶段 2/8：学生端已启动。')
 
   browser = await chromium.launch({ headless: true })
   context = await browser.newContext({ timezoneId: browserTimezone })
@@ -204,20 +209,21 @@ try {
   for (const course of ['数据素养', '星图设计']) {
     assert.ok(availableCourses.includes(course), `应可选择个人课程 ${course}，实际课程为 ${availableCourses}`)
   }
-  console.log('阶段 3/7：个人课程已加载。')
+  console.log('阶段 3/8：个人课程已加载。')
 
   const overdueAt = await localDeadline(-1, 18, 0)
   const overdueSecondAt = await localDeadline(-1, 21, 0)
   const todayFirstAt = await localDeadline(0, 18, 0)
   const todaySecondAt = await localDeadline(0, 20, 0)
   const sevenDaysAt = await localDeadline(7, 12, 0)
+  const editedAt = await localDeadline(3, 11, 0)
   await createCoursework('SMOKE：逾期作业', '星图设计', overdueAt)
   await createCoursework('SMOKE：另一门逾期', '数据素养', overdueSecondAt)
   await createCoursework('SMOKE：今天较晚', '星图设计', todaySecondAt, 'https://example.edu/submit/coursework')
   await createCoursework('SMOKE：今天较早', '数据素养', todayFirstAt)
   await createCoursework('SMOKE：七天后', '数据素养', sevenDaysAt)
   await createCoursework('SMOKE：待删除', '星图设计', await localDeadline(2, 10, 0))
-  console.log('阶段 4/7：今天、未来七天和两门课程的逾期作业已录入。')
+  console.log('阶段 4/8：今天、未来七天和两门课程的逾期作业已录入。')
 
   await page.locator('[data-tab="chat"]').click()
   await assertGroupTitles('today', ['SMOKE：今天较早', 'SMOKE：今天较晚'])
@@ -230,7 +236,7 @@ try {
   await clearCourseFilter('#home-course-filter')
   await assertGroupTitles('today', ['SMOKE：今天较早', 'SMOKE：今天较晚'])
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
-  console.log('阶段 5/7：首页分组排序及今天、未来七天、逾期课程筛选已通过。')
+  console.log('阶段 5/8：首页分组排序及今天、未来七天、逾期课程筛选已通过。')
 
   await page.locator('[data-tab="coursework"]').click()
   await page.locator('#coursework-course-filter').selectOption({ label: '星图设计' })
@@ -248,7 +254,7 @@ try {
   assert.equal(popup.url(), 'https://example.edu/submit/coursework', '提交链接应打开录入的目标地址')
   await popup.close()
 
-  const editable = await createCoursework('SMOKE：编辑前', '数据素养', await localDeadline(3, 11, 0))
+  const editable = await createCoursework('SMOKE：编辑前', '数据素养', editedAt)
   await editable.locator('[data-coursework-edit]').click()
   await form.locator('[name="title"]').fill('SMOKE：编辑后')
   await form.locator('[name="notes"]').fill('已在学生页面修改')
@@ -260,7 +266,7 @@ try {
   page.once('dialog', dialog => dialog.accept())
   await removable.locator('[data-coursework-delete]').click()
   await removable.waitFor({ state: 'detached' })
-  console.log('阶段 6/7：提交链接、作业编辑与删除已通过。')
+  console.log('阶段 6/8：提交链接、作业编辑与删除已通过。')
 
   await page.locator('[data-tab="chat"]').click()
   const completionCard = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
@@ -307,11 +313,33 @@ try {
   await page.locator('[data-tab="chat"]').click()
   await page.locator('#home-coursework-list [data-coursework-group="overdue"] [data-coursework]').filter({ hasText: 'SMOKE：逾期作业' }).waitFor({ state: 'visible' })
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
+  console.log('阶段 7/8：完成状态、刷新、后端重启、重新打开及逾期状态恢复已通过。')
 
-  console.log('阶段 7/7：首页完成、刷新及后端重启持久化、重新打开与逾期状态恢复已通过。')
+  await setCourseFilter('#home-course-filter', '数据素养')
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('#home-coursework [data-export-coursework]').click()
+  const download = await downloadPromise
+  assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics', '首页应下载 ICS 日历文件')
+  const calendar = await readFile(await download.path(), 'utf8')
+  const events = calendar.split('BEGIN:VEVENT\r\n').slice(1).map(event => event.split('\r\nEND:VEVENT')[0])
+  assert.equal(events.length, 4, '选择数据素养后应只导出该课程的四项保留作业')
+  assert.ok(!calendar.includes('星图设计'), '导出的数据素养日历不应包含其他课程')
+  const expectedEvents = [
+    ['SMOKE：另一门逾期', overdueSecondAt],
+    ['SMOKE：今天较早', todayFirstAt],
+    ['SMOKE：七天后', sevenDaysAt],
+    ['SMOKE：编辑后', editedAt],
+  ]
+  for (const [title, dueAt] of expectedEvents) {
+    const event = events.find(value => value.includes(`SUMMARY:作业截止：${title}`))
+    assert.ok(event, `ICS 应包含作业 ${title}`)
+    assert.ok(event.includes('DESCRIPTION:课程：数据素养'), `${title} 的 ICS 描述应包含课程名称`)
+    assert.ok(event.includes(`DTSTART:${await calendarUtc(dueAt)}`), `${title} 的 ICS 截止时间应按浏览器时区换算为 UTC`)
+  }
+  console.log('阶段 8/8：后端重启后按课程下载 ICS，事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
 
   assert.deepEqual(pageErrors, [], '学生页面不应出现浏览器错误')
-  process.stdout.write('两门课程的截止分组、排序筛选、链接、编辑删除、首页完成重新打开及重启持久化均通过。\n')
+  process.stdout.write('两门课程的截止分组、排序筛选、链接、编辑删除、首页完成重新打开、重启持久化及 ICS 导出均通过。\n')
 } finally {
   if (context) await closeWithin(() => context.close())
   if (browser) await closeWithin(() => browser.close())

@@ -2,6 +2,7 @@ import {
   createCoursework, deleteCoursework, isOffline, listCoursework, setCourseworkCompletion, tool, updateCoursework,
 } from './api'
 import type { CourseworkInput, CourseworkItem } from './api'
+import { exportDeadlinesCalendar } from './assignment_planner'
 import './coursework_deadlines.css'
 
 type DueGroup = CourseworkItem['due_group']
@@ -47,6 +48,37 @@ function safeSubmitUrl(value: string | null): string {
   }
 }
 
+function feedback(root: HTMLElement, message: string, error = false): void {
+  const target = root.querySelector<HTMLElement>('[data-coursework-feedback]')
+  if (!target) return
+  target.textContent = message
+  target.classList.toggle('error', error)
+}
+
+function downloadCalendar(items: CourseworkItem[], root: HTMLElement): void {
+  try {
+    const assignments = items.map((item) => {
+      const dueAt = new Date(item.due_at)
+      const localDueAt = new Date(dueAt.getTime() - dueAt.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+      return {
+        id: String(item.id), title: item.title, course: item.course, notes: item.notes ?? '',
+        deadline: localDueAt.slice(0, 10), dueAt: localDueAt,
+        estimatedMinutes: 1, completedMinutes: 0, completed: item.completed,
+      }
+    })
+    const calendar = exportDeadlinesCalendar(assignments)
+    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'coursework-deadlines.ics'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    feedback(root, `已导出 ${items.length} 项课程作业日历。`)
+  } catch (error) {
+    feedback(root, error instanceof Error ? error.message : '日历文件无法导出。', true)
+  }
+}
+
 function itemCard(item: CourseworkItem, editable: boolean): string {
   const submitUrl = safeSubmitUrl(item.submit_url)
   const completionLabel = item.completed ? '重新打开' : '标记完成'
@@ -89,7 +121,7 @@ export function mountCourseworkDeadlines(
   let busy = false
   let refreshSequence = 0
 
-  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><button type="button" class="secondary" data-open-coursework>管理作业</button></div>
+  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><div class="home-coursework-actions"><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-open-coursework>管理作业</button></div></div>
     <label class="coursework-filter">按课程筛选<select id="home-course-filter"><option value="">所有课程</option></select></label>
     <div id="home-coursework-list" class="coursework-board" aria-live="polite"></div>
     <p class="coursework-feedback" data-coursework-feedback role="status"></p>`
@@ -108,18 +140,11 @@ export function mountCourseworkDeadlines(
         <div class="coursework-form-actions"><button type="submit" id="coursework-save">添加作业</button><button type="button" class="secondary" id="coursework-cancel-edit" hidden>取消编辑</button></div>
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
-      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label></div>
+      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
       <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true)).join('')}</div>
     </div>`
   }
   renderManagerShell()
-
-  const feedback = (root: HTMLElement, message: string, error = false) => {
-    const target = root.querySelector<HTMLElement>('[data-coursework-feedback]')
-    if (!target) return
-    target.textContent = message
-    target.classList.toggle('error', error)
-  }
 
   const filtered = (selectId: string) => {
     const selected = managerRoot.querySelector<HTMLSelectElement>(`#${selectId}`)?.value ?? ''
@@ -291,11 +316,21 @@ export function mountCourseworkDeadlines(
   managerRoot.addEventListener('change', handleChange)
 
   homeRoot.addEventListener('click', (event) => {
-    if ((event.target as HTMLElement).closest('[data-open-coursework]')) openManager()
+    const target = event.target as HTMLElement
+    if (target.closest('[data-open-coursework]')) openManager()
+    if (target.closest('[data-export-coursework]')) {
+      const selected = homeRoot.querySelector<HTMLSelectElement>('#home-course-filter')?.value ?? ''
+      downloadCalendar(items.filter((item) => !selected || item.course === selected), homeRoot)
+    }
   })
 
   managerRoot.addEventListener('click', async (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-coursework-edit], [data-coursework-delete]')
+    const target = event.target as HTMLElement
+    if (target.closest('[data-export-coursework]')) {
+      downloadCalendar(filtered('coursework-course-filter'), managerRoot)
+      return
+    }
+    const button = target.closest<HTMLButtonElement>('[data-coursework-edit], [data-coursework-delete]')
     if (!button || busy) return
     const id = button.dataset.courseworkEdit ?? button.dataset.courseworkDelete
     const item = items.find((candidate) => String(candidate.id) === id)

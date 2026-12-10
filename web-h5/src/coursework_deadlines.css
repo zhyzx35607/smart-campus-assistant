@@ -12,6 +12,8 @@
   gap: .75rem;
 }
 .home-coursework-heading { margin-bottom: .75rem; }
+.home-coursework-heading > div:first-child { min-width: 0; }
+.home-coursework-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
 .home-coursework-heading h2 { margin: 0; font-size: 1.15rem; }
 .home-coursework-heading p, .coursework-intro { margin-top: .18rem; color: var(--muted); font-size: .88rem; }
 .coursework-filter { width: min(100%, 20rem); margin: .65rem 0; }
@@ -44,6 +46,8 @@
 .coursework-toolbar { justify-content: flex-start; margin-top: .7rem; }
 .coursework-toolbar .coursework-filter { margin: 0; }
 @media (max-width: 520px) {
+  .home-coursework-heading { align-items: flex-start; flex-direction: column; }
+  .home-coursework-actions { justify-content: flex-start; }
   .coursework-card-heading { flex-direction: column; gap: .2rem; }
   .coursework-deadline { padding-left: 1.5rem; text-align: left; }
   .coursework-manager > .coursework-intro { margin-top: 0; }
