@@ -77,7 +77,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 2026-12-09 验证结果如下。
 
-- `python3 -m pytest -q server/tests` 通过，141 项测试通过，7 条警告。
+- `python3 -m pytest -q server/tests` 通过，143 项测试通过，7 条警告。
 - `cd web-h5 && npm test` 通过，53 项测试通过。
 - `cd web-h5 && npm run build` 和 `python3 -m ruff check smart_campus_assistant/study_gap_planner` 均通过。
 - 使用隔离 API 和网页运行 `study-gap-planner.spec.ts`，1 项端到端测试通过，覆盖示例课程读取、创建并刷新自习计划、编辑后显示课程冲突、改到空档后清除冲突并再次刷新确认保存。
@@ -98,7 +98,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 “按日期查看”可筛选指定日期的考试，也可选择“全部日期”查看完整行程。首页“最近考试”区域展示最近三场尚未开始的考试、日期、地点和倒计时。考试行程连接 API 时保存在 SQLite，刷新或重启 API 后仍可查看；离线演示按当前学号保存在浏览器中。连接 API 后，在“我的课表”查看“个人考试安排”，并可将考试与课程一起导出为 `.ics` 日历文件；离线模式仅在本浏览器保存考试行程。
 
-安装前后端依赖后，可运行 `npm --prefix web-h5 run smoke:exam-itinerary`，在真实浏览器和隔离 API 中验证新增、编辑、删除、日期筛选、首页倒计时、个人日历和 API 重启后的保存。
+安装前后端依赖后，可运行 `npm --prefix web-h5 run smoke:exam-itinerary`，在真实浏览器和隔离 API 中验证新增、编辑、删除、日期筛选、首页倒计时、个人日历显示与 `.ics` 导出，并在 API 重启后核对考试记录仍然保存。
 
 ## 在个人日历查看课程与考试
 
@@ -141,7 +141,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 以下命令与 `.github/workflows/ci.yml` 中的后端、小程序和网页检查保持一致，也会运行真实课表页面的 ICS 下载冒烟验证。先激活安装依赖时创建的虚拟环境。
 
-个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实新增、编辑和删除考试，按日期筛选安排，刷新后检查首页倒计时与个人日历中的考试日期和备注，并重启 API 验证数据持久化。
+个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实新增、编辑和删除考试，按日期筛选安排，刷新后检查首页倒计时与个人日历中的考试日期和备注，并检查下载的 `.ics` 文件包含考试时间、地点和备注；脚本还会重启 API 验证数据持久化。
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt

@@ -25,7 +25,7 @@ def api_is_ready(api_url):
     try:
         with urlopen(f"{api_url}/api/health", timeout=1):
             return True
-    except URLError:
+    except (URLError, TimeoutError):
         return False
 
 

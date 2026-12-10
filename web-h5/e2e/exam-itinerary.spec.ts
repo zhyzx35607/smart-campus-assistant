@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 const expectSmoke = expect.configure({ timeout: 15_000 })
 
@@ -33,8 +34,10 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   const examDate = dateAfter(8)
   const student = 'exam-smoke'
 
-  await page.goto(`/?route=exam-itinerary#student_id=${student}`)
+  await page.goto(`/#student_id=${student}`)
   await expectSmoke(page.locator('#student')).toHaveValue(student)
+  await page.locator('nav [data-tab="exam-itinerary"]').click()
+  await expectSmoke(page).toHaveURL(/route=exam-itinerary/)
   await expectSmoke(page.locator('#exam-itinerary')).toBeVisible()
   await expectSmoke(page.locator('#exam-itinerary-list')).toContainText('还没有考试安排')
 
@@ -72,4 +75,17 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   await expectSmoke(calendarExam).toBeVisible()
   await expectSmoke(calendarExam).toContainText(examDate)
   await expectSmoke(page.locator('#ct-personal-exams')).toContainText('携带学生证')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('#ct-export').click()
+  const download = await downloadPromise
+  const calendarPath = await download.path()
+  if (!calendarPath) throw new Error('未能读取个人日历文件。')
+  const calendar = await readFile(calendarPath, 'utf8')
+  const examEvent = calendar.split('BEGIN:VEVENT').find((event) => event.includes(`SUMMARY:${title}`))
+  expect(download.suggestedFilename()).toBe('个人课表.ics')
+  expect(examEvent).toBeDefined()
+  expect(examEvent).toContain('DTSTART:')
+  expect(examEvent).toContain('LOCATION:明理楼 305')
+  expect(examEvent).toContain('DESCRIPTION:携带学生证')
 })

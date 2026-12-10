@@ -1144,7 +1144,8 @@ async function show(section: string) {
   if (section === 'lost') url.searchParams.set('route', 'lost-found')
   else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
   else if (section === 'coursework') url.searchParams.set('route', 'coursework')
-  else if (['lost-found', 'class-timetable', 'coursework'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
+  else if (['lost-found', 'class-timetable', 'coursework', 'exam-itinerary'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   history.replaceState(null, '', url)
 }
 
