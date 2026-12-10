@@ -33,6 +33,34 @@
     </view>
   </view>
 
+  <!-- 近期考试倒计时 -->
+  <view class="exam-section">
+    <view class="exam-section-header">
+      <view class="exam-section-title">
+        <text class="exam-section-icon">📝</text>
+        <text class="exam-section-title-text">近期考试</text>
+      </view>
+      <view class="exam-section-actions">
+        <text class="exam-action" bindtap="goToPersonalCalendar">个人日历</text>
+        <text class="exam-action-separator">·</text>
+        <text class="exam-action" bindtap="goToExamSchedule">管理</text>
+      </view>
+    </view>
+    <view wx:if="{{upcomingExams.length > 0}}" class="exam-list">
+      <view class="exam-item" wx:for="{{upcomingExams}}" wx:key="id" bindtap="goToExamSchedule">
+        <view class="exam-main">
+          <text class="exam-name">{{item.displayTitle}}</text>
+          <text class="exam-meta">{{item.dateLabel}} · {{item.start}} · {{item.location}}</text>
+        </view>
+        <text class="exam-countdown">{{item.countdown}}</text>
+      </view>
+    </view>
+    <view wx:else class="exam-empty">
+      <text class="exam-empty-text">{{examStatus}}</text>
+      <text class="exam-empty-link" bindtap="goToExamSchedule">添加考试 ›</text>
+    </view>
+  </view>
+
   <!-- 个性化推荐（基于用户兴趣标签） -->
   <view class="section" wx:if="{{personalizedRecs.length > 0}}">
     <view class="section-header">

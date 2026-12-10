@@ -44,10 +44,95 @@ const DEFAULT_RECOMMENDATIONS = [
   { id: 105, title: '图书馆预约', question: '图书馆座位怎么预约？', icon: '🪑', tag: '热门', bgColor: '#faf5ff' }
 ]
 
+interface ExamItineraryItem {
+  id: number | string
+  course?: string | null
+  title?: string | null
+  date: string
+  start: string
+  location: string
+  notes?: string
+}
+
+interface UpcomingExam extends ExamItineraryItem {
+  displayTitle: string
+  countdown: string
+  dateLabel: string
+}
+
+function campusApiBase(): string {
+  const local: unknown = wx.getStorageSync('campusApiBase')
+  const extension: unknown = wx.getExtConfigSync?.().campusApiBase
+  const address = typeof local === 'string' && local.trim() ? local : extension
+  return typeof address === 'string' ? address.trim().replace(/\/+$/, '') : ''
+}
+
+function currentStudentId(): string {
+  try {
+    const app = getApp<IAppOption>()
+    const userInfo = app.globalData.userInfo || wx.getStorageSync('userProfile')
+    return userInfo?.studentId || 'demo-001'
+  } catch (e) {
+    return 'demo-001'
+  }
+}
+
+function timetablePageUrl(route: 'class-timetable' | 'exam-itinerary'): string {
+  return `/pages/class-timetable/class-timetable?route=${route}`
+    + `&api_base=${encodeURIComponent(campusApiBase())}`
+    + `&student_id=${encodeURIComponent(currentStudentId())}`
+}
+
+function localDateFromIso(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const parsed = new Date(year, month - 1, day)
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day
+    ? parsed
+    : null
+}
+
+function upcomingExams(items: ExamItineraryItem[]): UpcomingExam[] {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const weekday = ['日', '一', '二', '三', '四', '五', '六']
+  return items.flatMap((item) => {
+    const date = localDateFromIso(item.date)
+    if (!date || date < today) return []
+    const days = Math.round((date.getTime() - today.getTime()) / 86400000)
+    return [{
+      ...item,
+      displayTitle: item.title || item.course || '课程考试',
+      countdown: days === 0 ? '今天考试' : days === 1 ? '明天考试' : `还有 ${days} 天`,
+      dateLabel: `${item.date} · 星期${weekday[date.getDay()]}`,
+    }]
+  }).sort((left, right) => left.date.localeCompare(right.date) || left.start.localeCompare(right.start)).slice(0, 3)
+}
+
+function requestUpcomingExams(studentId: string): Promise<ExamItineraryItem[] | null> {
+  const base = campusApiBase()
+  if (!/^https?:\/\//i.test(base)) return Promise.resolve(null)
+  const params = `student_id=${encodeURIComponent(studentId)}`
+  return new Promise((resolve) => {
+    wx.request<{ items: ExamItineraryItem[] }>({
+      url: `${base}/api/exam-itinerary?${params}`,
+      method: 'GET',
+      timeout: 8000,
+      success: ({ data, statusCode }) => resolve(statusCode >= 200 && statusCode < 300 && Array.isArray(data?.items) ? data.items : null),
+      fail: () => resolve(null),
+    })
+  })
+}
+
 Component({
   data: {
     greetingText: '您好！',
     dateInfo: '',
+    upcomingExams: [] as UpcomingExam[],
+    examStatus: '正在读取考试安排…',
     hotSearches: ['CET-4报名入口', '图书馆闭馆调整', '春季运动会', '校园网提速方案'],
     announcements: [
       {
@@ -106,6 +191,7 @@ Component({
   pageLifetimes: {
     show() {
       this.loadUserInfo()
+      this.loadUpcomingExams()
     }
   },
 
@@ -124,6 +210,19 @@ Component({
       } catch (e) {
         console.error('加载用户信息失败:', e)
       }
+    },
+    async loadUpcomingExams() {
+      const studentId = currentStudentId()
+      const items = await requestUpcomingExams(studentId)
+      if (items === null) {
+        this.setData({ upcomingExams: [], examStatus: '连接校园服务后查看已保存的考试安排' })
+        return
+      }
+      const exams = upcomingExams(items)
+      this.setData({
+        upcomingExams: exams,
+        examStatus: exams.length ? '' : '暂无待考安排，添加考试后可查看倒计时',
+      })
     },
     // 更新日期时间信息
     updateDateInfo() {
@@ -207,6 +306,14 @@ Component({
 
     goToRoomFinder() {
       wx.navigateTo({ url: '/pages/room-finder/room-finder' })
+    },
+
+    goToExamSchedule() {
+      wx.navigateTo({ url: timetablePageUrl('exam-itinerary') })
+    },
+
+    goToPersonalCalendar() {
+      wx.navigateTo({ url: timetablePageUrl('class-timetable') })
     },
 
     goToCommunity() {

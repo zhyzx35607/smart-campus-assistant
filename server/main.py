@@ -3,7 +3,7 @@
 import os
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -339,10 +339,23 @@ def create_app(db_path=None, provider=None):
 
     @application.get("/api/exam-itinerary")
     def exam_itinerary_list(
-        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        exam_date: Annotated[date | None, Query(alias="date")] = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
     ):
+        if from_date and to_date and from_date > to_date:
+            raise HTTPException(422, "开始日期不能晚于结束日期。")
         with store.connection() as db:
-            return exam_itinerary.list_exams(db, student_id)
+            result = exam_itinerary.list_exams(db, student_id)
+        if exam_date:
+            result["items"] = [item for item in result["items"] if item["date"] == exam_date.isoformat()]
+        else:
+            if from_date:
+                result["items"] = [item for item in result["items"] if item["date"] >= from_date.isoformat()]
+            if to_date:
+                result["items"] = [item for item in result["items"] if item["date"] <= to_date.isoformat()]
+        return result
 
     @application.post("/api/exam-itinerary", status_code=201)
     def exam_itinerary_create(args: ExamItineraryWrite):

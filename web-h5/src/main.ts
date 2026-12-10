@@ -162,6 +162,7 @@ const timeFields = `<label>日期<input type="date" name="date" value="${today}"
   <label>结束时间<input type="time" name="end" value="10:00" required></label>`
 
 const app = document.querySelector<HTMLDivElement>('#app')!
+const launchStudentId = new URLSearchParams(location.hash.slice(1)).get('student_id')?.trim() || 'demo-001'
 app.innerHTML = `
   <header class="site-header"><div class="header-inner">
     <div class="identity"><span class="mark" aria-hidden="true">✦</span><div><strong>星云大学</strong><span>Nebula University</span></div></div>
@@ -169,7 +170,7 @@ app.innerHTML = `
   </div></header>
   <main>
     <section class="hero"><div><h1>校园助手</h1><p>查规章、看课表、找教室，办理日常校务。</p></div>
-      <label>学号<input id="student" value="demo-001" maxlength="64" aria-describedby="student-note"><small id="student-note">演示账号 demo-001 / demo-002，可切换买家和卖家</small></label>
+      <label>学号<input id="student" value="${text(launchStudentId)}" maxlength="64" aria-describedby="student-note"><small id="student-note">演示账号 demo-001 / demo-002，可切换买家和卖家</small></label>
     </section>
     <nav aria-label="校园服务">${tabs.map(([id, name, symbol]) =>
       `<button type="button" data-tab="${id}" aria-controls="${id}"><span aria-hidden="true">${symbol}</span>${name}</button>`,
@@ -1164,4 +1165,10 @@ find('student').addEventListener('change', () => {
   }
 })
 const initialRoute = new URLSearchParams(location.search).get('route')
-void show(initialRoute === 'lost-found' ? 'lost' : initialRoute === 'class-timetable' ? 'class-calendar' : initialRoute === 'coursework' ? 'coursework' : 'chat')
+void show(
+  initialRoute === 'lost-found' ? 'lost'
+    : initialRoute === 'class-timetable' ? 'class-calendar'
+      : initialRoute === 'coursework' ? 'coursework'
+        : initialRoute === 'exam-itinerary' ? 'exam-itinerary'
+          : 'chat',
+)

@@ -44,7 +44,7 @@ def list_exams(db, student_id):
 
     # The domain helper compares real intervals as half-open ranges, including exams
     # whose duration continues past midnight.
-    from smart_campus_assistant.exam_itinerary import overlap_pairs
+    from smart_campus_assistant.exam_schedule import overlap_pairs
 
     by_id = {item["id"]: item for item in items}
     for item in items:

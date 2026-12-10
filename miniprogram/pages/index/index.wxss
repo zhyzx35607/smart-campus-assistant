@@ -407,6 +407,113 @@
   color: #2563eb;
 }
 
+/* ====== 近期考试 ====== */
+.exam-section {
+  margin: 0 24rpx 24rpx;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 1rpx solid #dbeafe;
+  border-radius: 20rpx;
+}
+
+.exam-section-header,
+.exam-section-title,
+.exam-section-actions,
+.exam-item {
+  display: flex;
+  align-items: center;
+}
+
+.exam-section-header {
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.exam-section-title {
+  gap: 10rpx;
+}
+
+.exam-section-icon {
+  font-size: 30rpx;
+}
+
+.exam-section-title-text {
+  color: #0f172a;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.exam-section-actions {
+  gap: 10rpx;
+  color: #2563eb;
+  font-size: 22rpx;
+}
+
+.exam-action-separator {
+  color: #cbd5e1;
+}
+
+.exam-item {
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx 0;
+  border-top: 1rpx solid #f1f5f9;
+}
+
+.exam-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.exam-name {
+  overflow: hidden;
+  color: #1e293b;
+  font-size: 24rpx;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-meta {
+  overflow: hidden;
+  color: #64748b;
+  font-size: 20rpx;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-countdown {
+  flex-shrink: 0;
+  padding: 8rpx 12rpx;
+  border-radius: 12rpx;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.exam-empty {
+  display: flex;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 16rpx 0 4rpx;
+  border-top: 1rpx solid #f1f5f9;
+}
+
+.exam-empty-text {
+  color: #64748b;
+  font-size: 22rpx;
+}
+
+.exam-empty-link {
+  flex-shrink: 0;
+  color: #2563eb;
+  font-size: 22rpx;
+}
+
 /* ====== 个性化推荐 ====== */
 .rec-reason {
   font-size: 22rpx;

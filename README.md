@@ -128,7 +128,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 - `POST /api/chat` 返回回答、来源条款和适用时的结构化工具结果。检索使用 SQLite FTS5/BM25。
 - `POST /api/tools/{name}` 提供课表、教室、研讨间、失物招领和政策检索工具。
 - `/api/coursework` 提供按学生隔离的课程作业新增、查询、修改、删除和完成状态更新。
-- `/api/exam-itinerary` 提供按学生隔离的个人考试行程增删改查。
+- `/api/exam-itinerary` 提供按学生隔离的个人考试行程增删改查。列表支持 `date=YYYY-MM-DD` 精确筛选，也支持 `from_date`、`to_date` 日期范围筛选。
 - `/api/community/posts` 提供标签筛选、发帖、点赞和评论。
 - 校园二手教材页面连接 API 后可发布、搜索、预约和确认交接，数据保存在 SQLite。
 - `CAMPUS_CORS_ORIGINS` 接收以逗号分隔的浏览器源。设置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 可启用兼容模型的工具选择。设置 `CAMPUS_EMBEDDING_MODEL` 可启用向量检索与 BM25 融合。
@@ -139,11 +139,11 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 以下命令与 `.github/workflows/ci.yml` 中的后端、小程序和网页检查保持一致，也会运行真实课表页面的 ICS 下载冒烟验证。先激活安装依赖时创建的虚拟环境。
 
-个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入、编辑和删除考试，检查冲突提示、首页倒计时及个人日历中的考试日期与 ICS 事件，生成打印 PDF，并重启 API 验证数据持久化。
+个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实新增、编辑和删除考试，按日期筛选安排，刷新后检查首页倒计时与个人日历中的考试日期和备注，并重启 API 验证数据持久化。
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
-python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
+python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/exam_schedule smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
 python3 -m pytest -q server/tests
 python3 -m pytest -q server/tests/test_study_gap_plans.py
 python3 -m pytest -q tests/test_textbook_exchange.py

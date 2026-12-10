@@ -5,7 +5,8 @@ import {
   type ChatReply, type DemoState, type Fields, type ToolReply,
 } from './demo'
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+const launchOptions = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1))
+const baseUrl = (import.meta.env.VITE_API_BASE_URL || launchOptions.get('api_base'))?.replace(/\/$/, '')
 const storageKey = 'nebula-campus-demo-v2'
 export const isOffline = !baseUrl
 

@@ -20,7 +20,7 @@ jobs:
           cache: pip
           cache-dependency-path: server/requirements*.txt
       - run: python -m pip install -r server/requirements-dev.txt
-      - run: python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
+      - run: python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/exam_schedule smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
       - run: python -m pytest -q server/tests
       - run: python -m pytest -q server/tests/test_study_gap_plans.py
       - run: python -m pytest -q tests/test_textbook_exchange.py
