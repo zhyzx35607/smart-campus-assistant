@@ -1,21 +1,21 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
-function dateAfter(days: number): string {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 10)
-}
-
 test('离线保存的考试在刷新后显示首页倒计时并导出到个人日历', async ({ page }) => {
   const student = 'offline-exam-smoke'
   const title = '离线考试日历冒烟验收'
-  const examDate = dateAfter(8)
-  const calendarDate = examDate.replaceAll('-', '')
 
   await page.goto(`/?route=exam-itinerary#student_id=${student}`)
   await expect(page.locator('#student')).toHaveValue(student)
+  const examDate = await page.evaluate(() => {
+    const date = new Date()
+    date.setDate(date.getDate() + 8)
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  })
+  const calendarStart = await page.evaluate((date) => {
+    const start = new Date(`${date}T09:00:00`)
+    return start.toISOString().replace(/[-:]/g, '').replace('.000', '')
+  }, examDate)
   const form = page.locator('#exam-itinerary-form')
   await form.locator('[name="title"]').fill(title)
   await form.locator('[name="date"]').fill(examDate)
@@ -47,7 +47,7 @@ test('离线保存的考试在刷新后显示首页倒计时并导出到个人�
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('个人课表.ics')
   const contents = await readFile((await download.path())!, 'utf8')
-  expect(contents).toContain(`DTSTART:${calendarDate}T`)
+  expect(contents).toContain(`DTSTART:${calendarStart}`)
   expect(contents).toContain(`SUMMARY:${title}`)
   expect(contents).toContain('LOCATION:明理楼 204')
 })

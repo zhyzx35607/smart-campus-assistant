@@ -153,9 +153,25 @@ async function createCoursework(title, course, dueAt, submitUrl = '') {
     throw error
   }
   if (submitUrl) await form.locator('[name="submit_url"]').fill(submitUrl)
-  await form.locator('button[type="submit"]').click()
+  const saveResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/coursework',
+    { timeout: 45_000 },
+  )
+  const [, saveResponse] = await Promise.all([
+    form.locator('button[type="submit"]').click(),
+    saveResponsePromise,
+  ])
+  if (!saveResponse.ok()) {
+    const problem = await saveResponse.json().catch(() => null)
+    throw new Error(`保存作业“${title}”失败（HTTP ${saveResponse.status()}）${problem?.detail ? `：${problem.detail}` : ''}`)
+  }
   const card = page.locator('#coursework-app [data-coursework]').filter({ hasText: title })
-  await card.waitFor({ state: 'visible' })
+  try {
+    await card.waitFor({ state: 'visible', timeout: 45_000 })
+  } catch (error) {
+    const feedback = await page.locator('#coursework-app [data-coursework-feedback]').innerText().catch(() => '')
+    throw new Error(`作业“${title}”已保存，但 45 秒内未显示在管理列表中。页面反馈：${feedback}\n${error.message}`)
+  }
   return card
 }
 
@@ -207,8 +223,8 @@ try {
     body: '<!doctype html><html lang="zh-CN"><title>作业提交入口</title><p>提交链接已打开。</p></html>',
   }))
   page = await context.newPage()
-  page.setDefaultTimeout(15_000)
-  page.setDefaultNavigationTimeout(15_000)
+  page.setDefaultTimeout(30_000)
+  page.setDefaultNavigationTimeout(30_000)
   const pageErrors = []
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.goto(webUrl)
@@ -320,9 +336,26 @@ try {
   assert.equal(await page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：编辑后' }).count(), 1, '编辑后应显示作业的新标题')
 
   const removable = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：待删除' })
-  page.once('dialog', dialog => dialog.accept())
-  await removable.locator('[data-coursework-delete]').click()
-  await removable.waitFor({ state: 'detached' })
+  const removableId = await removable.getAttribute('data-coursework')
+  assert.ok(removableId, '待删除作业应包含后端记录 ID')
+  const deleteResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/coursework/${removableId}`,
+    { timeout: 45_000 },
+  )
+  const [, deleteResponse] = await Promise.all([
+    removable.locator('[data-coursework-delete]').click(),
+    deleteResponsePromise,
+  ])
+  if (!deleteResponse.ok()) {
+    const problem = await deleteResponse.json().catch(() => null)
+    throw new Error(`删除作业“SMOKE：待删除”失败（HTTP ${deleteResponse.status()}）${problem?.detail ? `：${problem.detail}` : ''}`)
+  }
+  try {
+    await removable.waitFor({ state: 'detached', timeout: 45_000 })
+  } catch (error) {
+    const feedback = await page.locator('#coursework-app [data-coursework-feedback]').innerText().catch(() => '')
+    throw new Error(`删除请求成功，但待删除作业卡片 45 秒内未从列表移除。页面反馈：${feedback}\n${error.message}`)
+  }
   console.log('阶段 6/8：提交链接、作业编辑与删除已通过。')
 
   await page.locator('[data-tab="chat"]').click()
