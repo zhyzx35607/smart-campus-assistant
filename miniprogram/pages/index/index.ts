@@ -96,7 +96,8 @@ function localDateFromIso(value: string): Date | null {
 }
 
 function upcomingExams(items: ExamItineraryItem[]): UpcomingExam[] {
-  const today = new Date()
+  const now = new Date()
+  const today = new Date(now)
   today.setHours(0, 0, 0, 0)
   const weekday = ['日', '一', '二', '三', '四', '五', '六']
   return items.flatMap((item) => {
