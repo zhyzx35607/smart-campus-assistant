@@ -3,11 +3,13 @@ import { readFile } from 'node:fs/promises'
 
 const expectSmoke = expect.configure({ timeout: 15_000 })
 
-function dateAfter(days: number): string {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 10)
+function dateAfter(page: import('@playwright/test').Page, days: number): Promise<string> {
+  return page.evaluate((daysAhead) => {
+    const date = new Date()
+    date.setDate(date.getDate() + daysAhead)
+    const pad = (value: number) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  }, days)
 }
 
 async function fillExam(
@@ -31,11 +33,11 @@ function examCard(page: import('@playwright/test').Page, title: string) {
 test('真实后端保存考试，并更新首页倒计时与个人日历', async ({ page }) => {
   test.setTimeout(90_000)
   const title = '考试安排冒烟验收'
-  const examDate = dateAfter(8)
   const student = 'exam-smoke'
 
   await page.goto(`/#student_id=${student}`)
   await expectSmoke(page.locator('#student')).toHaveValue(student)
+  const examDate = await dateAfter(page, 8)
   await page.locator('nav [data-tab="exam-itinerary"]').click()
   await expectSmoke(page).toHaveURL(/route=exam-itinerary/)
   await expectSmoke(page.locator('#exam-itinerary')).toBeVisible()
@@ -53,7 +55,7 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
 
   const temporaryTitle = '待删除考试'
   await fillExam(page, {
-    title: temporaryTitle, date: dateAfter(9), start: '13:00', location: '文澜楼 101', notes: '',
+    title: temporaryTitle, date: await dateAfter(page, 9), start: '13:00', location: '文澜楼 101', notes: '',
   })
   await expectSmoke(page.locator('[data-exam]')).toHaveCount(2)
   await examCard(page, temporaryTitle).locator('[data-exam-delete]').click()
