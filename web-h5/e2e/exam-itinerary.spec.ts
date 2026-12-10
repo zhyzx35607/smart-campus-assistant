@@ -33,7 +33,7 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   await page.goto(`/?route=exam-itinerary#student_id=${student}`)
   await expect(page.locator('#student')).toHaveValue(student)
   await expect(page.locator('#exam-itinerary')).toBeVisible()
-  await expect(page.locator('[data-exam]')).toHaveCount(0)
+  await expect(page.locator('#exam-itinerary-list')).toContainText('还没有考试安排')
 
   await fillExam(page, { title, date: examDate, start: '09:00', location: '明理楼 204', notes: '携带校园卡' })
   await expect(examCard(page, title)).toContainText('明理楼 204')
@@ -56,7 +56,7 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   await expect(page.locator('#exam-itinerary-list [data-exam]')).toHaveCount(1)
   await expect(page.locator('#exam-itinerary-list')).toContainText(title)
 
-  await page.reload()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('[data-exam]')).toHaveCount(1)
   await page.locator('nav [data-tab="chat"]').click()
   await expect(page.locator('#home-exams')).toContainText(title)

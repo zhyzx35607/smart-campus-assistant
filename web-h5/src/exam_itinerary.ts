@@ -148,11 +148,13 @@ export function mountExamItinerary(
       target.innerHTML = '<p class="exam-home-empty">暂时没有未开始的考试安排。</p>'
       return
     }
-    const next = upcoming[0]
-    const days = calendarDaysUntil(next.date)
-    const countdown = days === 0 ? '今天考试' : `还有 ${days} 天`
-    target.innerHTML = `<article class="exam-home-card"><div><span class="exam-countdown">${countdown}</span><h3>${escapeHtml(next.title)}</h3><p>${escapeHtml(next.course || '个人登记')}</p></div>
-      <dl><div><dt>时间</dt><dd>${escapeHtml(displayDate(next.date))} · ${escapeHtml(timeRange(next))}</dd></div><div><dt>地点</dt><dd>${escapeHtml(next.location)}</dd></div></dl></article>`
+    const recent = upcoming.slice(0, 3)
+    target.innerHTML = `<div class="exam-home-list">${recent.map((exam) => {
+      const days = calendarDaysUntil(exam.date)
+      const countdown = days === 0 ? '今天考试' : `还有 ${days} 天`
+      return `<article class="exam-home-card" data-home-exam="${escapeHtml(exam.id)}"><div><span class="exam-countdown">${countdown}</span><h3>${escapeHtml(exam.title)}</h3><p>${escapeHtml(exam.course || '个人登记')}</p></div>
+        <dl><div><dt>时间</dt><dd>${escapeHtml(displayDate(exam.date))} · ${escapeHtml(timeRange(exam))}</dd></div><div><dt>地点</dt><dd>${escapeHtml(exam.location)}</dd></div></dl></article>`
+    }).join('')}</div>${upcoming.length > recent.length ? `<p class="exam-home-more">另有 ${upcoming.length - recent.length} 场后续考试，可在考试行程中查看。</p>` : ''}`
   }
 
   const renderManager = () => {

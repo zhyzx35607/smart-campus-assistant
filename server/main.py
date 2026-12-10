@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
+from smart_campus_assistant.exam_schedule import filter_by_date
+
 from . import (
     coursework_deadlines,
     exam_itinerary,
@@ -344,17 +346,15 @@ def create_app(db_path=None, provider=None):
         from_date: date | None = None,
         to_date: date | None = None,
     ):
+        if exam_date and (from_date or to_date):
+            raise HTTPException(422, "单日筛选不能与日期范围同时使用。")
         if from_date and to_date and from_date > to_date:
             raise HTTPException(422, "开始日期不能晚于结束日期。")
         with store.connection() as db:
             result = exam_itinerary.list_exams(db, student_id)
-        if exam_date:
-            result["items"] = [item for item in result["items"] if item["date"] == exam_date.isoformat()]
-        else:
-            if from_date:
-                result["items"] = [item for item in result["items"] if item["date"] >= from_date.isoformat()]
-            if to_date:
-                result["items"] = [item for item in result["items"] if item["date"] <= to_date.isoformat()]
+        result["items"] = filter_by_date(
+            result["items"], on=exam_date, from_date=from_date, to_date=to_date
+        )
         return result
 
     @application.post("/api/exam-itinerary", status_code=201)

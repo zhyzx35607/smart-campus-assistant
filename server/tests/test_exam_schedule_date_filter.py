@@ -29,3 +29,6 @@ def test_exam_schedule_can_be_viewed_by_date_and_date_range(tmp_path):
         assert client.get("/api/exam-itinerary", params={
             "student_id": "demo-001", "from_date": "2027-01-16", "to_date": "2027-01-13",
         }).status_code == 422
+        assert client.get("/api/exam-itinerary", params={
+            "student_id": "demo-001", "date": "2027-01-15", "from_date": "2027-01-13",
+        }).status_code == 422

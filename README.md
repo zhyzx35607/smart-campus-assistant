@@ -2,7 +2,7 @@
 
 星云大学校园助手是一个面向学生场景的开源校园服务演示，包含校园问答、个人课表、课程作业、考试复习、个人考试行程、空教室、自习规划、研讨间预约、学习小组、失物招领和二手教材交换。浏览器端可离线体验部分功能，连接后端后可保存个人数据并使用协作服务。项目中的学校、地点、人员和演示数据均为虚构。
 
-[打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [按课表空档安排自习](#按课表空档安排自习) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划（CSV 导入）](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
+[打开浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [考试安排与倒计时](#考试安排使用方法) · [按课表空档安排自习](#按课表空档安排自习) · [英文文档](README.en.md) · [课表导入与手机日历](smart_campus_assistant/class_timetable/README.md) · [每周自习计划（CSV 导入）](smart_campus_assistant/timetable_planner/README.md) · [作业计划快速开始](smart_campus_assistant/assignment_planner/README.md)
 
 ## 功能
 
@@ -82,9 +82,9 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 - `cd web-h5 && npm run build` 和 `python3 -m ruff check smart_campus_assistant/study_gap_planner` 均通过。
 - 使用隔离 API 和网页运行 `study-gap-planner.spec.ts`，1 项端到端测试通过，覆盖示例课程读取、创建并刷新自习计划、编辑后显示课程冲突、改到空档后清除冲突并再次刷新确认保存。
 
-## 个人考试行程示例
+## 考试安排使用方法
 
-启动 API 和网页后，在首页选择“管理考试”，或打开“考试行程”，为 `demo-001` 添加以下安排：
+启动 API 和网页后，在首页选择“管理考试”，或从导航打开“考试行程”。选择个人课程或直接填写考试名称，再填写日期、开始时间、时长、地点和备注，点击“添加考试”即可保存。为 `demo-001` 演示时，可添加以下安排：
 
 | 日期 | 考试 | 时间 | 地点 | 携带物品 |
 | --- | --- | --- | --- | --- |
@@ -94,9 +94,11 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 前两场考试时间重叠，行程列表会显示提示。编辑第二场考试，将开始时间改为 10:30 后，重叠提示会消失。点击“打印个人行程单”可在浏览器打印预览中检查中文、地点和分页，携带物品按个人需要填写。
 
-添加考试时可从已有个人课程中选择课程，也可不选课程而填写考试名称。每场考试都可以单独编辑或删除。考试日期、时间和时长用于计算区间，结束时间等于下一场开始时间时不会提示重叠。
+添加考试时可从已有个人课程中选择课程，也可不选课程而填写考试名称。每场考试都可以单独编辑或删除；修改后保存会更新行程。考试日期、时间和时长用于计算区间，结束时间等于下一场开始时间时不会提示重叠。
 
-“按日期查看”可筛选指定日期的考试，也可选择“全部日期”查看完整行程。首页“最近考试”区域展示最近一场尚未开始的考试、日期、地点和倒计时。考试行程连接 API 时保存在 SQLite，刷新或重启 API 后仍可查看；离线演示按当前学号保存在浏览器中。
+“按日期查看”可筛选指定日期的考试，也可选择“全部日期”查看完整行程。首页“最近考试”区域展示最近三场尚未开始的考试、日期、地点和倒计时。考试行程连接 API 时保存在 SQLite，刷新或重启 API 后仍可查看；离线演示按当前学号保存在浏览器中。连接 API 后，在“我的课表”查看“个人考试安排”，并可将考试与课程一起导出为 `.ics` 日历文件；离线模式仅在本浏览器保存考试行程。
+
+安装前后端依赖后，可运行 `npm --prefix web-h5 run smoke:exam-itinerary`，在真实浏览器和隔离 API 中验证新增、编辑、删除、日期筛选、首页倒计时、个人日历和 API 重启后的保存。
 
 ## 在个人日历查看课程与考试
 
