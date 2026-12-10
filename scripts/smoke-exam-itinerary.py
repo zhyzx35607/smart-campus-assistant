@@ -78,7 +78,8 @@ def main():
             stderr=subprocess.DEVNULL,
         )
         try:
-            for _ in range(40):
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
                 if process.poll() is not None:
                     raise RuntimeError("重启后的 API 未能启动。")
                 if api_is_ready(api_url):

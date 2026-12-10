@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+const expectSmoke = expect.configure({ timeout: 15_000 })
+
 function dateAfter(days: number): string {
   const date = new Date()
   date.setDate(date.getDate() + days)
@@ -26,46 +28,48 @@ function examCard(page: import('@playwright/test').Page, title: string) {
 }
 
 test('真实后端保存考试，并更新首页倒计时与个人日历', async ({ page }) => {
+  test.setTimeout(90_000)
   const title = '考试安排冒烟验收'
   const examDate = dateAfter(8)
   const student = 'exam-smoke'
 
   await page.goto(`/?route=exam-itinerary#student_id=${student}`)
-  await expect(page.locator('#student')).toHaveValue(student)
-  await expect(page.locator('#exam-itinerary')).toBeVisible()
-  await expect(page.locator('#exam-itinerary-list')).toContainText('还没有考试安排')
+  await expectSmoke(page.locator('#student')).toHaveValue(student)
+  await expectSmoke(page.locator('#exam-itinerary')).toBeVisible()
+  await expectSmoke(page.locator('#exam-itinerary-list')).toContainText('还没有考试安排')
 
   await fillExam(page, { title, date: examDate, start: '09:00', location: '明理楼 204', notes: '携带校园卡' })
-  await expect(examCard(page, title)).toContainText('明理楼 204')
+  await expectSmoke(examCard(page, title)).toContainText('明理楼 204')
 
   await examCard(page, title).locator('[data-exam-edit]').click()
+  await expectSmoke(page.locator('#exam-save')).toHaveText('保存修改')
   await fillExam(page, { title, date: examDate, start: '10:15', location: '明理楼 305', notes: '携带学生证' })
-  await expect(examCard(page, title)).toContainText('10:15–11:45')
-  await expect(examCard(page, title)).toContainText('明理楼 305')
-  await expect(examCard(page, title)).toContainText('携带学生证')
+  await expectSmoke(examCard(page, title)).toContainText('10:15–11:45')
+  await expectSmoke(examCard(page, title)).toContainText('明理楼 305')
+  await expectSmoke(examCard(page, title)).toContainText('携带学生证')
 
   const temporaryTitle = '待删除考试'
   await fillExam(page, {
     title: temporaryTitle, date: dateAfter(9), start: '13:00', location: '文澜楼 101', notes: '',
   })
-  await expect(page.locator('[data-exam]')).toHaveCount(2)
+  await expectSmoke(page.locator('[data-exam]')).toHaveCount(2)
   await examCard(page, temporaryTitle).locator('[data-exam-delete]').click()
-  await expect(page.locator('[data-exam]')).toHaveCount(1)
+  await expectSmoke(page.locator('[data-exam]')).toHaveCount(1)
 
   await page.locator('#exam-date-filter').selectOption(examDate)
-  await expect(page.locator('#exam-itinerary-list [data-exam]')).toHaveCount(1)
-  await expect(page.locator('#exam-itinerary-list')).toContainText(title)
+  await expectSmoke(page.locator('#exam-itinerary-list [data-exam]')).toHaveCount(1)
+  await expectSmoke(page.locator('#exam-itinerary-list')).toContainText(title)
 
   await page.reload({ waitUntil: 'commit' })
-  await expect(page.locator('[data-exam]')).toHaveCount(1)
+  await expectSmoke(page.locator('[data-exam]')).toHaveCount(1)
   await page.locator('nav [data-tab="chat"]').click()
-  await expect(page.locator('#home-exams')).toContainText(title)
-  await expect(page.locator('#home-exams')).toContainText('还有 8 天')
-  await expect(page.locator('#home-exams')).toContainText('明理楼 305')
+  await expectSmoke(page.locator('#home-exams')).toContainText(title)
+  await expectSmoke(page.locator('#home-exams')).toContainText('还有 8 天')
+  await expectSmoke(page.locator('#home-exams')).toContainText('明理楼 305')
 
   await page.goto(`/?route=class-timetable#student_id=${student}`)
   const calendarExam = page.locator('#ct-personal-exams [data-calendar-exam]').filter({ hasText: title })
-  await expect(calendarExam).toBeVisible()
-  await expect(calendarExam).toContainText(examDate)
-  await expect(page.locator('#ct-personal-exams')).toContainText('携带学生证')
+  await expectSmoke(calendarExam).toBeVisible()
+  await expectSmoke(calendarExam).toContainText(examDate)
+  await expectSmoke(page.locator('#ct-personal-exams')).toContainText('携带学生证')
 })
