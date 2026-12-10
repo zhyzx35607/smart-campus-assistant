@@ -31,13 +31,13 @@ function currentLocalDateTime(): string {
   return localDateTime(date.toISOString())
 }
 
-function displayDateTime(value: string): string {
+export function formatCourseworkDeadline(value: string): string {
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
   }).format(new Date(value))
 }
 
-function safeSubmitUrl(value: string | null): string {
+export function safeSubmitUrl(value: string | null): string {
   if (!value) return ''
   try {
     const url = new URL(value)
@@ -73,14 +73,21 @@ function itemCard(item: CourseworkItem, editable: boolean): string {
   const submitUrl = safeSubmitUrl(item.submit_url)
   const completionLabel = item.completed ? '重新打开' : '标记完成'
   const completedNote = item.completed ? '<small class="coursework-completed-note">仅记录为本人已完成</small>' : ''
+  const notes = item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''
+  const submitLink = submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''
+  const details = editable
+    ? `${notes}${submitLink}`
+    : `<details class="coursework-card-details" data-coursework-home-details>
+        <summary data-coursework-home-detail>查看作业详情</summary>
+        <div class="coursework-card-details-content">${notes || '<p class="coursework-no-details">暂无备注</p>'}${submitLink || '<p class="coursework-no-details">未填写提交链接</p>'}</div>
+      </details>`
   return `<article class="coursework-card${item.due_group === 'overdue' ? ' is-overdue' : ''}${item.completed ? ' is-completed' : ''}" data-coursework="${escapeHtml(item.id)}" data-coursework-title="${escapeHtml(item.title)}">
     <div class="coursework-card-heading">
       <label class="coursework-completion"><input type="checkbox" data-coursework-complete="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} aria-label="${completionLabel}：${escapeHtml(item.title)}"><span data-coursework-title>${escapeHtml(item.title)}</span></label>
-      <span class="coursework-deadline">${escapeHtml(displayDateTime(item.due_at))}</span>
+      <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
     </div>
     <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}</p>
-    ${item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''}
-    ${submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''}
+    ${details}
     ${completedNote}
     ${editable ? `<div class="coursework-actions"><button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button></div>` : ''}
   </article>`

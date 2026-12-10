@@ -25,7 +25,8 @@ async function addCoursework(
   await form.locator('[name="due_at"]').fill(fields.dueAt)
   await form.locator('[name="notes"]').fill(fields.notes ?? '')
   await form.locator('[name="submit_url"]').fill(fields.submitUrl ?? '')
-  await form.getByRole('button', { name: '添加作业' }).click()
+  await expect(form.locator('#coursework-save')).toHaveText('添加作业')
+  await form.locator('#coursework-save').click()
   await expect(page.locator('#coursework-groups')).toContainText(fields.title)
 }
 
@@ -57,7 +58,8 @@ test('学生在首页按课程查看、完成和重新打开作业', async ({ pa
     course: '星图设计', title: '星图设计-今天', dueAt: await localDateTime(page, 0, 23, 58),
   })
   await addCoursework(page, {
-    course: '数据素养', title: '数据素养-五天后', dueAt: await localDateTime(page, 5), submitUrl,
+    course: '数据素养', title: '数据素养-五天后', dueAt: await localDateTime(page, 5),
+    notes: '阅读数据并上传实验报告', submitUrl,
   })
   await addCoursework(page, {
     course: '数据素养', title: '数据素养-明日零点', dueAt: await localDateTime(page, 1, 0, 15),
@@ -77,6 +79,31 @@ test('学生在首页按课程查看、完成和重新打开作业', async ({ pa
   await addCoursework(page, {
     course: '星图设计', title: '星图设计-逾期', dueAt: await localDateTime(page, -1, 21, 0),
   })
+
+  await page.locator('nav [data-tab="chat"]').click()
+  const upcomingHomeTask = courseworkCard(home.locator('[data-coursework-group="upcoming"]'), '数据素养-五天后')
+  await expect(upcomingHomeTask).toBeVisible()
+  const homeDeadline = await upcomingHomeTask.locator('.coursework-deadline').innerText()
+  const homeDetailToggle = upcomingHomeTask.locator('[data-coursework-home-detail]')
+  await expect(homeDetailToggle).toHaveText('查看作业详情')
+  await homeDetailToggle.click()
+  const homeDetails = upcomingHomeTask.locator('[data-coursework-home-details]')
+  await expect(homeDetails).toBeVisible()
+  await expect(homeDetails).toContainText('阅读数据并上传实验报告')
+  await expect(homeDetails.locator('[data-coursework-link]')).toHaveAttribute('href', submitUrl)
+  await page.locator('nav [data-tab="class-calendar"]').click()
+  const calendarTask = page.locator('#ct-personal-coursework [data-calendar-coursework]').filter({ hasText: '数据素养-五天后' })
+  await expect(calendarTask).toBeVisible()
+  await expect(calendarTask.locator('[data-coursework-deadline]')).toHaveText(homeDeadline)
+  await calendarTask.locator('[data-coursework-detail]').click()
+  const courseworkDetails = calendarTask.locator('[data-coursework-details]')
+  await expect(courseworkDetails).toBeVisible()
+  await expect(calendarTask.locator('summary')).toContainText('数据素养-五天后')
+  await expect(courseworkDetails).toContainText('阅读数据并上传实验报告')
+  await expect(courseworkDetails.locator('[href="https://campus.example.edu/submit"]')).toHaveAttribute('target', '_blank')
+  await page.locator('nav [data-tab="chat"]').click()
+  await home.locator('[data-open-coursework]').click()
+  await expect(page.locator('#coursework')).toBeVisible()
 
   const manager = page.locator('#coursework-groups')
   const group = (name: string) => manager.locator(`[data-coursework-group="${name}"]`)

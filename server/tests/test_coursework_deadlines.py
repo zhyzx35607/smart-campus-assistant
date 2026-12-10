@@ -95,6 +95,15 @@ def test_coursework_crud_filter_completion_and_restart(client, tmp_path):
         done = next(item for item in persisted if item["id"] == item_id)
         assert done["completed"] is True
         assert done["submit_url"] == "https://submit.example/revised"
+        assert restarted.patch(
+            f"/api/coursework/{item_id}",
+            json=coursework("demo-002", "越权修改", "数据素养", today),
+        ).status_code == 404
+        assert restarted.delete(
+            f"/api/coursework/{item_id}", params={"student_id": "demo-002"}
+        ).status_code == 404
+        still_owned = restarted.get("/api/coursework", params={"student_id": "demo-001"}).json()["items"]
+        assert item_id in {item["id"] for item in still_owned}
         expired_done = next(item for item in persisted if item["id"] == overdue_id)
         assert expired_done["completed"] is True
         reopened_expired = restarted.patch(
@@ -115,6 +124,9 @@ def test_coursework_crud_filter_completion_and_restart(client, tmp_path):
         assert restarted.delete(
             f"/api/coursework/{item_id}", params={"student_id": "demo-001"}
         ).json() == {"deleted": True}
+        remaining = restarted.get("/api/coursework", params={"student_id": "demo-001"}).json()["items"]
+        assert item_id not in {item["id"] for item in remaining}
+        assert {item["id"] for item in remaining} == {overdue_id, second.json()["item"]["id"]}
 
 
 def test_coursework_requires_zoned_deadline_and_safe_submission_link(client):

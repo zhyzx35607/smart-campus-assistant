@@ -32,6 +32,12 @@
 .coursework-completion input { width: 1rem; min-width: 1rem; margin-top: .18rem; padding: 0; }
 .coursework-deadline { flex: 0 0 auto; color: #465875; text-align: right; font-size: .82rem; }
 .coursework-course { margin: .2rem 0 0 1.5rem; color: var(--muted); font-size: .83rem; }
+.coursework-card-details { margin: .5rem 0 0 1.5rem; font-size: .86rem; }
+.coursework-card-details summary { width: fit-content; color: #2453c9; cursor: pointer; font-weight: 600; }
+.coursework-card-details-content { margin-top: .35rem; padding: .4rem .55rem; border-left: 2px solid #cbd7f1; border-radius: .25rem; background: #f4f7ff; }
+.coursework-card-details .coursework-notes { margin: 0; }
+.coursework-card-details .coursework-submit-link { margin: .35rem 0 0; }
+.coursework-no-details { margin: 0; color: var(--muted); }
 .coursework-notes { margin: .55rem 0 0 1.5rem; color: #34425c; font-size: .88rem; white-space: pre-line; overflow-wrap: anywhere; }
 .coursework-submit-link, .coursework-completed-note { display: inline-block; margin: .45rem 0 0 1.5rem; font-size: .84rem; }
 .coursework-submit-link { color: #2453c9; }

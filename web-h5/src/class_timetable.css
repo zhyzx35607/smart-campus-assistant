@@ -19,6 +19,14 @@
 .ct-source-adjustments { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .5rem 0 0; }
 .ct-source-adjustments li { display: grid; grid-template-columns: minmax(8rem, auto) minmax(8rem, auto) 1fr; align-items: baseline; gap: .25rem .65rem; padding: .5rem .6rem; border: 1px solid #f1dfc4; border-radius: .55rem; background: #fff8ed; }
 .ct-source-adjustments time, .ct-source-adjustments strong { font-size: .84rem; }
+.ct-coursework-list { display: grid; gap: .45rem; margin: .5rem 0; }
+.ct-coursework-item { min-width: 0; border: 1px solid #d8e2f3; border-radius: .6rem; background: #f8faff; }
+.ct-coursework-summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .2rem .65rem; padding: .55rem .65rem; cursor: pointer; }
+.ct-coursework-summary::marker { color: #4568cb; }
+.ct-coursework-deadline { color: #465875; font-size: .82rem; }
+.ct-coursework-detail { padding: .55rem .65rem; border-top: 1px solid var(--border); color: #34425c; font-size: .84rem; overflow-wrap: anywhere; }
+.ct-coursework-detail p { margin: .25rem 0; white-space: pre-line; }
+.ct-coursework-detail a { color: #2453c9; }
 .ct-personal-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .ct-file { display: grid; gap: .3rem; max-width: 32rem; font-size: .88rem; font-weight: 650; }
 .ct-options { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
@@ -80,6 +88,7 @@
 @media (max-width: 460px) {
   .ct-heading { flex-direction: column; }
   .ct-source-adjustments li { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
+  .ct-coursework-summary { align-items: flex-start; flex-direction: column; }
   .ct-class-form, .ct-exclusion-form { grid-template-columns: minmax(0, 1fr); }
   .ct-class-actions { grid-column: auto; }
   .ct-meeting { align-items: flex-start; flex-direction: column; }

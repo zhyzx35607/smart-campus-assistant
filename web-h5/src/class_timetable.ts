@@ -2,8 +2,9 @@ import {
   expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
-import { exportCourseCalendar, getCourseCalendar, isOffline, listExamItinerary } from './api'
-import type { CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, ExamItineraryItem } from './api'
+import { exportCourseCalendar, getCourseCalendar, isOffline, listCoursework, listExamItinerary } from './api'
+import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, ExamItineraryItem } from './api'
+import { formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
 import './class_timetable.css'
 
 type View = 'week' | 'agenda'
@@ -201,6 +202,7 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
           <div id="ct-personal-courses"></div>
           <div id="ct-personal-adjustments"></div>
           <div id="ct-personal-exams"></div>
+          <div id="ct-personal-coursework"></div>
         </div>
         <div class="ct-personal-actions">
           <label>上课提醒<select id="ct-reminder">
@@ -282,6 +284,8 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
   let serverCalendarStudent = ''
   let personalExams: ExamItineraryItem[] = []
   let personalExamsStudent = ''
+  let personalCoursework: CourseworkItem[] = []
+  let personalCourseworkStudent = ''
   const personalStatus = (message: string, error = false) => {
     find('ct-personal-status').innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
   }
@@ -320,12 +324,23 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
     examTarget.innerHTML = `<section aria-labelledby="ct-personal-exams-title"><h4 id="ct-personal-exams-title">个人考试安排</h4>${sortedExams.length
       ? `<ul class="ct-source-adjustments">${sortedExams.map((exam) => `<li data-calendar-exam><time>${clean(exam.date)} · ${clean(exam.start)}</time><strong>${clean(exam.title)}</strong><span>${clean(exam.location)}${exam.course ? ` · ${clean(exam.course)}` : ''}${exam.notes ? ` · ${clean(exam.notes)}` : ''}</span></li>`).join('')}</ul>`
       : '<p class="ct-muted">暂无考试安排。</p>'}</section>`
+    const courseworkTarget = find('ct-personal-coursework')
+    const recentCoursework = (personalCourseworkStudent === currentStudent() ? personalCoursework : [])
+      .filter((item) => !item.completed && ['today', 'upcoming', 'overdue'].includes(item.due_group))
+      .sort((first, second) => first.due_at.localeCompare(second.due_at))
+    courseworkTarget.innerHTML = `<section aria-labelledby="ct-personal-coursework-title"><h4 id="ct-personal-coursework-title">近期作业截止</h4>${recentCoursework.length
+      ? `<div class="ct-coursework-list">${recentCoursework.map((item) => `<details class="ct-coursework-item" data-calendar-coursework data-coursework-title="${clean(item.title)}">
+          <summary class="ct-coursework-summary" data-coursework-detail><strong>${clean(item.title)}</strong><time class="ct-coursework-deadline" data-coursework-deadline>${clean(formatCourseworkDeadline(item.due_at))}</time></summary>
+          <div class="ct-coursework-detail" data-coursework-details><p><strong>课程：</strong>${clean(item.course)}</p><p><strong>状态：</strong>${item.due_group === 'overdue' ? '未完成 · 已逾期' : '未完成'}</p>${item.notes ? `<p>${clean(item.notes)}</p>` : ''}${safeSubmitUrl(item.submit_url) ? `<p><a href="${clean(safeSubmitUrl(item.submit_url))}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a></p>` : ''}</div>
+        </details>`).join('')}</div>`
+      : '<p class="ct-muted">暂无近期未完成作业。</p>'}</section>`
     find('ct-personal-content').removeAttribute('hidden')
   }
   const renderPersonalPreview = () => {
     const hasCalendar = Boolean(serverCalendar && serverCalendarStudent === currentStudent())
     const hasExams = personalExamsStudent === currentStudent()
-    if (hasCalendar || hasExams) {
+    const hasCoursework = personalCourseworkStudent === currentStudent()
+    if (hasCalendar || hasExams || hasCoursework) {
       renderPersonalCalendar(hasCalendar ? serverCalendar : null)
       find<HTMLButtonElement>('ct-export').disabled = !hasCalendar && !personalExams.length
     } else {
@@ -339,26 +354,34 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
     serverCalendarStudent = ''
     personalExams = []
     personalExamsStudent = ''
+    personalCoursework = []
+    personalCourseworkStudent = ''
     find<HTMLButtonElement>('ct-export').disabled = true
     renderPersonalPreview()
     if (isOffline) {
-      personalStatus('正在读取此浏览器保存的考试安排…')
-      try {
-        const exams = await listExamItinerary(studentId)
-        if (requestId !== personalCalendarRequest) return
-        personalExams = exams.items
+      personalStatus('正在读取此浏览器保存的考试和作业安排…')
+      const [examsResult, courseworkResult] = await Promise.allSettled([
+        listExamItinerary(studentId), listCoursework(studentId, '', browserZone),
+      ])
+      if (requestId !== personalCalendarRequest) return
+      if (examsResult.status === 'fulfilled') {
+        personalExams = examsResult.value.items
         personalExamsStudent = studentId
-        renderPersonalPreview()
-        personalStatus(`已读取 ${personalExams.length} 场本地考试安排。`)
-      } catch (error) {
-        if (requestId !== personalCalendarRequest) return
-        personalStatus(error instanceof Error ? error.message : '本地考试安排读取失败。', true)
       }
+      if (courseworkResult.status === 'fulfilled') {
+        personalCoursework = courseworkResult.value.items
+        personalCourseworkStudent = studentId
+      }
+      renderPersonalPreview()
+      const failed = [examsResult, courseworkResult].some((result) => result.status === 'rejected')
+      personalStatus(failed
+        ? '部分本地安排读取失败。'
+        : `已读取 ${personalExams.length} 场本地考试和 ${personalCoursework.length} 项作业安排。`, failed)
       return
     }
     personalStatus('正在读取个人课表…')
-    const [calendarResult, examsResult] = await Promise.allSettled([
-      getCourseCalendar(studentId), listExamItinerary(studentId),
+    const [calendarResult, examsResult, courseworkResult] = await Promise.allSettled([
+      getCourseCalendar(studentId), listExamItinerary(studentId), listCoursework(studentId, '', browserZone),
     ])
     if (requestId !== personalCalendarRequest) return
     if (calendarResult.status === 'fulfilled') {
@@ -369,16 +392,21 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
       personalExams = examsResult.value.items
       personalExamsStudent = studentId
     }
+    if (courseworkResult.status === 'fulfilled') {
+      personalCoursework = courseworkResult.value.items
+      personalCourseworkStudent = studentId
+    }
     renderPersonalPreview()
-    if (calendarResult.status === 'rejected') {
-      const message = calendarResult.reason instanceof Error ? calendarResult.reason.message : '个人课表读取失败。'
-      personalStatus(examsResult.status === 'fulfilled'
-        ? `${message} 仍可查看${personalExams.length ? ` ${personalExams.length} 场` : ''}个人考试安排。`
-        : message, examsResult.status === 'rejected')
-    } else if (examsResult.status === 'rejected') {
-      personalStatus(examsResult.reason instanceof Error ? examsResult.reason.message : '个人考试安排读取失败。', true)
+    const failures = [
+      calendarResult.status === 'rejected' ? '个人课表读取失败。' : '',
+      examsResult.status === 'rejected' ? '个人考试安排读取失败。' : '',
+      courseworkResult.status === 'rejected' ? '个人作业读取失败。' : '',
+    ].filter(Boolean)
+    if (failures.length) {
+      personalStatus(`${failures.join(' ')}${personalCourseworkStudent === studentId ? ` 仍可查看 ${personalCoursework.length} 项作业。` : ''}`, true)
     } else {
-      personalStatus(`已读取当前学期 ${calendarResult.value.courses.length} 门课程和 ${personalExams.length} 场考试。`)
+      const courseCount = calendarResult.status === 'fulfilled' ? calendarResult.value.courses.length : 0
+      personalStatus(`已读取当前学期 ${courseCount} 门课程、${personalExams.length} 场考试和 ${personalCoursework.length} 项作业。`)
     }
   }
   const escapeStatus = (message: string, error = false) => {
@@ -705,6 +733,8 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
     serverCalendarStudent = ''
     personalExams = []
     personalExamsStudent = ''
+    personalCoursework = []
+    personalCourseworkStudent = ''
     personalCalendarRequest += 1
     find<HTMLButtonElement>('ct-export').disabled = true
     find('ct-personal-content').setAttribute('hidden', '')

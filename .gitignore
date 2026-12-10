@@ -9,6 +9,7 @@ web-h5/test-results/
 web-h5/test-results-offline/
 web-h5/playwright-report/
 web-h5/.playwright-cache/
+.playwright-browsers/
 .factory-playwright-cache/
 
 # IDE
