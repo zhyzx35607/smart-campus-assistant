@@ -6,6 +6,7 @@ miniprogram_npm/
 dist/
 build/
 web-h5/test-results/
+web-h5/test-results-offline/
 web-h5/playwright-report/
 web-h5/.playwright-cache/
 .factory-playwright-cache/

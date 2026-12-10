@@ -160,6 +160,7 @@ python -m pip install -r server/requirements.txt
 cd web-h5
 npm ci
 npm test
+npx playwright install chromium && npm run test:browser -- e2e/study-gap-planner.spec.ts
 npm run build
 cd ..
 python scripts/smoke_course_calendar_export.py

@@ -156,6 +156,8 @@ function foldIcsLine(line: string): string[] {
 }
 
 function appendExamEvents(calendar: string, exams: ExamItineraryItem[], timeZone: string): string {
+  if (exams.length === 0) return calendar
+
   const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
   const events = exams.flatMap((exam) => {
     const start = localTimeAsUtc(exam.date, exam.start, timeZone)
