@@ -101,7 +101,11 @@ function upcomingExams(items: ExamItineraryItem[]): UpcomingExam[] {
   const weekday = ['日', '一', '二', '三', '四', '五', '六']
   return items.flatMap((item) => {
     const date = localDateFromIso(item.date)
-    if (!date || date < today) return []
+    if (!date) return []
+    const [hour, minute] = item.start.split(':').map(Number)
+    const startsAt = new Date(date)
+    startsAt.setHours(hour, minute, 0, 0)
+    if (startsAt < now) return []
     const days = Math.round((date.getTime() - today.getTime()) / 86400000)
     return [{
       ...item,
