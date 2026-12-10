@@ -1,0 +1,2 @@
+# Historical false positive: localStorage namespace, not a credential.
+6a1396dda44d403312ff46569c52911aa9311a52:web-h5/src/main.ts:generic-api-key:52

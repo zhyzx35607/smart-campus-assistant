@@ -316,7 +316,11 @@ try {
   console.log('阶段 7/8：完成状态、刷新、后端重启、重新打开及逾期状态恢复已通过。')
 
   await setCourseFilter('#home-course-filter', '数据素养')
-  const downloadPromise = page.waitForEvent('download')
+  const downloadPromise = page.waitForEvent('download', { timeout: 10_000 }).catch(async error => {
+    const feedbackText = await page.locator('#home-coursework [data-coursework-feedback]').innerText()
+    const visible = await page.locator('#home-coursework [data-export-coursework]').isVisible()
+    throw new Error(`首页日历导出未触发下载（按钮可见：${visible}；页面反馈：${feedbackText || '无'}）。${error.message}`)
+  })
   await page.locator('#home-coursework [data-export-coursework]').click()
   const download = await downloadPromise
   assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics', '首页应下载 ICS 日历文件')
