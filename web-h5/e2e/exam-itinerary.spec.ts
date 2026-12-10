@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 function localDateAfter(days: number): string {
   const value = new Date()
@@ -153,5 +154,50 @@ test('学生登记、调整并打印个人考试行程', async ({ page }) => {
     remainingExams -= 1
     await expect(page.locator('[data-exam]')).toHaveCount(remainingExams)
   }
+  await expect(page.locator('[data-exam]')).toHaveCount(2)
+})
+
+test('个人日历显示考试日期并导出考试事件', async ({ page }) => {
+  const examDate = localDateAfter(6)
+  const examTitle = `个人日历联动验证-${Date.now()}`
+
+  await page.goto('/')
+  await page.locator('nav [data-tab="exam-itinerary"]').click()
+  await expect(page.locator('#exam-itinerary')).toBeVisible()
+  await expect(page.locator('[data-exam]')).toHaveCount(2)
+  await addExam(page, {
+    title: examTitle,
+    date: examDate,
+    start: '13:15',
+    duration: '90',
+    location: '综合楼 208 教室',
+    packing: '校园卡',
+  })
+
+  await page.locator('#exam-date-filter').selectOption(examDate)
+  await expect(page.locator('#exam-itinerary-list [data-exam]')).toHaveCount(1)
+  await expect(page.locator('#exam-itinerary-list [data-exam]')).toContainText(examTitle)
+  await page.locator('#exam-date-filter').selectOption('')
+  await expect(page.locator('#exam-itinerary-list [data-exam]')).toHaveCount(3)
+
+  await page.goto('/?route=class-timetable')
+  const calendarExam = page.locator('#ct-personal-exams [data-calendar-exam]').filter({ hasText: examTitle })
+  await expect(calendarExam).toBeVisible()
+  await expect(calendarExam).toContainText(examDate)
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('#ct-export').click()
+  const download = await downloadPromise
+  const calendar = await readFile(await download.path(), 'utf8')
+  const examEvent = calendar.split('BEGIN:VEVENT').map((event) => event.split('END:VEVENT')[0])
+    .find((event) => event.includes(examTitle))
+
+  expect(download.suggestedFilename()).toMatch(/\.ics$/)
+  expect(examEvent).toBeTruthy()
+  expect(examEvent).toMatch(new RegExp(`^DTSTART(?:;[^:]*)?:${examDate.replaceAll('-', '')}(?:T|\\r?$)`, 'm'))
+
+  await page.locator('nav [data-tab="exam-itinerary"]').click()
+  await expect(examCard(page, examTitle)).toHaveCount(1)
+  await examCard(page, examTitle).locator('[data-exam-delete]').click()
   await expect(page.locator('[data-exam]')).toHaveCount(2)
 })

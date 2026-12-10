@@ -106,6 +106,7 @@ export function mountExamItinerary(
   let courses: string[] = []
   let owner = ''
   let editingId: number | string | null = null
+  let selectedDate = ''
   let busy = false
   let refreshGeneration = 0
 
@@ -128,7 +129,7 @@ export function mountExamItinerary(
       <div class="exam-form-actions"><button type="submit" id="exam-save">添加考试</button><button type="button" class="secondary" id="exam-cancel-edit" hidden>取消编辑</button></div>
     </form>
     <p class="exam-feedback" data-exam-feedback role="status" aria-live="polite">${isOffline ? '考试安排保存在此浏览器中。' : '考试安排保存在校园助手后端。'}</p>
-    <div class="exam-toolbar"><button type="button" class="secondary" id="print-exam-itinerary">打印个人行程单</button></div>
+    <div class="exam-toolbar"><label class="exam-date-filter">按日期查看<select id="exam-date-filter"><option value="">全部日期</option></select></label><button type="button" class="secondary" id="print-exam-itinerary">打印个人行程单</button></div>
     <div class="exam-print-title"><h2>个人考试行程单</h2><p>由本人登记，仅供个人安排参考。</p></div>
     <div id="exam-itinerary-list" class="exam-date-list" aria-live="polite"></div>
   </div>`
@@ -156,14 +157,19 @@ export function mountExamItinerary(
 
   const renderManager = () => {
     const target = managerRoot.querySelector<HTMLElement>('#exam-itinerary-list')!
+    const dateSelect = managerRoot.querySelector<HTMLSelectElement>('#exam-date-filter')!
+    const dates = [...new Set(items.map((item) => item.date))].sort()
+    if (!dates.includes(selectedDate)) selectedDate = ''
+    dateSelect.replaceChildren(new Option('全部日期', ''), ...dates.map((date) => new Option(displayDate(date), date)))
+    dateSelect.value = selectedDate
     if (!items.length) {
       target.innerHTML = '<p class="exam-empty">还没有考试安排，请填写上方表单添加。</p>'
       return
     }
     const conflicts = findExamConflicts(items)
     const sorted = [...items].sort((first, second) => first.date.localeCompare(second.date) || first.start.localeCompare(second.start))
-    const dates = [...new Set(sorted.map((item) => item.date))]
-    target.innerHTML = dates.map((date) => `<section class="exam-date-group"><h3>${escapeHtml(displayDate(date))}</h3><div class="exam-date-cards">${sorted
+    const visibleDates = selectedDate ? [selectedDate] : dates
+    target.innerHTML = visibleDates.map((date) => `<section class="exam-date-group"><h3>${escapeHtml(displayDate(date))}</h3><div class="exam-date-cards">${sorted
       .filter((item) => item.date === date)
       .map((item) => examCard(item, conflicts.get(String(item.id)) ?? [], true)).join('')}</div></section>`).join('')
   }
@@ -270,6 +276,10 @@ export function mountExamItinerary(
 
   managerRoot.querySelector<HTMLButtonElement>('#exam-cancel-edit')!.addEventListener('click', resetForm)
   managerRoot.querySelector<HTMLButtonElement>('#print-exam-itinerary')!.addEventListener('click', () => window.print())
+  managerRoot.querySelector<HTMLSelectElement>('#exam-date-filter')!.addEventListener('change', (event) => {
+    selectedDate = (event.currentTarget as HTMLSelectElement).value
+    renderManager()
+  })
 
   managerRoot.addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-exam-edit], [data-exam-delete]')

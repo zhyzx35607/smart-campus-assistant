@@ -23,6 +23,7 @@
 .exam-feedback { min-height: 1.2rem; padding: .4rem 0; color: var(--muted); font-size: .86rem; }
 .exam-feedback.error { color: #9a272c; }
 .exam-toolbar { justify-content: flex-end; padding: .35rem 0 .65rem; }
+.exam-date-filter { display: grid; gap: .2rem; font-size: .82rem; font-weight: 650; }
 .exam-print-title { padding: .75rem 0 .45rem; border-bottom: 1px solid var(--border); }
 .exam-print-title h2 { margin: 0; font-size: 1.25rem; }
 .exam-print-title p { margin-top: .2rem; color: var(--muted); font-size: .85rem; }

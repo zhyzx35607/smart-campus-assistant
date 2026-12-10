@@ -8,7 +8,7 @@
 
 - 学生首页展示今天、未来七天、已逾期和已完成的作业，截止时间按设备本地时区显示。进入课程作业管理后，可为个人课程新增、编辑或删除作业，并填写截止时间、备注和可选提交链接；在首页或管理页按课程筛选，即可导出对应作业的截止日历 `.ics`。
 - 学生可直接在首页或课程作业页面勾选完成或重新打开。勾选只表示本人记录为已完成，不表示学校系统已经收到提交；重新打开后，作业会按截止时间回到首页相应分组。本应用不会抓取学校账号或同步学校提交状态。
-- 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持手动记录时间、地点和备注，首页展示最近一场考试，行程列表指出实际时间重叠。
+- 课程作业与考试复习计划、考试行程分别管理。复习计划可按考试日期安排章节任务并重排未完成内容。考试行程支持关联个人课程、记录日期时间、地点和备注、按日期筛选及编辑删除；首页展示近期考试倒计时，个人日历可查看考试日期并导出考试事件。
 - 个人课表可手动编辑或导入 CSV，支持单双周、例外日期和整学期 `.ics` 导出。连接后端时也可从“我的课表”读取当前学期课表，按实际上课日期、单双周、地点和已登记的停课、调课记录导出，并选择课前提醒。“自习计划”可按周查看个人课表中的课程、空闲时段和已安排计划，并在空档中新增或编辑任务，保存时提示课程冲突。
 - 校园服务还包括政策问答、首页导航中的空教室查询、研讨间预约、学习小组、失物招领和二手教材交换。空教室可按日期、空闲时段、校区和教室类型筛选，并排除本人课程冲突；问答会展示来源条款。
 - 浏览器演示使用 `demo-001` 和 `demo-002` 切换学生身份。离线功能保存在当前浏览器，连接 API 后，考试行程、课程作业和其他 API 数据保存在 SQLite。
@@ -84,7 +84,7 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 ## 个人考试行程示例
 
-启动 API 和网页后，在“考试行程”中为 `demo-001` 添加以下安排：
+启动 API 和网页后，在首页选择“管理考试”，或打开“考试行程”，为 `demo-001` 添加以下安排：
 
 | 日期 | 考试 | 时间 | 地点 | 携带物品 |
 | --- | --- | --- | --- | --- |
@@ -96,9 +96,11 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 添加考试时可从已有个人课程中选择课程，也可不选课程而填写考试名称。每场考试都可以单独编辑或删除。考试日期、时间和时长用于计算区间，结束时间等于下一场开始时间时不会提示重叠。
 
-## 导出个人课表到日历
+“按日期查看”可筛选指定日期的考试，也可选择“全部日期”查看完整行程。首页“最近考试”区域展示最近一场尚未开始的考试、日期、地点和倒计时。考试行程连接 API 时保存在 SQLite，刷新或重启 API 后仍可查看；离线演示按当前学号保存在浏览器中。
 
-运行上面的本地启动命令后，打开 `http://127.0.0.1:5173/?route=class-timetable`，在学号栏输入 `demo-001`，再打开“我的课表”。“当前学期课表”从课表 API 读取该学生的当前学期、课程、节次时间、地点、单双周和调课记录。选择“不提醒”“提前十分钟”或“提前三十分钟”，点击“导出日历”并保存 `.ics` 文件。此功能不需要重新录入课程。
+## 在个人日历查看课程与考试
+
+运行上面的本地启动命令后，打开 `http://127.0.0.1:5173/?route=class-timetable`，在学号栏输入 `demo-001`，再打开“我的课表”。连接校园 API 后，“当前学期课表”会读取该学生的课程、单双周和调课记录，页面的“个人考试安排”区域按日期列出本人登记的考试。选择“不提醒”“提前十分钟”或“提前三十分钟”，点击“导出日历 (.ics)”可下载个人课表和考试安排。考试时间与地点来自本人登记的考试行程。
 
 原创演示学期为 2026 秋季学期，日期从 2026-09-07 至 2026-12-25，时区为 `Asia/Shanghai`。第一教学周从 2026-09-07 开始。示例课程安排如下，完整数据格式与课表 API 返回值一致，见 [2026 秋季个人课表示例](examples/class_calendar/2026-fall-personal-calendar.json)。
 
@@ -137,12 +139,13 @@ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap
 
 以下命令与 `.github/workflows/ci.yml` 中的后端、小程序和网页检查保持一致，也会运行真实课表页面的 ICS 下载冒烟验证。先激活安装依赖时创建的虚拟环境。
 
-个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入考试、检查冲突提示与首页展示、生成打印 PDF，并重启 API 验证数据持久化。
+个人考试行程冒烟脚本会启动隔离的 API 和浏览器，真实录入、编辑和删除考试，检查冲突提示、首页倒计时及个人日历中的考试日期与 ICS 事件，生成打印 PDF，并重启 API 验证数据持久化。
 
 ```bash
 python3 -m pip install -r server/requirements-dev.txt
 python3 -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner
 python3 -m pytest -q server/tests
+python3 -m pytest -q server/tests/test_study_gap_plans.py
 python3 -m pytest -q tests/test_textbook_exchange.py
 python3 -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
 python3 -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py

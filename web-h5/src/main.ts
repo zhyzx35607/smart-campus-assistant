@@ -385,7 +385,7 @@ app.innerHTML = `
 `
 
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-mountClassTimetable(find('class-calendar'))
+const classTimetable = mountClassTimetable(find('class-calendar'))
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
@@ -1119,6 +1119,7 @@ async function show(section: string) {
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
   if (section === 'planner' && !isOffline) await loadStudyGapPlans()
+  if (section === 'class-calendar') await classTimetable.refresh()
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()

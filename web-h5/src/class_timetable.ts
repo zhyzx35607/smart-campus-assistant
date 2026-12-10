@@ -2,8 +2,8 @@ import {
   expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
-import { exportCourseCalendar, getCourseCalendar, isOffline } from './api'
-import type { CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse } from './api'
+import { exportCourseCalendar, getCourseCalendar, isOffline, listExamItinerary } from './api'
+import type { CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, ExamItineraryItem } from './api'
 import './class_timetable.css'
 
 type View = 'week' | 'agenda'
@@ -116,7 +116,70 @@ function makeId(): string {
   return `class-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export function mountClassTimetable(root: HTMLElement): void {
+function localTimeAsUtc(date: string, time: string, timeZone: string): Date {
+  const [year, month, day] = date.split('-').map(Number)
+  const [hour, minute] = time.split(':').map(Number)
+  const localTimestamp = Date.UTC(year, month - 1, day, hour, minute)
+  const formatter = new Intl.DateTimeFormat('en', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  })
+  let timestamp = localTimestamp
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(timestamp)).map(({ type, value }) => [type, Number(value)]))
+    const formattedTimestamp = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+    timestamp += localTimestamp - formattedTimestamp
+  }
+  return new Date(timestamp)
+}
+
+function icsText(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
+}
+
+function foldIcsLine(line: string): string[] {
+  const result: string[] = []
+  let current = ''
+  let byteCount = 0
+  for (const character of line) {
+    const characterBytes = new TextEncoder().encode(character).length
+    if (byteCount + characterBytes > 75) {
+      result.push(current)
+      current = ' '
+      byteCount = 1
+    }
+    current += character
+    byteCount += characterBytes
+  }
+  result.push(current)
+  return result
+}
+
+function appendExamEvents(calendar: string, exams: ExamItineraryItem[], timeZone: string): string {
+  const timestamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const events = exams.flatMap((exam) => {
+    const start = localTimeAsUtc(exam.date, exam.start, timeZone)
+    const end = new Date(start.getTime() + exam.duration_minutes * 60_000)
+    const asUtc = (value: Date) => value.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+    const description = [exam.course, exam.notes, exam.packing_items ? `携带物品：${exam.packing_items}` : '']
+      .filter(Boolean).join('\n')
+    const lines = [
+      'BEGIN:VEVENT',
+      `UID:exam-${String(exam.id).replace(/[^a-z\d-]/gi, '')}@smart-campus-assistant`,
+      `DTSTAMP:${timestamp}`,
+      `DTSTART:${asUtc(start)}`,
+      `DTEND:${asUtc(end)}`,
+      `SUMMARY:${icsText(exam.title)}`,
+      `LOCATION:${icsText(exam.location)}`,
+    ]
+    if (description) lines.push(`DESCRIPTION:${icsText(description)}`)
+    lines.push('END:VEVENT')
+    return lines.flatMap(foldIcsLine)
+  })
+  return calendar.replace(/\r?\nEND:VCALENDAR\r?\n?$/, `\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`)
+}
+
+export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise<void> } {
   const state = load()
   let csvRows: string[][] = []
   let editingId = ''
@@ -135,6 +198,7 @@ export function mountClassTimetable(root: HTMLElement): void {
           <p id="ct-personal-semester" class="ct-muted"></p>
           <div id="ct-personal-courses"></div>
           <div id="ct-personal-adjustments"></div>
+          <div id="ct-personal-exams"></div>
         </div>
         <div class="ct-personal-actions">
           <label>上课提醒<select id="ct-reminder">
@@ -214,6 +278,7 @@ export function mountClassTimetable(root: HTMLElement): void {
   let personalCalendarRequest = 0
   let serverCalendar: CourseCalendar | null = null
   let serverCalendarStudent = ''
+  let personalExams: ExamItineraryItem[] = []
   const personalStatus = (message: string, error = false) => {
     find('ct-personal-status').innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
   }
@@ -245,6 +310,11 @@ export function mountClassTimetable(root: HTMLElement): void {
     adjustmentTarget.innerHTML = calendar.adjustments.length
       ? `<h4>停课与调课记录</h4><ul class="ct-source-adjustments">${calendar.adjustments.map(adjustmentDescription).join('')}</ul>`
       : '<p class="ct-muted">当前学期没有停课或调课记录。</p>'
+    const examTarget = find('ct-personal-exams')
+    const sortedExams = [...personalExams].sort((first, second) => first.date.localeCompare(second.date) || first.start.localeCompare(second.start))
+    examTarget.innerHTML = `<section aria-labelledby="ct-personal-exams-title"><h4 id="ct-personal-exams-title">个人考试安排</h4>${sortedExams.length
+      ? `<ul class="ct-source-adjustments">${sortedExams.map((exam) => `<li data-calendar-exam><time>${clean(exam.date)} · ${clean(exam.start)}</time><strong>${clean(exam.title)}</strong><span>${clean(exam.location)}${exam.course ? ` · ${clean(exam.course)}` : ''}${exam.notes ? ` · ${clean(exam.notes)}` : ''}</span></li>`).join('')}</ul>`
+      : '<p class="ct-muted">暂无考试安排。</p>'}</section>`
     find('ct-personal-content').removeAttribute('hidden')
   }
   const renderPersonalPreview = () => {
@@ -268,10 +338,13 @@ export function mountClassTimetable(root: HTMLElement): void {
     }
     personalStatus('正在读取个人课表…')
     try {
-      const calendar = await getCourseCalendar(studentId)
+      const [calendar, exams] = await Promise.all([
+        getCourseCalendar(studentId), listExamItinerary(studentId),
+      ])
       if (requestId !== personalCalendarRequest) return
       serverCalendar = calendar
       serverCalendarStudent = studentId
+      personalExams = exams.items
       find<HTMLButtonElement>('ct-export').disabled = false
       renderPersonalPreview()
     } catch (error) {
@@ -559,7 +632,8 @@ export function mountClassTimetable(root: HTMLElement): void {
     status.innerHTML = '<p class="ct-notice">正在生成日历文件…</p>'
     try {
       const calendar = await exportCourseCalendar(serverCalendarStudent, reminderMinutes)
-      const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+      const withExams = appendExamEvents(calendar, personalExams, serverCalendar.semester.time_zone)
+      const url = URL.createObjectURL(new Blob([withExams], { type: 'text/calendar;charset=utf-8' }))
       const link = document.createElement('a')
       link.href = url
       link.download = '个人课表.ics'
@@ -590,7 +664,6 @@ export function mountClassTimetable(root: HTMLElement): void {
   })
 
   render()
-  void loadPersonalCalendar()
   const studentInput = document.querySelector<HTMLInputElement>('#student')
   studentInput?.addEventListener('input', () => {
     serverCalendar = null
@@ -600,8 +673,5 @@ export function mountClassTimetable(root: HTMLElement): void {
     find('ct-personal-content').setAttribute('hidden', '')
     personalStatus('学号已更改，请读取对应课表。')
   })
-  studentInput?.addEventListener('change', () => {
-    find('ct-personal-export-status').textContent = ''
-    void loadPersonalCalendar()
-  })
+  return { refresh: loadPersonalCalendar }
 }
