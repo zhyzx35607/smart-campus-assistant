@@ -181,6 +181,12 @@ async function assertGroupTitles(group, expected) {
   assert.deepEqual(titles, expected, `首页 ${group} 分组中的作业应按截止时间排序`)
 }
 
+async function assertFocusTitles(section, expected) {
+  const cards = page.locator(`#assignment-focus-${section} [data-assignment-focus-item]`)
+  const titles = await cards.evaluateAll(elements => elements.map(element => element.querySelector('strong, label span')?.textContent?.trim() ?? ''))
+  assert.deepEqual(titles, expected, `首页${section === 'recent' ? '近期作业' : '今天完成清单'}应按截止时间排序`)
+}
+
 async function setCourseFilter(selector, course) {
   const filter = page.locator(selector)
   await filter.waitFor({ state: 'visible' })
@@ -410,7 +416,81 @@ try {
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
   console.log('阶段 7/8：完成状态、刷新、后端重启、重新打开及逾期状态恢复已通过。')
 
-  console.log('阶段 8.1/8：准备按课程下载日历并核对 ICS 内容。')
+  await assertFocusTitles('recent', [
+    'SMOKE：逾期作业', 'SMOKE：另一门逾期', 'SMOKE：今天较早', 'SMOKE：今天较晚', 'SMOKE：编辑后', 'SMOKE：七天后',
+  ])
+  const focusOverdueRecent = page.locator('#assignment-focus-recent [data-assignment-focus-item]').filter({ hasText: 'SMOKE：逾期作业' })
+  const focusTodayRecent = page.locator('#assignment-focus-recent [data-assignment-focus-item]').filter({ hasText: 'SMOKE：今天较晚' })
+  const focusOverdueId = await focusOverdueRecent.getAttribute('data-assignment-focus-item')
+  const focusTodayId = await focusTodayRecent.getAttribute('data-assignment-focus-item')
+  assert.ok(focusOverdueId && focusTodayId, '近期清单应提供真实课程作业记录')
+  assert.ok((await focusOverdueRecent.innerText()).includes('星图设计'), '近期作业应显示所属课程')
+  assert.ok((await focusTodayRecent.innerText()).includes('星图设计'), '另一项近期作业应显示所属课程')
+
+  const addOverdueResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/assignment-focus/${focusOverdueId}`,
+    { timeout: 10_000 },
+  )
+  const [, addOverdueResponse] = await Promise.all([focusOverdueRecent.locator('[data-assignment-focus-add]').click(), addOverdueResponsePromise])
+  assert.ok(addOverdueResponse.ok(), `加入逾期作业应成功，实际 HTTP ${addOverdueResponse.status()}`)
+  await page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"]`).waitFor({ state: 'visible' })
+  await focusOverdueRecent.waitFor({ state: 'detached' })
+
+  const cancelOverdueResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/assignment-focus/${focusOverdueId}`,
+    { timeout: 10_000 },
+  )
+  const focusOverdueToday = page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"]`)
+  const [, cancelOverdueResponse] = await Promise.all([focusOverdueToday.locator('[data-assignment-focus-remove]').click(), cancelOverdueResponsePromise])
+  assert.ok(cancelOverdueResponse.ok(), `取消今日安排应成功，实际 HTTP ${cancelOverdueResponse.status()}`)
+  await page.locator(`#assignment-focus-recent [data-assignment-focus-item="${focusOverdueId}"]`).waitFor({ state: 'visible' })
+  await focusOverdueToday.waitFor({ state: 'detached' })
+
+  const addTodayResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/assignment-focus/${focusTodayId}`,
+    { timeout: 10_000 },
+  )
+  const focusTodayRecentAfterCancel = page.locator(`#assignment-focus-recent [data-assignment-focus-item="${focusTodayId}"]`)
+  const [, addTodayResponse] = await Promise.all([focusTodayRecentAfterCancel.locator('[data-assignment-focus-add]').click(), addTodayResponsePromise])
+  assert.ok(addTodayResponse.ok(), `加入今日作业应成功，实际 HTTP ${addTodayResponse.status()}`)
+  await page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusTodayId}"]`).waitFor({ state: 'visible' })
+
+  const addOverdueAgainResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/assignment-focus/${focusOverdueId}`,
+    { timeout: 10_000 },
+  )
+  const focusOverdueRecentAgain = page.locator(`#assignment-focus-recent [data-assignment-focus-item="${focusOverdueId}"]`)
+  const [, addOverdueAgainResponse] = await Promise.all([focusOverdueRecentAgain.locator('[data-assignment-focus-add]').click(), addOverdueAgainResponsePromise])
+  assert.ok(addOverdueAgainResponse.ok(), `重新加入逾期作业应成功，实际 HTTP ${addOverdueAgainResponse.status()}`)
+  await assertFocusTitles('today', ['SMOKE：逾期作业', 'SMOKE：今天较晚'])
+
+  const completeFocusResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/assignment-focus/${focusOverdueId}/completion`,
+    { timeout: 10_000 },
+  )
+  const focusCompletion = page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"] [data-assignment-focus-complete]`)
+  const [, completeFocusResponse] = await Promise.all([focusCompletion.check(), completeFocusResponsePromise])
+  assert.ok(completeFocusResponse.ok(), `完成今日作业应成功，实际 HTTP ${completeFocusResponse.status()}`)
+  await page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"] [data-assignment-focus-complete]:checked`).waitFor({ state: 'visible' })
+  assert.equal(await page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusTodayId}"] [data-assignment-focus-complete]`).isChecked(), false, '另一项今日作业应保持未完成')
+  await assertFocusTitles('today', ['SMOKE：逾期作业', 'SMOKE：今天较晚'])
+  console.log('阶段 8/9：首页真实近期作业排序、两项跨日期清单、取消重加与完成状态已通过，准备重启验证个人清单持久化。')
+
+  await stopApi()
+  startApi()
+  await waitForUrl(`${apiUrl}/api/health`, api, '重启后的 FastAPI（今日清单）', 120_000)
+  await page.reload()
+  await page.locator('[data-tab="chat"]').click()
+  const overdueFocusAfterRestart = page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"]`)
+  const todayFocusAfterRestart = page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusTodayId}"]`)
+  await overdueFocusAfterRestart.waitFor({ state: 'visible' })
+  await todayFocusAfterRestart.waitFor({ state: 'visible' })
+  assert.equal(await overdueFocusAfterRestart.locator('[data-assignment-focus-complete]').isChecked(), true, '重启后应保留今日清单中的已完成状态')
+  assert.equal(await todayFocusAfterRestart.locator('[data-assignment-focus-complete]').isChecked(), false, '重启后应保留另一项未完成状态')
+  await assertFocusTitles('today', ['SMOKE：逾期作业', 'SMOKE：今天较晚'])
+  console.log('阶段 8.2/9：重启 FastAPI 后今日清单仍保留一项已完成和一项未完成作业。')
+
+  console.log('阶段 9/9：准备按课程下载日历并核对 ICS 内容。')
   await setCourseFilter('#home-course-filter', '数据素养')
   const exportResponsePromise = page.waitForResponse(response => {
     const responseUrl = new URL(response.url())
@@ -459,10 +539,10 @@ try {
     assert.ok(event.includes('DESCRIPTION:课程：数据素养'), `${title} 的 ICS 描述应包含课程名称`)
     assert.ok(event.includes(`DTSTART:${await calendarUtc(dueAt)}`), `${title} 的 ICS 截止时间应按浏览器时区换算为 UTC`)
   }
-  console.log('阶段 8/8：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
+  console.log('阶段 9/9：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
 
   assert.deepEqual(pageErrors, [], '学生页面不应出现浏览器错误')
-  process.stdout.write('两门课程的截止分组、排序筛选、链接、编辑删除、首页完成重新打开、重启持久化及 ICS 导出均通过。\n')
+  process.stdout.write('两门课程的截止分组、今日学习清单、链接、编辑删除、完成重开、重启持久化及 ICS 导出均通过。\n')
 } finally {
   if (context) await closeWithin(() => context.close())
   if (browser) await closeWithin(() => browser.close())

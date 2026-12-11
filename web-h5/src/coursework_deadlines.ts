@@ -1,7 +1,9 @@
 import {
-  createCoursework, deleteCoursework, exportCourseworkCalendar, isOffline, listCoursework, setCourseworkCompletion, tool, updateCoursework,
+  addAssignmentFocus, createCoursework, deleteCoursework, exportCourseworkCalendar, removeAssignmentFocus,
+  isOffline, listAssignmentFocus, listCoursework, setAssignmentFocusCompletion, setCourseworkCompletion,
+  tool, updateCoursework,
 } from './api'
-import type { CourseworkInput, CourseworkItem } from './api'
+import type { AssignmentFocus, AssignmentFocusItem, CourseworkInput, CourseworkItem } from './api'
 import './coursework_deadlines.css'
 
 type DueGroup = CourseworkItem['due_group']
@@ -93,6 +95,35 @@ function itemCard(item: CourseworkItem, editable: boolean): string {
   </article>`
 }
 
+function focusCard(item: CourseworkItem | AssignmentFocusItem, today: boolean): string {
+  const id = escapeHtml(item.id)
+  const completed = item.completed
+  return `<article class="assignment-focus-card${completed ? ' is-completed' : ''}" data-assignment-focus-item="${id}">
+    <div class="assignment-focus-card-heading">
+      ${today
+    ? `<label class="assignment-focus-completion"><input type="checkbox" data-assignment-focus-complete="${id}" ${completed ? 'checked' : ''} aria-label="${completed ? '重新打开' : '标记完成'}：${escapeHtml(item.title)}"><span>${escapeHtml(item.title)}</span></label>`
+    : `<strong>${escapeHtml(item.title)}</strong>`}
+      <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
+    </div>
+    <p class="coursework-course">${escapeHtml(item.course)}${completed ? ' · 已完成' : ''}</p>
+    ${today
+    ? `<button type="button" class="secondary assignment-focus-action" data-assignment-focus-remove="${id}">取消今日安排</button>`
+    : `<button type="button" class="secondary assignment-focus-action" data-assignment-focus-add="${id}">加入清单</button>`}
+  </article>`
+}
+
+function renderFocus(root: HTMLElement, focus: AssignmentFocus): void {
+  const todayList = root.querySelector<HTMLElement>('#assignment-focus-today')
+  const recentList = root.querySelector<HTMLElement>('#assignment-focus-recent')
+  if (!todayList || !recentList) return
+  todayList.innerHTML = focus.today_items.length
+    ? focus.today_items.map((item) => focusCard(item, true)).join('')
+    : '<p class="coursework-empty">今天还没有安排作业。可从近期作业加入几项。</p>'
+  recentList.innerHTML = focus.recent_items.length
+    ? focus.recent_items.map((item) => focusCard(item, false)).join('')
+    : '<p class="coursework-empty">目前没有需要安排的近期作业。</p>'
+}
+
 function createGroupMarkup(items: CourseworkItem[], group: DueGroup, editable: boolean): string {
   const groupItems = items.filter((item) => item.due_group === group)
     .sort((first, second) => first.due_at.localeCompare(second.due_at))
@@ -113,12 +144,24 @@ export function mountCourseworkDeadlines(
 ): { refresh: () => Promise<void> } {
   let items: CourseworkItem[] = []
   let courses: string[] = []
+  let focus: AssignmentFocus = { recent_items: [], today_items: [] }
   let owner = ''
   let editingId: number | string | null = null
   let busy = false
   let refreshSequence = 0
+  const focusBusy = new Set<string>()
 
   homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><div class="home-coursework-actions"><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-open-coursework>管理作业</button></div></div>
+    <div class="assignment-focus" aria-label="近期作业和今日学习清单">
+      <section class="assignment-focus-section" aria-labelledby="assignment-focus-today-title">
+        <div class="assignment-focus-heading"><h3 id="assignment-focus-today-title">今日学习清单</h3><span>未完成项明天仍会保留</span></div>
+        <div id="assignment-focus-today" class="assignment-focus-list" aria-live="polite"></div>
+      </section>
+      <section class="assignment-focus-section" aria-labelledby="assignment-focus-recent-title">
+        <div class="assignment-focus-heading"><h3 id="assignment-focus-recent-title">近期作业</h3><span>按截止时间排序 · 含逾期和未来 14 天</span></div>
+        <div id="assignment-focus-recent" class="assignment-focus-list" aria-live="polite"></div>
+      </section>
+    </div>
     <label class="coursework-filter">按课程筛选<select id="home-course-filter"><option value="">所有课程</option></select></label>
     <div id="home-coursework-list" class="coursework-board" aria-live="polite"></div>
     <p class="coursework-feedback" data-coursework-feedback role="status"></p>`
@@ -151,6 +194,10 @@ export function mountCourseworkDeadlines(
   const renderHome = () => {
     const selected = homeRoot.querySelector<HTMLSelectElement>('#home-course-filter')?.value ?? ''
     const visible = items.filter((item) => !selected || item.course === selected)
+    renderFocus(homeRoot, {
+      recent_items: focus.recent_items.filter((item) => !selected || item.course === selected),
+      today_items: focus.today_items.filter((item) => !selected || item.course === selected),
+    })
     const board = homeRoot.querySelector<HTMLElement>('#home-coursework-list')!
     board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(visible, group as DueGroup, false)).join('')
   }
@@ -193,9 +240,10 @@ export function mountCourseworkDeadlines(
     const requestSequence = ++refreshSequence
     owner = currentOwner
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
-    const [itemsResult, coursesResult] = await Promise.allSettled([
+    const [itemsResult, coursesResult, focusResult] = await Promise.allSettled([
       listCoursework(currentOwner, '', timeZone),
       loadCourses(currentOwner),
+      listAssignmentFocus(currentOwner, timeZone),
     ])
     if (requestSequence !== refreshSequence || student() !== currentOwner || owner !== currentOwner) return
     if (itemsResult.status === 'fulfilled') items = itemsResult.value.items
@@ -208,6 +256,11 @@ export function mountCourseworkDeadlines(
     else {
       courses = []
       feedback(managerRoot, coursesResult.reason instanceof Error ? `个人课程加载失败：${coursesResult.reason.message}` : '个人课程加载失败。', true)
+    }
+    if (focusResult.status === 'fulfilled') focus = focusResult.value
+    else {
+      focus = { recent_items: [], today_items: [] }
+      feedback(homeRoot, focusResult.reason instanceof Error ? `今日清单加载失败：${focusResult.reason.message}` : '今日清单加载失败。', true)
     }
     populateCourses()
     renderHome()
@@ -301,8 +354,31 @@ export function mountCourseworkDeadlines(
     }
   }
 
+  const updateFocusCompletion = async (input: HTMLInputElement) => {
+    const id = input.dataset.assignmentFocusComplete
+    if (!id) return
+    const item = focus.today_items.find((candidate) => String(candidate.id) === id)
+    if (!item) return
+    const key = String(id)
+    if (focusBusy.has(key)) return
+    focusBusy.add(key)
+    input.disabled = true
+    try {
+      await setAssignmentFocusCompletion(item.id, student(), input.checked)
+      feedback(homeRoot, input.checked ? '已记录为本人完成。' : '已重新打开，状态恢复为未完成。')
+      await refresh()
+    } catch (error) {
+      input.checked = !input.checked
+      feedback(homeRoot, error instanceof Error ? error.message : '完成状态无法保存。', true)
+    } finally {
+      input.disabled = false
+      focusBusy.delete(key)
+    }
+  }
+
   const handleChange = (event: Event) => {
     const target = event.target
+    if (target instanceof HTMLInputElement && target.matches('[data-assignment-focus-complete]')) void updateFocusCompletion(target)
     if (target instanceof HTMLInputElement && target.matches('[data-coursework-complete]')) void updateCompletion(target)
     if (target instanceof HTMLSelectElement && ['home-course-filter', 'coursework-course-filter'].includes(target.id)) {
       if (target.id === 'home-course-filter') renderHome()
@@ -315,6 +391,30 @@ export function mountCourseworkDeadlines(
   homeRoot.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-open-coursework]')) openManager()
+    const focusButton = target.closest<HTMLButtonElement>('[data-assignment-focus-add], [data-assignment-focus-remove]')
+    if (focusButton) {
+      const id = focusButton.dataset.assignmentFocusAdd ?? focusButton.dataset.assignmentFocusRemove
+      if (!id || focusBusy.has(id)) return
+      const adding = focusButton.hasAttribute('data-assignment-focus-add')
+      const item = [...focus.recent_items, ...focus.today_items].find((candidate) => String(candidate.id) === id)
+      if (!item) return
+      focusBusy.add(id)
+      focusButton.disabled = true
+      void (async () => {
+        try {
+          if (adding) await addAssignmentFocus(item.id, student())
+          else await removeAssignmentFocus(item.id, student())
+          feedback(homeRoot, adding ? '已加入今日学习清单。' : '已取消今日安排。')
+          await refresh()
+        } catch (error) {
+          feedback(homeRoot, error instanceof Error ? error.message : '今日安排无法保存。', true)
+        } finally {
+          focusBusy.delete(id)
+          focusButton.disabled = false
+        }
+      })()
+      return
+    }
     if (target.closest('[data-export-coursework]')) {
       const selected = homeRoot.querySelector<HTMLSelectElement>('#home-course-filter')?.value ?? ''
       void downloadCalendar(selected, student(), homeRoot)

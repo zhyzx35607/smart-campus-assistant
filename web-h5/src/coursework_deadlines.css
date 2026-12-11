@@ -51,9 +51,26 @@
 .coursework-feedback.error { color: #a52c2c; }
 .coursework-toolbar { justify-content: flex-start; margin-top: .7rem; }
 .coursework-toolbar .coursework-filter { margin: 0; }
+.assignment-focus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.assignment-focus-section { min-width: 0; padding: .8rem; border: 1px solid var(--border); border-radius: .8rem; background: #f8faff; }
+.assignment-focus-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding-bottom: .35rem; border-bottom: 1px solid var(--border); }
+.assignment-focus-heading h3 { margin: 0; font-size: .98rem; }
+.assignment-focus-heading span { color: var(--muted); font-size: .78rem; text-align: right; }
+.assignment-focus-list { display: grid; gap: .5rem; margin-top: .55rem; }
+.assignment-focus-card { min-width: 0; padding: .65rem .7rem; border: 1px solid var(--border); border-radius: .65rem; background: #fff; }
+.assignment-focus-card.is-completed { background: #f6f8fb; }
+.assignment-focus-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.assignment-focus-card-heading > strong { min-width: 0; overflow-wrap: anywhere; }
+.assignment-focus-completion { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; font-weight: 600; }
+.assignment-focus-completion input { width: 1rem; min-width: 1rem; margin: .15rem 0 0; padding: 0; }
+.assignment-focus-completion span { overflow-wrap: anywhere; }
+.assignment-focus-card .coursework-course { margin-left: 1.45rem; }
+.assignment-focus-action { min-height: 2.15rem; margin: .45rem 0 0 1.4rem; padding-block: .2rem; }
 @media (max-width: 520px) {
   .home-coursework-heading { align-items: flex-start; flex-direction: column; }
   .home-coursework-actions { justify-content: flex-start; }
+  .assignment-focus { grid-template-columns: 1fr; }
+  .assignment-focus-card-heading { flex-direction: column; gap: .2rem; }
   .coursework-card-heading { flex-direction: column; gap: .2rem; }
   .coursework-deadline { padding-left: 1.5rem; text-align: left; }
   .coursework-manager > .coursework-intro { margin-top: 0; }

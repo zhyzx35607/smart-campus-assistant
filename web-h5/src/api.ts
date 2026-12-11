@@ -156,6 +156,15 @@ export interface CourseworkInput {
   submit_url?: string
 }
 
+export interface AssignmentFocusItem extends CourseworkItem {
+  focus_added_at: string
+}
+
+export interface AssignmentFocus {
+  recent_items: CourseworkItem[]
+  today_items: AssignmentFocusItem[]
+}
+
 export interface ExamItineraryItem {
   id: number | string
   student_id: string
@@ -386,6 +395,83 @@ function saveLocalCoursework(student_id: string, items: CourseworkItem[]): void 
   } catch {
     // The current browser session still holds the updated list.
   }
+}
+
+const assignmentFocusStorageKey = (student_id: string) => `nebula-assignment-focus-v1:${encodeURIComponent(student_id)}`
+
+function localAssignmentFocus(student_id: string): AssignmentFocusItem[] {
+  try {
+    const saved = localStorage.getItem(assignmentFocusStorageKey(student_id))
+    if (saved) return JSON.parse(saved) as AssignmentFocusItem[]
+  } catch {
+    // Keep the local demo usable when browser storage is unavailable.
+  }
+  return []
+}
+
+function saveLocalAssignmentFocus(student_id: string, items: AssignmentFocusItem[]): void {
+  try {
+    localStorage.setItem(assignmentFocusStorageKey(student_id), JSON.stringify(items))
+  } catch {
+    // The current browser session still holds the updated list.
+  }
+}
+
+export async function listAssignmentFocus(
+  student_id: string, time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+): Promise<AssignmentFocus> {
+  if (!isOffline) {
+    const params = new URLSearchParams({ student_id, time_zone })
+    return read(`/api/assignment-focus?${params}`)
+  }
+  const coursework = refreshLocalCoursework(student_id, localCoursework(student_id))
+  const courseworkById = new Map(coursework.map((item) => [String(item.id), item]))
+  const focus = localAssignmentFocus(student_id)
+    .flatMap((entry) => {
+      const item = courseworkById.get(String(entry.id))
+      return item ? [{ ...item, focus_added_at: entry.focus_added_at }] : []
+    })
+    .sort((a, b) => a.due_at.localeCompare(b.due_at))
+  saveLocalAssignmentFocus(student_id, focus)
+  const selectedIds = new Set(focus.map((item) => String(item.id)))
+  const lastRecentDeadline = Date.now() + 14 * 24 * 60 * 60 * 1000
+  const recent_items = coursework.filter((item) => !item.completed
+    && new Date(item.due_at).getTime() <= lastRecentDeadline
+    && !selectedIds.has(String(item.id)))
+    .sort((a, b) => a.due_at.localeCompare(b.due_at))
+  return { recent_items, today_items: focus }
+}
+
+export async function addAssignmentFocus(id: number | string, student_id: string): Promise<{ item: AssignmentFocusItem }> {
+  if (!isOffline) return request(`/api/assignment-focus/${id}`, { student_id })
+  const coursework = localCoursework(student_id).find((item) => String(item.id) === String(id))
+  if (!coursework) throw Error('未找到这项课程作业。')
+  const focus = localAssignmentFocus(student_id)
+  const existing = focus.find((item) => String(item.id) === String(id))
+  const item = { ...coursework, focus_added_at: existing?.focus_added_at ?? new Date().toISOString() }
+  if (!existing) saveLocalAssignmentFocus(student_id, [...focus, item])
+  return { item }
+}
+
+export async function removeAssignmentFocus(id: number | string, student_id: string): Promise<{ deleted: boolean }> {
+  if (!isOffline) {
+    const params = new URLSearchParams({ student_id })
+    return remove(`/api/assignment-focus/${id}?${params}`)
+  }
+  saveLocalAssignmentFocus(student_id, localAssignmentFocus(student_id).filter((item) => String(item.id) !== String(id)))
+  return { deleted: true }
+}
+
+export async function setAssignmentFocusCompletion(
+  id: number | string, student_id: string, completed: boolean,
+): Promise<{ item: AssignmentFocusItem }> {
+  if (!isOffline) return request(`/api/assignment-focus/${id}/completion`, { student_id, completed }, 'PATCH')
+  const selected = localAssignmentFocus(student_id).find((item) => String(item.id) === String(id))
+  if (!selected) throw Error('这项作业尚未加入今日清单。')
+  await setCourseworkCompletion(id, student_id, completed)
+  const updated = localCoursework(student_id).find((item) => String(item.id) === String(id))
+  if (!updated) throw Error('未找到这项课程作业。')
+  return { item: { ...updated, focus_added_at: selected.focus_added_at } }
 }
 
 function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {

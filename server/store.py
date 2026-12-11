@@ -153,6 +153,13 @@ CREATE TABLE IF NOT EXISTS coursework_deadlines (
 );
 CREATE INDEX IF NOT EXISTS coursework_student_due
     ON coursework_deadlines(student_id, completed, due_at, id);
+CREATE TABLE IF NOT EXISTS assignment_focus (
+    student_id TEXT NOT NULL,
+    coursework_id INTEGER NOT NULL REFERENCES coursework_deadlines(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (student_id, coursework_id)
+);
+CREATE INDEX IF NOT EXISTS assignment_focus_student ON assignment_focus(student_id, coursework_id);
 CREATE TABLE IF NOT EXISTS exam_itinerary_items (
     id INTEGER PRIMARY KEY,
     student_id TEXT NOT NULL,

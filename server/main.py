@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from smart_campus_assistant.exam_schedule import filter_by_date
 
 from . import (
+    assignment_focus,
     coursework_deadlines,
     exam_itinerary,
     exam_study_plans,
@@ -21,6 +22,7 @@ from . import (
     textbooks,
 )
 from .agent import Agent
+from .assignment_focus import FocusWrite
 from .course_calendar import (
     build_calendar_download,
     get_course_calendar,
@@ -298,6 +300,32 @@ def create_app(db_path=None, provider=None):
     ):
         with store.connection() as db:
             return coursework_deadlines.list_coursework(db, student_id, course, time_zone)
+
+    @application.get("/api/assignment-focus")
+    def assignment_focus_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        time_zone: str = Query(default="Asia/Shanghai", min_length=1, max_length=100),
+    ):
+        with store.connection() as db:
+            return assignment_focus.list_assignment_focus(db, student_id, time_zone)
+
+    @application.post("/api/assignment-focus/{coursework_id}", status_code=201)
+    def assignment_focus_add(coursework_id: int, args: FocusWrite):
+        with store.connection(write=True) as db:
+            return assignment_focus.add_assignment(db, coursework_id, args)
+
+    @application.delete("/api/assignment-focus/{coursework_id}")
+    def assignment_focus_remove(
+        coursework_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return assignment_focus.remove_assignment(db, coursework_id, student_id)
+
+    @application.patch("/api/assignment-focus/{coursework_id}/completion")
+    def assignment_focus_completion(coursework_id: int, args: CourseworkCompletion):
+        with store.connection(write=True) as db:
+            return assignment_focus.set_assignment_completion(db, coursework_id, args)
 
     @application.post("/api/coursework", status_code=201)
     def coursework_create(args: CourseworkWrite):
