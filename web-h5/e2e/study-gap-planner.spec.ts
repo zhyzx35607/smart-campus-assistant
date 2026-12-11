@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test'
 test('学生查看课表空档、保存自习并在编辑时收到课程冲突提示', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
+  page.on('request', (request) => { if (request.url().includes('study-gap-plans')) console.log('REQUEST', request.method(), request.url(), request.postData()) })
+  page.on('response', (response) => { if (response.url().includes('study-gap-plans')) console.log('RESPONSE', response.status(), response.url()) })
+  page.on('requestfailed', (request) => { if (request.url().includes('study-gap-plans')) console.log('FAILED', request.url(), request.failure()) })
 
   await page.goto('/')
   await page.locator('#student').fill('demo-001')
