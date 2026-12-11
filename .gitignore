@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 miniprogram_npm/
+web-h5/.npm-cache/
 
 # Build outputs
 dist/
