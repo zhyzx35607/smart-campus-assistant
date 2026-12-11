@@ -4,7 +4,7 @@ import {
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
 import { exportCourseCalendar, getCourseCalendar, isOffline, listCoursework, listExamItinerary } from './api'
 import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, ExamItineraryItem } from './api'
-import { formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
+import { courseworkProgressMarkup, formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
 import './class_timetable.css'
 
 type View = 'week' | 'agenda'
@@ -335,7 +335,7 @@ export function mountClassTimetable(
     courseworkTarget.innerHTML = `<section aria-labelledby="ct-personal-coursework-title"><h4 id="ct-personal-coursework-title">近期作业截止</h4>${recentCoursework.length
       ? `<div class="ct-coursework-list">${recentCoursework.map((item) => `<details class="ct-coursework-item" data-calendar-coursework data-coursework-title="${clean(item.title)}">
           <summary class="ct-coursework-summary" data-coursework-detail><strong>${clean(item.title)}</strong><time class="ct-coursework-deadline" data-coursework-deadline>${clean(formatCourseworkDeadline(item.due_at))}</time></summary>
-          <div class="ct-coursework-detail" data-coursework-details><p><strong>课程：</strong>${clean(item.course)}</p><p><strong>状态：</strong>${item.due_group === 'overdue' ? '未完成 · 已逾期' : '未完成'}</p>${item.notes ? `<p>${clean(item.notes)}</p>` : ''}${safeSubmitUrl(item.submit_url) ? `<p><a href="${clean(safeSubmitUrl(item.submit_url))}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a></p>` : ''}</div>
+          <div class="ct-coursework-detail" data-coursework-details><p><strong>课程：</strong>${clean(item.course)}</p><p><strong>状态：</strong>${item.due_group === 'overdue' ? '未完成 · 已逾期' : '未完成'}</p>${courseworkProgressMarkup(item)}${item.notes ? `<p>${clean(item.notes)}</p>` : ''}${safeSubmitUrl(item.submit_url) ? `<p><a href="${clean(safeSubmitUrl(item.submit_url))}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a></p>` : ''}</div>
         </details>`).join('')}</div>`
       : '<p class="ct-muted">暂无近期未完成作业。</p>'}</section>`
     find('ct-personal-content').removeAttribute('hidden')

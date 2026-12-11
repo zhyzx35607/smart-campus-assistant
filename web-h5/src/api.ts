@@ -145,6 +145,15 @@ export interface CourseworkItem {
   completed: boolean
   completed_at: string | null
   due_group: 'today' | 'upcoming' | 'overdue' | 'later' | 'completed'
+  priority: 'low' | 'medium' | 'high'
+  steps: CourseworkStep[]
+  progress: number
+}
+
+export interface CourseworkStep {
+  id: string
+  text: string
+  completed: boolean
 }
 
 export interface CourseworkInput {
@@ -154,6 +163,8 @@ export interface CourseworkInput {
   due_at: string
   notes?: string
   submit_url?: string
+  priority?: CourseworkItem['priority']
+  steps?: CourseworkStep[]
 }
 
 export interface AssignmentFocusItem extends CourseworkItem {
@@ -551,22 +562,49 @@ function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {
 }
 
 function refreshLocalCoursework(student_id: string, items: CourseworkItem[]): CourseworkItem[] {
-  const refreshed = items.map((item) => ({ ...item, due_group: localDueGroup(item) }))
+  const refreshed = items.map((item) => {
+    const steps = (item.steps ?? []).map((step) => ({ ...step, id: step.id || `local-step-${Math.random().toString(36).slice(2, 9)}` }))
+    const progress = steps.length ? Math.round(steps.filter((step) => step.completed).length * 100 / steps.length) : 0
+    return { ...item, priority: item.priority ?? 'medium', steps, progress, due_group: localDueGroup(item) }
+  })
   saveLocalCoursework(student_id, refreshed)
   return refreshed
 }
 
+function courseworkDateKey(value: string, time_zone: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10)
+  try {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: time_zone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date)
+    const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
+    return `${values.year}-${values.month}-${values.day}`
+  } catch {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    return local.toISOString().slice(0, 10)
+  }
+}
+
 export async function listCoursework(
-  student_id: string, course = '', time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+  student_id: string,
+  course = '',
+  time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+  due_from = '',
+  due_to = '',
 ): Promise<{ items: CourseworkItem[] }> {
   if (isOffline) {
     const items = refreshLocalCoursework(student_id, localCoursework(student_id))
       .filter((item) => !course || item.course === course)
+      .filter((item) => !due_from || courseworkDateKey(item.due_at, time_zone) >= due_from)
+      .filter((item) => !due_to || courseworkDateKey(item.due_at, time_zone) <= due_to)
       .sort((a, b) => a.due_at.localeCompare(b.due_at))
     return { items }
   }
   const params = new URLSearchParams({ student_id, time_zone })
   if (course) params.set('course', course)
+  if (due_from) params.set('due_from', due_from)
+  if (due_to) params.set('due_to', due_to)
   return read(`/api/coursework?${params}`)
 }
 
@@ -589,9 +627,12 @@ export async function createCoursework(fields: CourseworkInput): Promise<{ item:
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       notes: fields.notes ?? null,
       submit_url: fields.submit_url ?? null,
+      priority: fields.priority ?? 'medium',
+      steps: fields.steps ?? [],
       completed: false,
       completed_at: null,
       due_group: 'today',
+      progress: 0,
     }
     const items = refreshLocalCoursework(fields.student_id, [...localCoursework(fields.student_id), item])
     return { item: items.find((entry) => entry.id === item.id)! }
@@ -601,8 +642,8 @@ export async function createCoursework(fields: CourseworkInput): Promise<{ item:
 
 export async function updateCoursework(id: number | string, fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
   if (isOffline) {
-    const items = localCoursework(fields.student_id).map((item) => item.id === id ? { ...item, ...fields } : item)
-    const updated = refreshLocalCoursework(fields.student_id, items).find((item) => item.id === id)
+    const items = localCoursework(fields.student_id).map((item) => String(item.id) === String(id) ? { ...item, ...fields } : item)
+    const updated = refreshLocalCoursework(fields.student_id, items).find((item) => String(item.id) === String(id))
     if (!updated) throw Error('未找到这项课程作业。')
     return { item: updated }
   }
@@ -613,10 +654,10 @@ export async function setCourseworkCompletion(
   id: number | string, student_id: string, completed: boolean,
 ): Promise<{ item: CourseworkItem }> {
   if (isOffline) {
-    const items = localCoursework(student_id).map((item) => item.id === id
+    const items = localCoursework(student_id).map((item) => String(item.id) === String(id)
       ? { ...item, completed, completed_at: completed ? new Date().toISOString() : null }
       : item)
-    const updated = refreshLocalCoursework(student_id, items).find((item) => item.id === id)
+    const updated = refreshLocalCoursework(student_id, items).find((item) => String(item.id) === String(id))
     if (!updated) throw Error('未找到这项课程作业。')
     return { item: updated }
   }
@@ -625,7 +666,7 @@ export async function setCourseworkCompletion(
 
 export async function deleteCoursework(id: number | string, student_id: string): Promise<{ deleted: boolean }> {
   if (isOffline) {
-    saveLocalCoursework(student_id, localCoursework(student_id).filter((item) => item.id !== id))
+    saveLocalCoursework(student_id, localCoursework(student_id).filter((item) => String(item.id) !== String(id)))
     return { deleted: true }
   }
   const params = new URLSearchParams({ student_id })

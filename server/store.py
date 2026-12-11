@@ -159,6 +159,8 @@ CREATE TABLE IF NOT EXISTS coursework_deadlines (
     notes TEXT NOT NULL DEFAULT '',
     submit_url TEXT,
     completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+    priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low','medium','high')),
+    steps TEXT NOT NULL DEFAULT '[]',
     completed_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -301,6 +303,7 @@ class Store:
         with self.connection(write=True) as db:
             migrate_lost_items(db)
             migrate_classrooms(db)
+            migrate_coursework_deadlines(db)
             db.executemany(
                 """INSERT OR IGNORE INTO classrooms
                    (id,building,name,capacity,campus,room_type) VALUES (?,?,?,?,?,?)""",
@@ -351,6 +354,18 @@ def migrate_classrooms(db):
         db.execute("ALTER TABLE classrooms ADD COLUMN campus TEXT NOT NULL DEFAULT '星轨校区'")
     if "room_type" not in columns:
         db.execute("ALTER TABLE classrooms ADD COLUMN room_type TEXT NOT NULL DEFAULT '普通教室'")
+
+
+def migrate_coursework_deadlines(db):
+    """Add assignment-board fields to databases created by older app versions."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(coursework_deadlines)")}
+    if "priority" not in columns:
+        db.execute(
+            "ALTER TABLE coursework_deadlines ADD COLUMN priority "
+            "TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low','medium','high'))"
+        )
+    if "steps" not in columns:
+        db.execute("ALTER TABLE coursework_deadlines ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
 
 
 def migrate_lost_items(db):

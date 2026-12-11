@@ -1,12 +1,18 @@
 """课程作业截止时间的 SQLite 读写。"""
 
+import json
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from smart_campus_assistant.assignment_board import (
+    assignment_progress,
+    filter_assignments,
+    normalize_steps,
+)
 from smart_campus_assistant.coursework_deadlines import (
     classify_deadline,
     normalize_due_at,
@@ -17,10 +23,19 @@ Actor = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
                                          pattern=r"^[A-Za-z0-9_-]+$")]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Course = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+StepId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+StepText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Priority = Literal["low", "medium", "high"]
 
 
 class Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class CourseworkStep(Request):
+    id: StepId | None = None
+    text: StepText
+    completed: bool = False
 
 
 class CourseworkWrite(Request):
@@ -30,6 +45,8 @@ class CourseworkWrite(Request):
     due_at: datetime
     notes: Annotated[str, StringConstraints(max_length=2000)] = ""
     submit_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    priority: Priority | None = None
+    steps: Annotated[list[CourseworkStep], Field(max_length=50)] | None = None
 
     @field_validator("due_at")
     @classmethod
@@ -53,13 +70,25 @@ class CourseworkWrite(Request):
             raise ValueError("提交链接必须使用 http 或 https 地址。")
         return value
 
+    @field_validator("steps")
+    @classmethod
+    def unique_step_ids(cls, value):
+        if value is None:
+            return value
+        ids = [step.id for step in value if step.id]
+        if len(ids) != len(set(ids)):
+            raise ValueError("作业步骤 ID 不能重复。")
+        return value
+
 
 class CourseworkCompletion(Request):
     student_id: Actor
     completed: bool
 
 
-def list_coursework(db, student_id, course=None, time_zone_name="Asia/Shanghai"):
+def list_coursework(
+    db, student_id, course=None, time_zone_name="Asia/Shanghai", due_from=None, due_to=None
+):
     time_zone = _timezone(time_zone_name)
     query = "SELECT * FROM coursework_deadlines WHERE student_id = ?"
     parameters = [student_id]
@@ -69,7 +98,14 @@ def list_coursework(db, student_id, course=None, time_zone_name="Asia/Shanghai")
     query += " ORDER BY due_at, id"
     rows = db.execute(query, parameters).fetchall()
     now = datetime.now(UTC)
-    return {"items": [_item(row, now, time_zone) for row in rows]}
+    items = [_item(row, now, time_zone) for row in rows]
+    try:
+        items = filter_assignments(
+            items, due_from=due_from, due_to=due_to, time_zone=time_zone
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return {"items": items}
 
 
 def export_coursework_calendar(
@@ -152,23 +188,29 @@ def create_coursework(db, args):
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     cursor = db.execute(
         "INSERT INTO coursework_deadlines "
-        "(student_id, title, course, due_at, notes, submit_url, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "(student_id, title, course, due_at, notes, submit_url, priority, steps, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (args.student_id, args.title, args.course, normalize_due_at(args.due_at),
-         args.notes, args.submit_url, now, now),
+         args.notes, args.submit_url, args.priority or "medium",
+         json.dumps(normalize_steps(args.steps), ensure_ascii=False), now, now),
     )
     return {"item": get_coursework(db, cursor.lastrowid, args.student_id)}
 
 
 def update_coursework(db, item_id, args):
-    _owned_coursework(db, item_id, args.student_id)
+    current = _owned_coursework(db, item_id, args.student_id)
     _validate_course(db, args.student_id, args.course)
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+    priority = args.priority or current["priority"]
+    steps = json.dumps(
+        normalize_steps(args.steps) if args.steps is not None else json.loads(current["steps"]),
+        ensure_ascii=False,
+    )
     db.execute(
         "UPDATE coursework_deadlines SET title = ?, course = ?, due_at = ?, notes = ?, "
-        "submit_url = ?, updated_at = ? WHERE id = ? AND student_id = ?",
+        "submit_url = ?, priority = ?, steps = ?, updated_at = ? WHERE id = ? AND student_id = ?",
         (args.title, args.course, normalize_due_at(args.due_at), args.notes, args.submit_url,
-         now, item_id, args.student_id),
+         priority, steps, now, item_id, args.student_id),
     )
     return {"item": get_coursework(db, item_id, args.student_id)}
 
@@ -215,6 +257,7 @@ def _validate_course(db, student_id, course):
 
 
 def _item(row, now, time_zone):
+    steps = json.loads(row["steps"] or "[]")
     return {
         "id": row["id"],
         "student_id": row["student_id"],
@@ -224,6 +267,9 @@ def _item(row, now, time_zone):
         "notes": row["notes"],
         "submit_url": row["submit_url"],
         "completed": bool(row["completed"]),
+        "priority": row["priority"],
+        "steps": steps,
+        "progress": assignment_progress(steps),
         "completed_at": row["completed_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],

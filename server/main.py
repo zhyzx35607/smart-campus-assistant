@@ -396,9 +396,13 @@ def create_app(db_path=None, provider=None):
         student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
         course: str | None = Query(default=None, min_length=1, max_length=100),
         time_zone: str = Query(default="Asia/Shanghai", min_length=1, max_length=100),
+        due_from: date | None = None,
+        due_to: date | None = None,
     ):
         with store.connection() as db:
-            return coursework_deadlines.list_coursework(db, student_id, course, time_zone)
+            return coursework_deadlines.list_coursework(
+                db, student_id, course, time_zone, due_from, due_to
+            )
 
     @application.get("/api/assignment-focus")
     def assignment_focus_list(

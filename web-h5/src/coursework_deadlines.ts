@@ -22,6 +22,29 @@ const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character] ?? character))
 
+function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
+}
+
+function courseworkDateKey(value: string, timeZone: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10)
+  try {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date)
+    const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
+    return `${values.year}-${values.month}-${values.day}`
+  } catch {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    return local.toISOString().slice(0, 10)
+  }
+}
+
+function makeCourseworkStepId(): string {
+  return `step-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`
+}
+
 function localDateTime(value: string): string {
   const date = new Date(value)
   const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -79,6 +102,17 @@ function linkedFileButtons(files: CourseFileRecord[]): string {
     : '<p class="coursework-no-details">尚未关联课程资料</p>'
 }
 
+const priorityLabels: Record<CourseworkItem['priority'], string> = { high: '高优先级', medium: '中优先级', low: '低优先级' }
+
+export function courseworkProgressMarkup(item: CourseworkItem, editable = false): string {
+  if (!item.steps.length) return ''
+  const steps = item.steps.map((step) => editable
+    ? `<label class="coursework-step"><input type="checkbox" data-coursework-step="${escapeHtml(item.id)}" data-step-id="${escapeHtml(step.id)}" ${step.completed ? 'checked' : ''}><span>${escapeHtml(step.text)}</span></label>`
+    : `<li class="${step.completed ? 'is-completed' : ''}" data-coursework-step="${escapeHtml(item.id)}" data-step-id="${escapeHtml(step.id)}"><span aria-hidden="true">${step.completed ? '✓' : '○'}</span> ${escapeHtml(step.text)}</li>`).join('')
+  const list = editable ? `<div class="coursework-steps">${steps}</div>` : `<ul class="coursework-steps coursework-steps-readonly">${steps}</ul>`
+  return `<div class="coursework-progress" data-coursework-progress="${escapeHtml(item.id)}"><div class="coursework-progress-heading"><strong>完成进度 ${item.progress}%</strong><span>${item.steps.filter((step) => step.completed).length}/${item.steps.length} 步</span></div><progress max="100" value="${item.progress}" aria-label="${escapeHtml(item.title)}完成进度">${item.progress}%</progress>${list}${editable ? `<form class="coursework-add-step" data-coursework-add-step="${escapeHtml(item.id)}"><label><span>添加步骤</span><input name="step" maxlength="200" required placeholder="例如：整理实验数据"></label><button type="submit" class="secondary">添加</button></form>` : ''}</div>`
+}
+
 function itemCard(
   item: CourseworkItem,
   editable: boolean,
@@ -88,6 +122,8 @@ function itemCard(
   const submitUrl = safeSubmitUrl(item.submit_url)
   const completionLabel = item.completed ? '重新打开' : '标记完成'
   const completedNote = item.completed ? '<small class="coursework-completed-note">仅记录为本人已完成</small>' : ''
+  const priority = `<span class="coursework-priority priority-${item.priority}">${priorityLabels[item.priority] ?? '中优先级'}</span>`
+  const progress = courseworkProgressMarkup(item, editable)
   const notes = item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''
   const submitLink = submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''
   const linkedFilesMarkup = linkedFileButtons(linkedFiles)
@@ -112,8 +148,8 @@ function itemCard(
       <label class="coursework-completion"><input type="checkbox" data-coursework-complete="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} aria-label="${completionLabel}：${escapeHtml(item.title)}"><span data-coursework-title>${escapeHtml(item.title)}</span></label>
       <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
     </div>
-    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}</p>
-    ${details}
+    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${priority}</span></p>
+    ${progress}${details}
     ${completedNote}
     ${editable ? `<div class="coursework-actions"><button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button></div>` : ''}
   </article>`
@@ -184,10 +220,12 @@ export function mountCourseworkDeadlines(
   let linkedFiles = new Map<string, CourseFileRecord[]>()
   let focus: AssignmentFocus = { recent_items: [], today_items: [] }
   let owner = ''
+  let requestTimeZone = browserTimeZone()
   let editingId: number | string | null = null
   let busy = false
   let refreshSequence = 0
   const focusBusy = new Set<string>()
+  const stepBusy = new Set<string>()
 
   homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><div class="home-coursework-actions"><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-open-coursework>管理作业</button></div></div>
     <div class="assignment-focus" aria-label="近期作业和今日学习清单">
@@ -213,12 +251,14 @@ export function mountCourseworkDeadlines(
         <label>个人课程<select id="coursework-course-select" name="course" required><option value="">选择课程</option></select></label>
         <label>作业标题<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
         <label>截止日期和时间<input name="due_at" type="datetime-local" required value="${currentLocalDateTime()}"></label>
+        <label>优先级<select name="priority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></label>
         <label>提交链接（可选）<input name="submit_url" type="url" maxlength="500" placeholder="https://"></label>
         <label class="wide">备注（可选）<textarea name="notes" maxlength="1000" rows="2" placeholder="作业要求或提交说明"></textarea></label>
+        <label class="wide">完成步骤（每行一步，最多 50 步）<textarea name="steps" maxlength="10000" rows="3" placeholder="例如：\n阅读题目\n整理资料\n完成并检查"></textarea></label>
         <div class="coursework-form-actions"><button type="submit" id="coursework-save">添加作业</button><button type="button" class="secondary" id="coursework-cancel-edit" hidden>取消编辑</button></div>
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
-      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
+      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
       <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
     </div>`
   }
@@ -226,7 +266,12 @@ export function mountCourseworkDeadlines(
 
   const filtered = (selectId: string) => {
     const selected = managerRoot.querySelector<HTMLSelectElement>(`#${selectId}`)?.value ?? ''
-    return items.filter((item) => !selected || item.course === selected)
+    const dueFrom = managerRoot.querySelector<HTMLInputElement>('#coursework-due-from')?.value ?? ''
+    const dueTo = managerRoot.querySelector<HTMLInputElement>('#coursework-due-to')?.value ?? ''
+    return items.filter((item) => {
+      const dateKey = courseworkDateKey(item.due_at, requestTimeZone)
+      return (!selected || item.course === selected) && (!dueFrom || dateKey >= dueFrom) && (!dueTo || dateKey <= dueTo)
+    })
   }
 
   const renderHome = () => {
@@ -279,11 +324,11 @@ export function mountCourseworkDeadlines(
     const currentOwner = student()
     const requestSequence = ++refreshSequence
     owner = currentOwner
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
+    requestTimeZone = browserTimeZone()
     const [itemsResult, coursesResult, focusResult, filesResult] = await Promise.allSettled([
-      listCoursework(currentOwner, '', timeZone),
+      listCoursework(currentOwner, '', requestTimeZone),
       loadCourses(currentOwner),
-      listAssignmentFocus(currentOwner, timeZone),
+      listAssignmentFocus(currentOwner, requestTimeZone),
       listCourseFiles(currentOwner),
     ])
     if (requestSequence !== refreshSequence || student() !== currentOwner || owner !== currentOwner) return
@@ -332,6 +377,8 @@ export function mountCourseworkDeadlines(
     editingId = null
     form.reset()
     ;(form.elements.namedItem('due_at') as HTMLInputElement).value = currentLocalDateTime()
+    ;(form.elements.namedItem('priority') as HTMLSelectElement).value = 'medium'
+    ;(form.elements.namedItem('steps') as HTMLTextAreaElement).value = ''
     managerRoot.querySelector<HTMLButtonElement>('#coursework-save')!.textContent = '添加作业'
     managerRoot.querySelector<HTMLButtonElement>('#coursework-cancel-edit')!.hidden = true
   }
@@ -343,6 +390,8 @@ export function mountCourseworkDeadlines(
     ;(form.elements.namedItem('due_at') as HTMLInputElement).value = localDateTime(item.due_at)
     ;(form.elements.namedItem('notes') as HTMLTextAreaElement).value = item.notes ?? ''
     ;(form.elements.namedItem('submit_url') as HTMLInputElement).value = item.submit_url ?? ''
+    ;(form.elements.namedItem('priority') as HTMLSelectElement).value = item.priority
+    ;(form.elements.namedItem('steps') as HTMLTextAreaElement).value = item.steps.map((step) => step.text).join('\n')
     managerRoot.querySelector<HTMLButtonElement>('#coursework-save')!.textContent = '保存修改'
     managerRoot.querySelector<HTMLButtonElement>('#coursework-cancel-edit')!.hidden = false
     form.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -355,6 +404,11 @@ export function mountCourseworkDeadlines(
     if (!dueLocal || Number.isNaN(dueDate.getTime())) throw Error('请选择有效的截止日期和时间。')
     const submitUrl = String(values.get('submit_url') ?? '').trim()
     if (submitUrl && !safeSubmitUrl(submitUrl)) throw Error('提交链接须为有效的 HTTP 或 HTTPS 地址。')
+    const stepTexts = String(values.get('steps') ?? '').split(/\r?\n/).map((step) => step.trim()).filter(Boolean)
+    if (stepTexts.length > 50) throw Error('最多可添加 50 个完成步骤。')
+    const existingSteps = editingId === null ? [] : items.find((item) => item.id === editingId)?.steps ?? []
+    const existingByText = new Map<string, CourseworkItem['steps']>()
+    for (const step of existingSteps) existingByText.set(step.text, [...(existingByText.get(step.text) ?? []), step])
     return {
       student_id: student(),
       course: String(values.get('course') ?? '').trim(),
@@ -362,7 +416,45 @@ export function mountCourseworkDeadlines(
       due_at: dueDate.toISOString(),
       notes: String(values.get('notes') ?? '').trim(),
       submit_url: submitUrl,
+      priority: String(values.get('priority') ?? 'medium') as CourseworkItem['priority'],
+      steps: stepTexts.map((text) => {
+        const existing = existingByText.get(text)?.shift()
+        return { id: existing?.id ?? makeCourseworkStepId(), text, completed: existing?.completed ?? false }
+      }),
     }
+  }
+
+  const saveSteps = async (item: CourseworkItem, steps: CourseworkItem['steps']) => {
+    const key = String(item.id)
+    if (stepBusy.has(key)) return
+    stepBusy.add(key)
+    managerRoot.querySelectorAll<HTMLInputElement>('[data-coursework-step][data-step-id]').forEach((input) => {
+      if (input.dataset.courseworkStep === key) input.disabled = true
+    })
+    try {
+      await updateCoursework(item.id, {
+        student_id: student(), title: item.title, course: item.course, due_at: item.due_at,
+        notes: item.notes ?? '', submit_url: item.submit_url ?? '', priority: item.priority, steps,
+      })
+      feedback(managerRoot, '作业步骤已保存。')
+      feedback(homeRoot, '作业步骤已保存，完成进度已同步。')
+      await refresh()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '作业步骤无法保存。'
+      feedback(managerRoot, message, true)
+      feedback(homeRoot, message, true)
+      renderManager()
+    } finally {
+      stepBusy.delete(key)
+    }
+  }
+
+  const updateStep = (input: HTMLInputElement) => {
+    const id = input.dataset.courseworkStep
+    const stepId = input.dataset.stepId
+    const item = items.find((candidate) => String(candidate.id) === id)
+    if (!item || !stepId) return
+    void saveSteps(item, item.steps.map((step) => step.id === stepId ? { ...step, completed: input.checked } : step))
   }
 
   form.addEventListener('submit', async (event) => {
@@ -440,6 +532,8 @@ export function mountCourseworkDeadlines(
     const target = event.target
     if (target instanceof HTMLInputElement && target.matches('[data-assignment-focus-complete]')) void updateFocusCompletion(target)
     if (target instanceof HTMLInputElement && target.matches('[data-coursework-complete]')) void updateCompletion(target)
+    if (target instanceof HTMLInputElement && target.matches('input[data-coursework-step][data-step-id]')) updateStep(target)
+    if (target instanceof HTMLInputElement && ['coursework-due-from', 'coursework-due-to'].includes(target.id)) renderManager()
     if (target instanceof HTMLSelectElement && ['home-course-filter', 'coursework-course-filter'].includes(target.id)) {
       if (target.id === 'home-course-filter') renderHome()
       else renderManager()
@@ -447,6 +541,21 @@ export function mountCourseworkDeadlines(
   }
   homeRoot.addEventListener('change', handleChange)
   managerRoot.addEventListener('change', handleChange)
+
+  managerRoot.addEventListener('submit', (event) => {
+    const target = event.target
+    if (!(target instanceof HTMLFormElement) || !target.matches('[data-coursework-add-step]')) return
+    event.preventDefault()
+    const id = target.dataset.courseworkAddStep
+    const item = items.find((candidate) => String(candidate.id) === id)
+    const text = String(new FormData(target).get('step') ?? '').trim()
+    if (!item || !text) return
+    if (item.steps.length >= 50) {
+      feedback(managerRoot, '每项作业最多可添加 50 个步骤。', true)
+      return
+    }
+    void saveSteps(item, [...item.steps, { id: makeCourseworkStepId(), text, completed: false }])
+  })
 
   homeRoot.addEventListener('click', (event) => {
     const target = event.target as HTMLElement

@@ -18,6 +18,7 @@
 .home-coursework-heading p, .coursework-intro { margin-top: .18rem; color: var(--muted); font-size: .88rem; }
 .coursework-filter { width: min(100%, 20rem); margin: .65rem 0; }
 .coursework-board { display: grid; gap: 1rem; margin-top: .85rem; }
+.coursework-toolbar { flex-wrap: wrap; }
 .coursework-group { min-width: 0; }
 .coursework-group-heading { padding-bottom: .35rem; border-bottom: 1px solid var(--border); }
 .coursework-group-heading h3 { font-size: .98rem; }
@@ -27,6 +28,19 @@
 .coursework-card { min-width: 0; padding: .75rem .85rem; border: 1px solid var(--border); border-radius: .7rem; background: #fbfcff; }
 .coursework-card.is-overdue { border-color: #f0b6b6; background: #fffafa; }
 .coursework-card.is-completed { background: #f6f8fb; }
+.coursework-progress { display: grid; gap: .4rem; margin: .6rem 0 0 1.5rem; }
+.coursework-progress-heading { display: flex; justify-content: space-between; gap: .5rem; color: #465875; font-size: .82rem; }
+.coursework-progress progress { width: 100%; height: .5rem; accent-color: #347756; }
+.coursework-steps { display: grid; gap: .25rem; margin: 0; padding: 0; }
+.coursework-step { display: flex; align-items: flex-start; gap: .4rem; color: #34425c; font-size: .86rem; }
+.coursework-step input { width: 1rem; min-width: 1rem; margin: .12rem 0 0; padding: 0; }
+.coursework-steps-readonly { list-style: none; }
+.coursework-steps-readonly li { color: #34425c; font-size: .86rem; }
+.coursework-steps-readonly li.is-completed { color: var(--muted); text-decoration: line-through; }
+.coursework-add-step { display: flex; align-items: end; gap: .5rem; }
+.coursework-add-step label { flex: 1; display: grid; gap: .2rem; color: var(--muted); font-size: .8rem; }
+.coursework-add-step input { width: 100%; min-width: 0; }
+.coursework-add-step button { min-height: 2.2rem; padding-block: .2rem; }
 .coursework-card-heading { align-items: flex-start; }
 .coursework-completion { display: flex; align-items: flex-start; gap: .5rem; min-width: 0; font-size: .97rem; }
 .coursework-completion input { width: 1rem; min-width: 1rem; margin-top: .18rem; padding: 0; }

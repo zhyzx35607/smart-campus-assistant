@@ -549,8 +549,73 @@ try {
   }
   console.log('阶段 9/9：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
 
+  await page.locator('[data-tab="coursework"]').click()
+  const dueFrom = page.locator('#coursework-due-from')
+  const dueTo = page.locator('#coursework-due-to')
+  const today = todaySecondAt.slice(0, 10)
+  await dueFrom.fill(today)
+  await dueTo.fill(today)
+  const dueDateCards = page.locator('#coursework-app [data-coursework]')
+  await page.waitForFunction(() => document.querySelectorAll('#coursework-app [data-coursework]').length === 2)
+  assert.deepEqual(
+    await dueDateCards.evaluateAll(elements => elements.map(element => element.getAttribute('data-coursework-title'))),
+    ['SMOKE：今天较早', 'SMOKE：今天较晚'],
+    '起止日期设为今天后，看板应只显示当天两项作业并排除未来作业',
+  )
+  await dueFrom.fill('')
+  await dueTo.fill('')
+
+  const progressCard = page.locator('#coursework-app [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
+  const progressId = await progressCard.getAttribute('data-coursework')
+  assert.ok(progressId, '待拆解作业应包含后端记录 ID')
+  await progressCard.locator('[data-coursework-edit]').click()
+  await form.locator('[name="steps"]').fill('拆解任务：整理资料')
+  const initialStepResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/coursework/${progressId}`,
+    { timeout: 15_000 },
+  )
+  const [, initialStepResponse] = await Promise.all([form.locator('button[type="submit"]').click(), initialStepResponsePromise])
+  assert.ok(initialStepResponse.ok(), `保存初始作业步骤应成功，实际 HTTP ${initialStepResponse.status()}`)
+
+  const addStep = async (text) => {
+    const form = progressCard.locator('form[data-coursework-add-step]')
+    await form.locator('[name="step"]').fill(text)
+    const responsePromise = page.waitForResponse(response =>
+      response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/coursework/${progressId}`,
+      { timeout: 15_000 },
+    )
+    const [, response] = await Promise.all([form.locator('button[type="submit"]').click(), responsePromise])
+    assert.ok(response.ok(), `添加作业步骤应成功，实际 HTTP ${response.status()}`)
+  }
+  await addStep('拆解任务：完成检查')
+  const progress = progressCard.locator('[data-coursework-progress]')
+  await progress.locator('input[data-coursework-step]').first().check()
+  await page.waitForFunction(id => {
+    const progress = document.querySelector(`[data-coursework-progress="${CSS.escape(id)}"]`)
+    return progress?.querySelector('progress')?.value === 50
+  }, progressId)
+  assert.ok((await progress.innerText()).includes('完成进度 50%'), '完成两步中的一步后看板应显示 50% 进度')
+  assert.equal(await progress.locator('input[data-coursework-step]').nth(0).isChecked(), true, '第一步应记录为已完成')
+  assert.equal(await progress.locator('input[data-coursework-step]').nth(1).isChecked(), false, '第二步应保持未完成')
+
+  await page.locator('[data-tab="chat"]').click()
+  const homeProgressCard = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
+  await homeProgressCard.locator('[data-coursework-progress] progress[value="50"]').waitFor({ state: 'visible' })
+  assert.equal(await homeProgressCard.locator('[data-coursework-progress] [data-step-id]').nth(0).getAttribute('class'), 'is-completed', '首页应同步显示已完成步骤')
+  assert.equal(await homeProgressCard.locator('[data-coursework-progress] [data-step-id]').nth(1).getAttribute('class'), '', '首页应同步显示未完成步骤')
+  await page.locator('[data-tab="class-calendar"]').click()
+  const detailProgressCard = page.locator('#ct-personal-coursework [data-calendar-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
+  await detailProgressCard.waitFor({ state: 'visible' })
+  await detailProgressCard.locator('[data-coursework-detail]').click()
+  const detailProgress = detailProgressCard.locator('[data-coursework-details] [data-coursework-progress]')
+  await detailProgress.locator('progress[value="50"]').waitFor({ state: 'visible' })
+  assert.equal(await detailProgress.locator('[data-step-id]').nth(0).getAttribute('class'), 'is-completed', '课程详情应同步显示已完成步骤')
+  assert.equal(await detailProgress.locator('[data-step-id]').nth(1).getAttribute('class'), '', '课程详情应同步显示未完成步骤')
+  assert.ok((await detailProgressCard.innerText()).includes('SMOKE：今天较晚'), '课程详情应显示与首页相同的近期未完成作业')
+  console.log('作业看板验收：按截止日期筛选当天作业、添加和勾选步骤，并确认 50% 进度同步显示在首页与课程详情。')
+
   assert.deepEqual(pageErrors, [], '学生页面不应出现浏览器错误')
-  process.stdout.write('两门课程的截止分组、今日学习清单、链接、编辑删除、完成重开、重启持久化及 ICS 导出均通过。\n')
+  process.stdout.write('两门课程的截止分组、日期筛选、作业步骤进度、首页与课程详情同步、今日学习清单、链接、编辑删除、完成重开、重启持久化及 ICS 导出均通过。\n')
 } finally {
   if (context) await closeWithin(() => context.close())
   if (browser) await closeWithin(() => browser.close())
