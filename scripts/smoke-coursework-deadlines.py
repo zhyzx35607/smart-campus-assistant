@@ -368,7 +368,14 @@ try {
   console.log('阶段 7.1/8：返回首页，准备切换作业完成状态。')
   const completionCard = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   const completion = completionCard.locator('[data-coursework-complete]')
-  await completion.check()
+  const completionId = await completion.getAttribute('data-coursework-complete')
+  assert.ok(completionId, '首页作业完成控件应包含后端记录 ID')
+  const completionResponsePromise = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/coursework/${completionId}/completion`,
+    { timeout: 15_000 },
+  )
+  const [, completionResponse] = await Promise.all([completion.check(), completionResponsePromise])
+  assert.ok(completionResponse.ok(), `标记首页作业完成应成功，实际 HTTP ${completionResponse.status()}`)
   const homeCompletedCard = page.locator('#home-coursework-list [data-coursework-group="completed"] [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await homeCompletedCard.waitFor({ state: 'visible' })
   await assertGroupTitles('today', ['SMOKE：今天较早'])
@@ -462,6 +469,7 @@ try {
   const focusOverdueRecentAgain = page.locator(`#assignment-focus-recent [data-assignment-focus-item="${focusOverdueId}"]`)
   const [, addOverdueAgainResponse] = await Promise.all([focusOverdueRecentAgain.locator('[data-assignment-focus-add]').click(), addOverdueAgainResponsePromise])
   assert.ok(addOverdueAgainResponse.ok(), `重新加入逾期作业应成功，实际 HTTP ${addOverdueAgainResponse.status()}`)
+  await page.locator(`#assignment-focus-today [data-assignment-focus-item="${focusOverdueId}"]`).waitFor({ state: 'visible' })
   await assertFocusTitles('today', ['SMOKE：逾期作业', 'SMOKE：今天较晚'])
 
   const completeFocusResponsePromise = page.waitForResponse(response =>
