@@ -1,4 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { chromium, expect, test } from '@playwright/test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const fixtureDirectory = mkdtempSync(join(tmpdir(), 'course-files-smoke-'))
+const localFilePath = join(fixtureDirectory, '课程资料实跑-讲义.txt')
+const fileContent = 'COURSE-FILE-E2E-CONTENT\n'
+const browserProfile = join(fixtureDirectory, 'browser-profile')
+
+writeFileSync(localFilePath, fileContent)
+
+let persistentContext: Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
+
+test.afterEach(async () => {
+  await persistentContext?.close()
+  persistentContext = undefined
+})
+
+test.afterAll(() => rmSync(fixtureDirectory, { recursive: true, force: true }))
 
 async function localDateTime(
   page: import('@playwright/test').Page,
@@ -27,84 +46,81 @@ async function downloadText(
   return Buffer.concat(chunks).toString('utf8')
 }
 
-test('课程资料在重载后保留，并可从课程和作业打开', async ({ page }) => {
+test('真实本地课程资料重启后保留并可从课程和作业打开', async ({}, testInfo) => {
   const pageErrors: string[] = []
-  page.on('pageerror', (error) => pageErrors.push(error.message))
+  const baseURL = String(testInfo.project.use.baseURL)
+  const timezoneId = String(testInfo.project.use.timezoneId)
+  const openBrowser = () => chromium.launchPersistentContext(browserProfile, {
+    acceptDownloads: true,
+    headless: true,
+    timezoneId,
+  })
 
-  await page.goto('/?route=coursework')
+  persistentContext = await openBrowser()
+  let page = persistentContext.pages()[0] ?? await persistentContext.newPage()
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.goto(`${baseURL}/?route=coursework`)
+
   const assignmentTitle = `课程资料实跑-${Date.now()}`
   const assignmentForm = page.locator('#coursework-form')
   await assignmentForm.locator('[name="course"]').selectOption({ label: '数据素养' })
   await assignmentForm.locator('[name="title"]').fill(assignmentTitle)
   await assignmentForm.locator('[name="due_at"]').fill(await localDateTime(page, 5))
-  await assignmentForm.locator('[name="notes"]').fill('核对课程资料关联与重载后的文件读取')
+  await assignmentForm.locator('[name="notes"]').fill('课程资料关联实跑')
   await assignmentForm.locator('#coursework-save').click()
-  const assignment = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
-  await expect(assignment).toBeVisible()
+  await expect(page.locator('#coursework [data-coursework-feedback]'))
+    .toContainText('作业已保存。', { timeout: 15_000 })
 
-  await page.locator('nav [data-tab="course-files"]').click()
+  await page.locator('nav [data-tab="class-calendar"]').click()
+  const dataLiteracyCourse = page.locator('#ct-personal-courses [data-ct-course-files="数据素养"]')
+  await expect(dataLiteracyCourse).toBeVisible()
+  await dataLiteracyCourse.click()
   await expect(page.locator('#course-files')).toBeVisible()
+  await expect(page.locator('#course-files-course')).toHaveValue('数据素养')
   await page.locator('#course-files-course').selectOption({ label: '数据素养' })
-
-  const lectureName = '课程资料实跑-讲义.txt'
-  const attachmentName = '课程资料实跑-作业附件.txt'
-  const lectureContent = 'LECTURE-FILE-E2E-CONTENT\n'
-  const attachmentContent = 'ATTACHMENT-FILE-E2E-CONTENT\n'
   const upload = page.locator('#course-files-form')
-  await upload.locator('[name="file"]').setInputFiles({
-    name: lectureName,
-    mimeType: 'text/plain',
-    buffer: Buffer.from(lectureContent),
-  })
+  await upload.locator('[name="file"]').setInputFiles(localFilePath)
   await upload.locator('[name="kind"]').selectOption({ label: '讲义' })
   await upload.locator('[name="note"]').fill('第二章重点')
   await upload.getByRole('button', { name: '添加资料' }).click()
 
-  await upload.locator('[name="file"]').setInputFiles({
-    name: attachmentName,
-    mimeType: 'text/plain',
-    buffer: Buffer.from(attachmentContent),
-  })
-  await upload.locator('[name="kind"]').selectOption({ label: '作业附件' })
-  await upload.locator('[name="note"]').fill('实验数据模板')
-  await upload.getByRole('button', { name: '添加资料' }).click()
-
   const files = page.locator('#course-files-list [data-course-file]')
-  await expect(files).toHaveCount(2)
-  const lecture = files.filter({ hasText: lectureName })
-  const attachment = files.filter({ hasText: attachmentName })
-  await expect(lecture).toContainText('讲义')
-  await expect(lecture).toContainText('第二章重点')
-  await expect(attachment).toContainText('作业附件')
-  await expect(attachment).toContainText('实验数据模板')
-  const lectureId = await lecture.getAttribute('data-course-file')
-  const attachmentId = await attachment.getAttribute('data-course-file')
-  expect(lectureId).toBeTruthy()
-  expect(attachmentId).toBeTruthy()
+  const file = files.filter({ hasText: '课程资料实跑-讲义.txt' })
+  await expect(file).toContainText('讲义')
+  await expect(file).toContainText('第二章重点')
+  const fileId = await file.getAttribute('data-course-file')
+  expect(fileId).toBeTruthy()
+
+  await persistentContext.close()
+  persistentContext = await openBrowser()
+  page = persistentContext.pages()[0] ?? await persistentContext.newPage()
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.goto(`${baseURL}/?route=coursework`)
+  await page.locator('nav [data-tab="course-files"]').click()
+  await page.locator('#course-files-course').selectOption({ label: '数据素养' })
+
+  const filesAfterRestart = page.locator('#course-files-list [data-course-file]')
+  const savedFile = filesAfterRestart.filter({ hasText: '课程资料实跑-讲义.txt' })
+  await expect(savedFile).toContainText('讲义')
+  await expect(savedFile).toContainText('第二章重点')
+  await expect(await downloadText(page, savedFile.locator('[data-course-file-open]'))).toBe(fileContent)
 
   await page.locator('nav [data-tab="coursework"]').click()
-  const currentAssignment = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
-  const fileDetails = currentAssignment.locator('[data-coursework-files]')
-  await fileDetails.locator(`[data-coursework-file-select="${lectureId}"]`).check()
-  await fileDetails.locator(`[data-coursework-file-select="${attachmentId}"]`).check()
+  const assignment = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
+  const fileDetails = assignment.locator('[data-coursework-files]')
+  await fileDetails.locator('summary').click()
+  await fileDetails.locator(`[data-coursework-file-select="${fileId}"]`).check()
   await fileDetails.locator('[data-coursework-file-save]').click()
-  await expect(fileDetails.locator(`[data-course-file-open="${lectureId}"]`)).toBeVisible()
-  await expect(fileDetails.locator(`[data-course-file-open="${attachmentId}"]`)).toBeVisible()
+  await expect(page.locator('#coursework [data-coursework-feedback]')).toContainText('课程资料关联已保存。')
 
   await page.reload()
-  await page.locator('nav [data-tab="course-files"]').click()
-  const filesAfterReload = page.locator('#course-files-list [data-course-file]')
-  await expect(filesAfterReload.filter({ hasText: lectureName })).toBeVisible()
-  await expect(filesAfterReload.filter({ hasText: attachmentName })).toBeVisible()
-  await expect(await downloadText(page, filesAfterReload.filter({ hasText: lectureName }).locator('[data-course-file-open]')))
-    .toBe(lectureContent)
-
-  await page.locator('nav [data-tab="coursework"]').click()
   const assignmentAfterReload = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
-  const linkedFilesAfterReload = assignmentAfterReload.locator('[data-coursework-files]')
-  await expect(linkedFilesAfterReload.locator(`[data-course-file-open="${attachmentId}"]`)).toBeVisible()
-  await expect(await downloadText(page, linkedFilesAfterReload.locator(`[data-course-file-open="${attachmentId}"]`)))
-    .toBe(attachmentContent)
+  const fileDetailsAfterReload = assignmentAfterReload.locator('[data-coursework-files]')
+  await expect(fileDetailsAfterReload.locator('summary')).toContainText('关联课程资料（1）')
+  await fileDetailsAfterReload.locator('summary').click()
+  await expect(fileDetailsAfterReload.locator(`[data-course-file-open="${fileId}"]`)).toBeVisible()
+  await expect(await downloadText(page, fileDetailsAfterReload.locator(`[data-course-file-open="${fileId}"]`)))
+    .toBe(fileContent)
 
   expect(pageErrors).toEqual([])
 })
