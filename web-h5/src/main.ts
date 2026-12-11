@@ -29,6 +29,7 @@ const tabs = [
   ['chat', '问答', '✦'],
   ['schedule', '课表', '▤'],
   ['planner', '自习计划', '◷'],
+  ['study-sessions', '复习安排', '✓'],
   ['exam-review', '考试复习', '▣'],
   ['exam-itinerary', '考试行程', '▣'],
   ['coursework', '课程作业', '✓'],
@@ -181,9 +182,10 @@ app.innerHTML = `
     ).join('')}</nav>
     <section class="panel" id="chat">
       <section class="home-review" aria-labelledby="home-review-heading">
-        <h2 id="home-review-heading">今日复习清单</h2>
+        <div class="subheading"><h2 id="home-review-heading">近期复习安排</h2><button type="button" class="secondary" data-open-study-sessions>查看复习安排</button></div>
         <div id="today-review-list" class="today-review-list" aria-live="polite"></div>
       </section>
+      <div class="home-review"><div id="today-study-sessions" aria-live="polite"></div></div>
       <section class="home-coursework" id="home-coursework" aria-label="课程作业截止事项"></section>
       <section class="home-exams" id="home-exams" aria-label="最近考试"></section>
       <h2>校园问答</h2>
@@ -259,6 +261,11 @@ app.innerHTML = `
         </div>
       </section>
     </section>
+    <section class="panel" id="study-sessions" hidden>
+      <h2>复习安排</h2>
+      <p class="planner-intro">把课程、作业和考试拆成每天可完成的复习任务，按日期查看并勾选进度。</p>
+      <div id="study-sessions-app"></div>
+    </section>
     <section class="panel" id="exam-review" hidden>
       <h2>考试复习计划</h2>
       <p class="planner-intro">选择个人课程，填写考试日期、复习章节和每周可用时间。计划独立保存，可随时调整未完成任务。</p>
@@ -304,7 +311,13 @@ app.innerHTML = `
       <p class="agenda-hint">勾选要导出的截止事项。日程会包含对应的截止时间。</p>
       <div id="assignment-list" class="results"></div>
     </section>
-    <section class="panel" id="class-calendar" hidden></section>
+    <section class="panel" id="class-calendar" hidden>
+      <section class="calendar-review-link" aria-label="复习任务日历入口">
+        <div><h2>按日期查看复习任务</h2><p>在复习安排中选择日期，查看当天任务并勾选完成。</p></div>
+        <button type="button" data-open-study-sessions>打开复习安排</button>
+      </section>
+      <div id="class-calendar-app"></div>
+    </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
       <p>选择日期和自习时段，系统会排除与本人课程冲突的时间，并按校区、类型和教学楼筛选。</p>
@@ -406,7 +419,10 @@ const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course)
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
 const courseFiles = mountCourseFiles(find('course-files-app'), student)
-const examItinerary = mountExamItinerary(find('home-exams'), find('exam-itinerary-app'), student, () => void show('exam-itinerary'))
+const examItinerary = mountExamItinerary(
+  find('home-exams'), find('exam-itinerary-app'), student,
+  () => void show('exam-itinerary'), (section, course) => void show(section, course),
+)
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
@@ -1143,7 +1159,15 @@ async function show(section: string, course?: string) {
   if (section === 'course-notes') await courseNotes.refresh(course)
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
   if (section === 'study-groups') await studyGroups()
-  if (section === 'exam-review') await examReview.refresh()
+  if (section === 'exam-review') {
+    await examReview.refresh()
+    if (course) {
+      const courseSelect = find<HTMLSelectElement>('exam-review-app').querySelector<HTMLSelectElement>('select[name="course"]')
+      if (courseSelect && Array.from(courseSelect.options).some((option) => option.value === course)) {
+        courseSelect.value = course
+      }
+    }
+  }
   if (section === 'assignments') {
     assignmentOwner = student()
     assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
@@ -1172,6 +1196,12 @@ async function show(section: string, course?: string) {
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
   button.addEventListener('click', () => void show(button.dataset.tab!))
 })
+app.addEventListener('click', (event) => {
+  const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-open-study-sessions]')
+  if (!trigger) return
+  event.preventDefault()
+  void show('study-sessions')
+})
 
 find('student').addEventListener('change', () => {
   find('schedule-results').replaceChildren()
@@ -1181,6 +1211,7 @@ find('student').addEventListener('change', () => {
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab)
   else {
+    void studySessions.refresh()
     void examReview.refresh()
     void coursework.refresh()
   }
@@ -1189,6 +1220,7 @@ const initialRoute = new URLSearchParams(location.search).get('route')
 void show(
   initialRoute === 'lost-found' ? 'lost'
     : initialRoute === 'class-timetable' ? 'class-calendar'
+      : initialRoute === 'study-sessions' ? 'study-sessions'
       : initialRoute === 'coursework' ? 'coursework'
         : initialRoute === 'course-files' ? 'course-files'
         : initialRoute === 'course-notes' ? 'course-notes'

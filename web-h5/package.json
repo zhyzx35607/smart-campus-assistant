@@ -8,6 +8,7 @@
     "test": "vitest run --exclude 'e2e/**'",
     "test:browser": "playwright test",
     "smoke:coursework-deadlines": "python3 ../scripts/smoke-coursework-deadlines.py",
+    "smoke:study-sessions": "python3 ../scripts/smoke-study-sessions.py",
     "smoke:exam-itinerary": "python3 ../scripts/smoke-exam-itinerary.py",
     "smoke:exam-itinerary:playwright": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-itinerary.spec.ts",
     "smoke:exam-planner": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-study-planner.spec.ts",

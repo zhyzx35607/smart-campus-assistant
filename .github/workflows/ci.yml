@@ -26,6 +26,7 @@ jobs:
       - run: python -m pytest -q tests/test_textbook_exchange.py
       - run: python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
       - run: python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+      - run: python -m pytest -q smart_campus_assistant/exam_countdown
       - run: python -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
       - run: python -m pytest -q tests/test_room_finder.py
       - run: python3 scripts/smoke-room-finder.py
@@ -66,6 +67,7 @@ jobs:
         working-directory: .
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
+      - run: npm run smoke:study-sessions
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

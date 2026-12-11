@@ -101,8 +101,10 @@ export function mountExamItinerary(
   managerRoot: HTMLElement,
   student: () => string,
   openManager: () => void,
+  openRelatedCourse: (section: 'course-files' | 'exam-review', course: string) => void,
 ): { refresh: () => Promise<void> } {
   let items: ExamItineraryItem[] = []
+  let homeUpcoming: ExamItineraryItem[] | undefined
   let courses: string[] = []
   let owner = ''
   let editingId: number | string | null = null
@@ -141,7 +143,9 @@ export function mountExamItinerary(
   }
 
   const renderHome = () => {
-    const upcoming = items.filter((item) => itemStart(item).getTime() >= Date.now())
+    const allUpcoming = items.filter((item) => itemStart(item).getTime() >= Date.now())
+      .sort((first, second) => itemStart(first).getTime() - itemStart(second).getTime())
+    const upcoming = (homeUpcoming ?? allUpcoming).filter((item) => itemStart(item).getTime() >= Date.now())
       .sort((first, second) => itemStart(first).getTime() - itemStart(second).getTime())
     const target = homeRoot.querySelector<HTMLElement>('.home-exam-next')!
     if (!upcoming.length) {
@@ -153,8 +157,9 @@ export function mountExamItinerary(
       const days = calendarDaysUntil(exam.date)
       const countdown = days === 0 ? '今天考试' : `还有 ${days} 天`
       return `<article class="exam-home-card" data-home-exam="${escapeHtml(exam.id)}"><div><span class="exam-countdown">${countdown}</span><h3>${escapeHtml(exam.title)}</h3><p>${escapeHtml(exam.course || '个人登记')}</p></div>
-        <dl><div><dt>时间</dt><dd>${escapeHtml(displayDate(exam.date))} · ${escapeHtml(timeRange(exam))}</dd></div><div><dt>地点</dt><dd>${escapeHtml(exam.location)}</dd></div></dl></article>`
-    }).join('')}</div>${upcoming.length > recent.length ? `<p class="exam-home-more">另有 ${upcoming.length - recent.length} 场后续考试，可在考试行程中查看。</p>` : ''}`
+        <dl><div><dt>时间</dt><dd>${escapeHtml(displayDate(exam.date))} · ${escapeHtml(timeRange(exam))}</dd></div><div><dt>地点</dt><dd>${escapeHtml(exam.location)}</dd></div></dl>
+        ${exam.course ? `<div class="exam-home-actions"><button type="button" class="secondary" data-open-exam-files data-course="${escapeHtml(exam.course)}">课程资料</button><button type="button" class="secondary" data-open-exam-review data-course="${escapeHtml(exam.course)}">考试复习</button></div>` : ''}</article>`
+    }).join('')}</div>${allUpcoming.length > recent.length ? `<p class="exam-home-more">另有 ${allUpcoming.length - recent.length} 场后续考试，可在考试行程中查看。</p>` : ''}`
   }
 
   const renderManager = () => {
@@ -199,9 +204,12 @@ export function mountExamItinerary(
     owner = currentOwner
     const [itemsResult, coursesResult] = await Promise.allSettled([listExamItinerary(currentOwner), loadCourses(currentOwner)])
     if (generation !== refreshGeneration || student() !== currentOwner || owner !== currentOwner) return
-    if (itemsResult.status === 'fulfilled') items = itemsResult.value.items
-    else {
+    if (itemsResult.status === 'fulfilled') {
+      items = itemsResult.value.items
+      homeUpcoming = itemsResult.value.upcoming
+    } else {
       items = []
+      homeUpcoming = undefined
       feedback(itemsResult.reason instanceof Error ? `考试行程加载失败：${itemsResult.reason.message}` : '考试行程加载失败。', true)
     }
     if (coursesResult.status === 'fulfilled') courses = coursesResult.value
@@ -331,7 +339,14 @@ export function mountExamItinerary(
   })
 
   homeRoot.addEventListener('click', (event) => {
-    if ((event.target as HTMLElement).closest('[data-open-exams]')) openManager()
+    const target = event.target as HTMLElement
+    if (target.closest('[data-open-exams]')) {
+      openManager()
+      return
+    }
+    const action = target.closest<HTMLButtonElement>('[data-open-exam-files], [data-open-exam-review]')
+    const course = action?.dataset.course
+    if (action && course) openRelatedCourse(action.hasAttribute('data-open-exam-files') ? 'course-files' : 'exam-review', course)
   })
 
   return { refresh }
