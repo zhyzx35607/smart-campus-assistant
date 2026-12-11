@@ -13,6 +13,7 @@ import { mountExamItinerary } from './exam_itinerary'
 import { mountCourseworkDeadlines } from './coursework_deadlines'
 import { mountCourseFiles } from './course_files'
 import { mountCourseNotes } from './course_notes'
+import { mountStudySessions } from './study_sessions'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDateTime,
@@ -415,6 +416,7 @@ const classTimetable = mountClassTimetable(
   (course) => void show('course-files', course),
   (course) => void show('course-notes', course),
 )
+const studySessions = mountStudySessions(find('study-sessions-app'), find('today-study-sessions'), student)
 const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course) => void show('class-calendar', course))
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
@@ -1155,6 +1157,7 @@ async function show(section: string, course?: string) {
   if (section === 'class-calendar') await classTimetable.refresh(course)
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
+  if (section === 'chat' || section === 'study-sessions') await studySessions.refresh()
   if (section === 'course-files') await courseFiles.refresh(course)
   if (section === 'course-notes') await courseNotes.refresh(course)
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
