@@ -138,6 +138,18 @@ CREATE TABLE IF NOT EXISTS study_gap_plans (
 );
 CREATE INDEX IF NOT EXISTS study_gap_plan_student_date
     ON study_gap_plans(student_id, date, start, end, id);
+CREATE TABLE IF NOT EXISTS course_notes (
+    id INTEGER PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    course TEXT NOT NULL,
+    title TEXT NOT NULL,
+    note_date TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS course_notes_student_date
+    ON course_notes(student_id, course, note_date DESC, updated_at DESC, id DESC);
 CREATE TABLE IF NOT EXISTS coursework_deadlines (
     id INTEGER PRIMARY KEY,
     student_id TEXT NOT NULL,

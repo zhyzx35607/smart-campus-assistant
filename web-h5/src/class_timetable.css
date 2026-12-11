@@ -15,6 +15,7 @@
 #ct-personal-content[hidden] { display: none; }
 .ct-source-course-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin: .5rem 0; }
 .ct-source-course { display: grid; gap: .2rem; padding: .6rem .65rem; border: 1px solid var(--border); border-radius: .6rem; background: #fafbff; }
+.ct-source-course-focused { border-color: #2453c9; box-shadow: 0 0 0 3px #2453c933; }
 .ct-source-course-actions { margin-top: .2rem; }
 .ct-source-course span, .ct-source-adjustments li span { color: var(--muted); font-size: .82rem; }
 .ct-source-adjustments { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .5rem 0 0; }

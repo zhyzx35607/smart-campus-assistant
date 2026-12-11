@@ -28,6 +28,7 @@ from .course_calendar import (
     get_course_calendar,
     get_snapshot_calendar,
 )
+from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
 from .models import (
@@ -246,6 +247,72 @@ def create_app(db_path=None, provider=None):
         if calendar is None:
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         return calendar
+
+    @application.get("/api/course-notes")
+    def course_notes_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        course: str | None = Query(default=None, min_length=1, max_length=100),
+        keyword: str | None = Query(default=None, min_length=1, max_length=100),
+    ):
+        from smart_campus_assistant.course_notes import list_notes
+
+        with store.connection() as db:
+            return list_notes(db, student_id, course, keyword)
+
+    @application.post("/api/course-notes", status_code=201)
+    def course_notes_create(args: CourseNoteCreate):
+        from smart_campus_assistant.course_notes import create_note
+
+        with store.connection(write=True) as db:
+            _require_scheduled_course(db, args.student_id, args.course)
+            return create_note(
+                db, args.student_id, args.course, args.title, args.date.isoformat(), args.content
+            )
+
+    @application.get("/api/course-notes/{note_id}")
+    def course_notes_get(
+        note_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        from smart_campus_assistant.course_notes import get_note
+
+        with store.connection() as db:
+            item = get_note(db, note_id, student_id)
+        if item is None:
+            raise HTTPException(404, detail="未找到该课程笔记。")
+        return {"item": item}
+
+    @application.patch("/api/course-notes/{note_id}")
+    def course_notes_update(note_id: int, args: CourseNoteUpdate):
+        from smart_campus_assistant.course_notes import update_note
+
+        changes = args.model_dump(exclude={"student_id", "date"}, exclude_unset=True)
+        if "date" in args.model_fields_set:
+            changes["note_date"] = args.date.isoformat()
+        with store.connection(write=True) as db:
+            from smart_campus_assistant.course_notes import get_note
+
+            if get_note(db, note_id, args.student_id) is None:
+                raise HTTPException(404, detail="未找到该课程笔记。")
+            if "course" in changes:
+                _require_scheduled_course(db, args.student_id, changes["course"])
+            result = update_note(db, note_id, args.student_id, **changes)
+        if result is None:
+            raise HTTPException(404, detail="未找到该课程笔记。")
+        return {"item": result}
+
+    @application.delete("/api/course-notes/{note_id}")
+    def course_notes_delete(
+        note_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        from smart_campus_assistant.course_notes import delete_note
+
+        with store.connection(write=True) as db:
+            deleted = delete_note(db, note_id, student_id)
+        if not deleted:
+            raise HTTPException(404, detail="未找到该课程笔记。")
+        return {"deleted": True}
 
     @application.get("/api/room-finder")
     def room_finder(
@@ -486,6 +553,15 @@ def create_app(db_path=None, provider=None):
             return study_groups.leave_session(db, session_id, args.student_id)
 
     return application
+
+
+def _require_scheduled_course(db, student_id, course):
+    exists = db.execute(
+        "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' AND title = ? LIMIT 1",
+        (student_id, course),
+    ).fetchone()
+    if not exists:
+        raise HTTPException(422, detail="请选择当前课表中的课程。")
 
 
 app = create_app()

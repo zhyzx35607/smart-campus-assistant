@@ -12,6 +12,7 @@ import { mountExamStudyPlanner } from './exam_study_planner'
 import { mountExamItinerary } from './exam_itinerary'
 import { mountCourseworkDeadlines } from './coursework_deadlines'
 import { mountCourseFiles } from './course_files'
+import { mountCourseNotes } from './course_notes'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDateTime,
@@ -32,6 +33,7 @@ const tabs = [
   ['exam-itinerary', '考试行程', '▣'],
   ['coursework', '课程作业', '✓'],
   ['course-files', '课程资料', '▤'],
+  ['course-notes', '课程笔记', '▤'],
   ['assignments', '事项日程', '◷'],
   ['class-calendar', '我的课表', '▣'],
   ['classrooms', '空教室', '▦'],
@@ -271,6 +273,9 @@ app.innerHTML = `
     <section class="panel" id="course-files" hidden>
       <div id="course-files-app"></div>
     </section>
+    <section class="panel" id="course-notes" hidden>
+      <div id="course-notes-app"></div>
+    </section>
     <section class="panel" id="assignments" hidden>
       <h2>综合事项日程</h2>
       <p class="planner-intro">此工具用于拆分个人事项和导出日历。课程作业截止请在“课程作业”中管理，考试复习请在“考试复习”中管理。</p>
@@ -391,8 +396,13 @@ app.innerHTML = `
 `
 
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const classTimetable = mountClassTimetable(find('class-calendar'), (course) => void show('course-files', course))
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
+const classTimetable = mountClassTimetable(
+  find('class-calendar'),
+  (course) => void show('course-files', course),
+  (course) => void show('course-notes', course),
+)
+const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course) => void show('class-calendar', course))
 const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
 const courseFiles = mountCourseFiles(find('course-files-app'), student)
@@ -1126,10 +1136,11 @@ async function show(section: string, course?: string) {
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
   if (section === 'planner' && !isOffline) await loadStudyGapPlans()
-  if (section === 'class-calendar') await classTimetable.refresh()
+  if (section === 'class-calendar') await classTimetable.refresh(course)
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
   if (section === 'course-files') await courseFiles.refresh(course)
+  if (section === 'course-notes') await courseNotes.refresh(course)
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
   if (section === 'study-groups') await studyGroups()
   if (section === 'exam-review') await examReview.refresh()
@@ -1152,8 +1163,9 @@ async function show(section: string, course?: string) {
   else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
   else if (section === 'coursework') url.searchParams.set('route', 'coursework')
   else if (section === 'course-files') url.searchParams.set('route', 'course-files')
+  else if (section === 'course-notes') url.searchParams.set('route', 'course-notes')
   else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
-  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'exam-itinerary'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   history.replaceState(null, '', url)
 }
 
@@ -1179,6 +1191,7 @@ void show(
     : initialRoute === 'class-timetable' ? 'class-calendar'
       : initialRoute === 'coursework' ? 'coursework'
         : initialRoute === 'course-files' ? 'course-files'
+        : initialRoute === 'course-notes' ? 'course-notes'
         : initialRoute === 'exam-itinerary' ? 'exam-itinerary'
           : 'chat',
 )

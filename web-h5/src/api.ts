@@ -222,6 +222,25 @@ export interface CourseCalendar {
   adjustments: CourseCalendarAdjustment[]
 }
 
+export interface CourseNote {
+  id: number | string
+  student_id: string
+  course: string
+  title: string
+  date: string
+  content: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CourseNoteInput {
+  student_id: string
+  course: string
+  title: string
+  date: string
+  content: string
+}
+
 export interface StudyGapPlan {
   id: number
   student_id: string
@@ -290,6 +309,47 @@ export async function getCourseCalendar(student_id: string): Promise<CourseCalen
   if (isOffline) throw Error('连接校园服务后才能读取个人课表。')
   const params = new URLSearchParams({ student_id })
   return read(`/api/course-calendar?${params}`)
+}
+
+function normalizeCourseNote(item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string })): CourseNote {
+  const { note_date, ...note } = item as CourseNote & { note_date?: string }
+  return { ...note, date: item.date || note_date || '' }
+}
+
+export async function listCourseNotes(
+  student_id: string, course = '', keyword = '',
+): Promise<{ items: CourseNote[] }> {
+  if (isOffline) throw Error('连接校园服务后才能读取课程笔记。')
+  const params = new URLSearchParams({ student_id })
+  if (course) params.set('course', course)
+  if (keyword) params.set('keyword', keyword)
+  const response = await read<{ items: (CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string }))[] }>(`/api/course-notes?${params}`)
+  return { items: response.items.map(normalizeCourseNote) }
+}
+
+export async function createCourseNote(fields: CourseNoteInput): Promise<{ item: CourseNote }> {
+  if (isOffline) throw Error('连接校园服务后才能保存课程笔记。')
+  const response = await request<{ item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string }) }>('/api/course-notes', fields)
+  return { item: normalizeCourseNote(response.item) }
+}
+
+export async function getCourseNote(id: number | string, student_id: string): Promise<{ item: CourseNote }> {
+  if (isOffline) throw Error('连接校园服务后才能读取课程笔记。')
+  const params = new URLSearchParams({ student_id })
+  const response = await read<{ item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string }) }>(`/api/course-notes/${encodeURIComponent(id)}?${params}`)
+  return { item: normalizeCourseNote(response.item) }
+}
+
+export async function updateCourseNote(id: number | string, fields: CourseNoteInput): Promise<{ item: CourseNote }> {
+  if (isOffline) throw Error('连接校园服务后才能修改课程笔记。')
+  const response = await request<{ item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string }) }>(`/api/course-notes/${encodeURIComponent(id)}`, fields, 'PATCH')
+  return { item: normalizeCourseNote(response.item) }
+}
+
+export async function deleteCourseNote(id: number | string, student_id: string): Promise<{ deleted: boolean }> {
+  if (isOffline) throw Error('连接校园服务后才能删除课程笔记。')
+  const params = new URLSearchParams({ student_id })
+  return remove(`/api/course-notes/${encodeURIComponent(id)}?${params}`)
 }
 
 export async function exportCourseCalendar(
