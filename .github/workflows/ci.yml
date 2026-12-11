@@ -60,7 +60,7 @@ jobs:
         working-directory: .
       - run: npm ci
       - run: npm test
-      - run: npx playwright install chromium && npm run test:browser -- e2e/study-gap-planner.spec.ts
+      - run: npx playwright install chromium && npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .

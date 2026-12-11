@@ -38,6 +38,17 @@
 .coursework-card-details .coursework-notes { margin: 0; }
 .coursework-card-details .coursework-submit-link { margin: .35rem 0 0; }
 .coursework-no-details { margin: 0; color: var(--muted); }
+.coursework-files-editor { margin: .55rem 0 0 1.5rem; font-size: .86rem; }
+.coursework-files-editor > summary { width: fit-content; color: #2453c9; cursor: pointer; font-weight: 600; }
+.coursework-files-editor fieldset { display: grid; gap: .35rem; margin: .45rem 0; padding: .55rem .65rem; border: 1px solid var(--border); border-radius: .5rem; }
+.coursework-files-editor legend { padding: 0 .25rem; color: var(--muted); font-size: .8rem; }
+.coursework-files-editor fieldset label { display: flex; align-items: flex-start; gap: .4rem; overflow-wrap: anywhere; }
+.coursework-files-editor fieldset input { width: 1rem; min-width: 1rem; margin: .12rem 0 0; padding: 0; }
+.coursework-files-editor > button { min-height: 2.1rem; padding-block: .2rem; }
+.coursework-linked-files { display: flex; flex-wrap: wrap; gap: .35rem; margin: .45rem 0 0 1.5rem; }
+.coursework-linked-files button { max-width: 100%; min-height: 2.1rem; padding: .2rem .55rem; overflow-wrap: anywhere; text-align: left; }
+.coursework-files-editor .coursework-linked-files { margin-left: 0; }
+.coursework-files-editor .coursework-no-details { margin: .4rem 0; }
 .coursework-notes { margin: .55rem 0 0 1.5rem; color: #34425c; font-size: .88rem; white-space: pre-line; overflow-wrap: anywhere; }
 .coursework-submit-link, .coursework-completed-note { display: inline-block; margin: .45rem 0 0 1.5rem; font-size: .84rem; }
 .coursework-submit-link { color: #2453c9; }

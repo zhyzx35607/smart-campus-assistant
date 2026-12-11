@@ -182,7 +182,10 @@ function appendExamEvents(calendar: string, exams: ExamItineraryItem[], timeZone
   return calendar.replace(/\r?\nEND:VCALENDAR\r?\n?$/, `\r\n${events.join('\r\n')}\r\nEND:VCALENDAR\r\n`)
 }
 
-export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise<void> } {
+export function mountClassTimetable(
+  root: HTMLElement,
+  openCourseFiles: (course: string) => void = () => undefined,
+): { refresh: () => Promise<void> } {
   const state = load()
   let csvRows: string[][] = []
   let editingId = ''
@@ -313,7 +316,7 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
     const courseTarget = find('ct-personal-courses')
     courseTarget.innerHTML = calendar?.courses.length ? `<div class="ct-source-course-list">${calendar.courses.map((course) => {
       const room = [course.building, course.classroom].filter(Boolean).join(' ')
-      return `<article class="ct-source-course"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span></article>`
+      return `<article class="ct-source-course"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span><div class="ct-source-course-actions"><button type="button" class="ct-secondary" data-ct-course-files="${clean(course.title)}">课程资料</button></div></article>`
     }).join('')}</div>` : `<p class="ct-muted">${calendar ? '当前学期没有可导出的课程。' : '当前没有可显示的个人课表。'}</p>`
     const adjustmentTarget = find('ct-personal-adjustments')
     adjustmentTarget.innerHTML = calendar?.adjustments.length
@@ -636,6 +639,11 @@ export function mountClassTimetable(root: HTMLElement): { refresh: () => Promise
       render()
       if (!state.meetings.length && !serverCalendar) void loadPersonalCalendar()
     }
+  })
+  find('ct-personal-courses').addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-ct-course-files]')
+    const course = button?.dataset.ctCourseFiles?.trim()
+    if (course) openCourseFiles(course)
   })
 
   find<HTMLFormElement>('ct-exclusion-form').addEventListener('submit', (event) => {

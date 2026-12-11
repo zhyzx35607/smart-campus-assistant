@@ -4,6 +4,8 @@ import {
   tool, updateCoursework,
 } from './api'
 import type { AssignmentFocus, AssignmentFocusItem, CourseworkInput, CourseworkItem } from './api'
+import { linkedCourseFiles, linkCourseFiles, listCourseFiles, openCourseFile } from './course_file_store'
+import type { CourseFileRecord } from './course_file_store'
 import './coursework_deadlines.css'
 
 type DueGroup = CourseworkItem['due_group']
@@ -71,17 +73,39 @@ async function downloadCalendar(course: string, studentId: string, root: HTMLEle
   }
 }
 
-function itemCard(item: CourseworkItem, editable: boolean): string {
+function linkedFileButtons(files: CourseFileRecord[]): string {
+  return files.length
+    ? `<div class="coursework-linked-files" aria-label="已关联课程资料">${files.map((file) => `<button type="button" class="secondary" data-course-file-open="${escapeHtml(file.id)}">打开 ${escapeHtml(file.name)}</button>`).join('')}</div>`
+    : '<p class="coursework-no-details">尚未关联课程资料</p>'
+}
+
+function itemCard(
+  item: CourseworkItem,
+  editable: boolean,
+  linkedFiles: CourseFileRecord[],
+  availableFiles: CourseFileRecord[],
+): string {
   const submitUrl = safeSubmitUrl(item.submit_url)
   const completionLabel = item.completed ? '重新打开' : '标记完成'
   const completedNote = item.completed ? '<small class="coursework-completed-note">仅记录为本人已完成</small>' : ''
   const notes = item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''
   const submitLink = submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''
+  const linkedFilesMarkup = linkedFileButtons(linkedFiles)
+  const fileEditor = editable
+    ? `<details class="coursework-files-editor" data-coursework-files>
+        <summary>关联课程资料（${linkedFiles.length}）</summary>
+        ${availableFiles.length
+    ? `<fieldset><legend>选择要关联的资料</legend>${availableFiles.map((file) => `<label><input type="checkbox" data-coursework-file-select="${escapeHtml(file.id)}" ${linkedFiles.some((linked) => linked.id === file.id) ? 'checked' : ''}><span>${escapeHtml(file.name)} · ${escapeHtml(file.kind)}${file.note ? ` · ${escapeHtml(file.note)}` : ''}</span></label>`).join('')}</fieldset>
+          <button type="button" class="secondary" data-coursework-file-save="${escapeHtml(item.id)}">保存关联</button>
+          ${linkedFilesMarkup}`
+    : '<p class="coursework-no-details">这门课程还没有资料，请先在“课程资料”中添加。</p>'}
+      </details>`
+    : linkedFilesMarkup
   const details = editable
-    ? `${notes}${submitLink}`
+    ? `${notes}${submitLink}${fileEditor}`
     : `<details class="coursework-card-details" data-coursework-home-details>
         <summary data-coursework-home-detail>查看作业详情</summary>
-        <div class="coursework-card-details-content">${notes || '<p class="coursework-no-details">暂无备注</p>'}${submitLink || '<p class="coursework-no-details">未填写提交链接</p>'}</div>
+        <div class="coursework-card-details-content">${notes || '<p class="coursework-no-details">暂无备注</p>'}${submitLink || '<p class="coursework-no-details">未填写提交链接</p>'}${linkedFilesMarkup}</div>
       </details>`
   return `<article class="coursework-card${item.due_group === 'overdue' ? ' is-overdue' : ''}${item.completed ? ' is-completed' : ''}" data-coursework="${escapeHtml(item.id)}" data-coursework-title="${escapeHtml(item.title)}">
     <div class="coursework-card-heading">
@@ -95,7 +119,7 @@ function itemCard(item: CourseworkItem, editable: boolean): string {
   </article>`
 }
 
-function focusCard(item: CourseworkItem | AssignmentFocusItem, today: boolean): string {
+function focusCard(item: CourseworkItem | AssignmentFocusItem, today: boolean, linkedFiles: CourseFileRecord[]): string {
   const id = escapeHtml(item.id)
   const completed = item.completed
   return `<article class="assignment-focus-card${completed ? ' is-completed' : ''}" data-assignment-focus-item="${id}">
@@ -106,32 +130,44 @@ function focusCard(item: CourseworkItem | AssignmentFocusItem, today: boolean): 
       <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
     </div>
     <p class="coursework-course">${escapeHtml(item.course)}${completed ? ' · 已完成' : ''}</p>
+    ${linkedFiles.length ? linkedFileButtons(linkedFiles) : ''}
     ${today
     ? `<button type="button" class="secondary assignment-focus-action" data-assignment-focus-remove="${id}">取消今日安排</button>`
     : `<button type="button" class="secondary assignment-focus-action" data-assignment-focus-add="${id}">加入清单</button>`}
   </article>`
 }
 
-function renderFocus(root: HTMLElement, focus: AssignmentFocus): void {
+function renderFocus(root: HTMLElement, focus: AssignmentFocus, linkedFiles: Map<string, CourseFileRecord[]>): void {
   const todayList = root.querySelector<HTMLElement>('#assignment-focus-today')
   const recentList = root.querySelector<HTMLElement>('#assignment-focus-recent')
   if (!todayList || !recentList) return
   todayList.innerHTML = focus.today_items.length
-    ? focus.today_items.map((item) => focusCard(item, true)).join('')
+    ? focus.today_items.map((item) => focusCard(item, true, linkedFiles.get(String(item.id)) ?? [])).join('')
     : '<p class="coursework-empty">今天还没有安排作业。可从近期作业加入几项。</p>'
   recentList.innerHTML = focus.recent_items.length
-    ? focus.recent_items.map((item) => focusCard(item, false)).join('')
+    ? focus.recent_items.map((item) => focusCard(item, false, linkedFiles.get(String(item.id)) ?? [])).join('')
     : '<p class="coursework-empty">目前没有需要安排的近期作业。</p>'
 }
 
-function createGroupMarkup(items: CourseworkItem[], group: DueGroup, editable: boolean): string {
+function createGroupMarkup(
+  items: CourseworkItem[],
+  group: DueGroup,
+  editable: boolean,
+  linkedFiles: Map<string, CourseFileRecord[]>,
+  availableFiles: CourseFileRecord[],
+): string {
   const groupItems = items.filter((item) => item.due_group === group)
     .sort((first, second) => first.due_at.localeCompare(second.due_at))
   const label = groups.find((item) => item.id === group)?.title ?? group
   return `<section class="coursework-group" data-coursework-group="${group}">
     <div class="coursework-group-heading"><h3>${label}</h3><span>${groupItems.length} 项</span></div>
     <div class="coursework-group-list">${groupItems.length
-      ? groupItems.map((item) => itemCard(item, editable)).join('')
+      ? groupItems.map((item) => itemCard(
+        item,
+        editable,
+        linkedFiles.get(String(item.id)) ?? [],
+        availableFiles.filter((file) => file.course === item.course),
+      )).join('')
       : `<p class="coursework-empty">${group === 'today' ? '今天没有待交作业。' : group === 'upcoming' ? '未来七天没有待交作业。' : group === 'overdue' ? '没有逾期作业。' : group === 'completed' ? '还没有已完成的作业。' : '没有更晚截止的作业。'}</p>`}</div>
   </section>`
 }
@@ -144,6 +180,8 @@ export function mountCourseworkDeadlines(
 ): { refresh: () => Promise<void> } {
   let items: CourseworkItem[] = []
   let courses: string[] = []
+  let courseFiles: CourseFileRecord[] = []
+  let linkedFiles = new Map<string, CourseFileRecord[]>()
   let focus: AssignmentFocus = { recent_items: [], today_items: [] }
   let owner = ''
   let editingId: number | string | null = null
@@ -181,7 +219,7 @@ export function mountCourseworkDeadlines(
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
       <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
-      <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true)).join('')}</div>
+      <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
     </div>`
   }
   renderManagerShell()
@@ -197,15 +235,17 @@ export function mountCourseworkDeadlines(
     renderFocus(homeRoot, {
       recent_items: focus.recent_items.filter((item) => !selected || item.course === selected),
       today_items: focus.today_items.filter((item) => !selected || item.course === selected),
-    })
+    }, linkedFiles)
     const board = homeRoot.querySelector<HTMLElement>('#home-coursework-list')!
-    board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(visible, group as DueGroup, false)).join('')
+    board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(
+      visible, group as DueGroup, false, linkedFiles, courseFiles,
+    )).join('')
   }
 
   const renderManager = () => {
     const board = managerRoot.querySelector<HTMLElement>('#coursework-groups')!
     const visible = filtered('coursework-course-filter')
-    board.innerHTML = groups.map(({ id }) => createGroupMarkup(visible, id, true)).join('')
+    board.innerHTML = groups.map(({ id }) => createGroupMarkup(visible, id, true, linkedFiles, courseFiles)).join('')
   }
 
   const populateCourses = () => {
@@ -240,10 +280,11 @@ export function mountCourseworkDeadlines(
     const requestSequence = ++refreshSequence
     owner = currentOwner
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
-    const [itemsResult, coursesResult, focusResult] = await Promise.allSettled([
+    const [itemsResult, coursesResult, focusResult, filesResult] = await Promise.allSettled([
       listCoursework(currentOwner, '', timeZone),
       loadCourses(currentOwner),
       listAssignmentFocus(currentOwner, timeZone),
+      listCourseFiles(currentOwner),
     ])
     if (requestSequence !== refreshSequence || student() !== currentOwner || owner !== currentOwner) return
     if (itemsResult.status === 'fulfilled') items = itemsResult.value.items
@@ -261,6 +302,25 @@ export function mountCourseworkDeadlines(
     else {
       focus = { recent_items: [], today_items: [] }
       feedback(homeRoot, focusResult.reason instanceof Error ? `今日清单加载失败：${focusResult.reason.message}` : '今日清单加载失败。', true)
+    }
+    if (filesResult.status === 'fulfilled') courseFiles = filesResult.value
+    else {
+      courseFiles = []
+      linkedFiles = new Map()
+      feedback(managerRoot, filesResult.reason instanceof Error ? `课程资料加载失败：${filesResult.reason.message}` : '课程资料加载失败。', true)
+    }
+    const courseworkForLinks = new Map(
+      [...items, ...focus.recent_items, ...focus.today_items].map((item) => [String(item.id), item]),
+    )
+    const linkResults = await Promise.allSettled([...courseworkForLinks.values()].map(async (item) => {
+      const fileIds = await linkedCourseFiles(currentOwner, String(item.id))
+      const matchingFiles = courseFiles.filter((file) => fileIds.includes(file.id) && file.course === item.course)
+      return [String(item.id), matchingFiles] as const
+    }))
+    if (requestSequence !== refreshSequence || student() !== currentOwner || owner !== currentOwner) return
+    linkedFiles = new Map(linkResults.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []))
+    if (linkResults.some((result) => result.status === 'rejected')) {
+      feedback(managerRoot, '部分作业的资料关联暂时无法加载。', true)
     }
     populateCourses()
     renderHome()
@@ -391,6 +451,12 @@ export function mountCourseworkDeadlines(
   homeRoot.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-open-coursework]')) openManager()
+    const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
+    if (openFileButton) {
+      const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
+      if (file) openCourseFile(file)
+      return
+    }
     const focusButton = target.closest<HTMLButtonElement>('[data-assignment-focus-add], [data-assignment-focus-remove]')
     if (focusButton) {
       const id = focusButton.dataset.assignmentFocusAdd ?? focusButton.dataset.assignmentFocusRemove
@@ -423,6 +489,37 @@ export function mountCourseworkDeadlines(
 
   managerRoot.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement
+    const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
+    if (openFileButton) {
+      const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
+      if (file) openCourseFile(file)
+      return
+    }
+    const saveFilesButton = target.closest<HTMLButtonElement>('[data-coursework-file-save]')
+    if (saveFilesButton) {
+      const id = saveFilesButton.dataset.courseworkFileSave
+      const item = items.find((candidate) => String(candidate.id) === id)
+      const card = saveFilesButton.closest<HTMLElement>('[data-coursework]')
+      if (!id || !item || !card) return
+      const fileIds = [...card.querySelectorAll<HTMLInputElement>('[data-coursework-file-select]:checked')]
+        .map((input) => input.dataset.courseworkFileSelect)
+        .filter((fileId): fileId is string => Boolean(fileId))
+      const currentOwner = student()
+      saveFilesButton.disabled = true
+      try {
+        await linkCourseFiles(currentOwner, id, item.course, fileIds)
+        if (student() !== currentOwner) return
+        linkedFiles = new Map(linkedFiles)
+        linkedFiles.set(id, courseFiles.filter((file) => fileIds.includes(file.id) && file.course === item.course))
+        renderHome()
+        renderManager()
+        feedback(managerRoot, '课程资料关联已保存。')
+      } catch (error) {
+        feedback(managerRoot, error instanceof Error ? error.message : '作业资料关联失败。', true)
+        saveFilesButton.disabled = false
+      }
+      return
+    }
     if (target.closest('[data-export-coursework]')) {
       const selected = managerRoot.querySelector<HTMLSelectElement>('#coursework-course-filter')?.value ?? ''
       void downloadCalendar(selected, student(), managerRoot)
