@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from smart_campus_assistant import study_sessions
+from smart_campus_assistant.exam_countdown import upcoming_exams
 from smart_campus_assistant.exam_schedule import filter_by_date
 
 from . import (
@@ -413,6 +414,11 @@ def create_app(db_path=None, provider=None):
             result = exam_itinerary.list_exams(db, student_id)
         result["items"] = filter_by_date(
             result["items"], on=exam_date, from_date=from_date, to_date=to_date
+        )
+        # Return every date-level candidate so the browser can exclude exams
+        # whose start time has already passed today before choosing its top 3.
+        result["upcoming"] = upcoming_exams(
+            result["items"], limit=len(result["items"])
         )
         return result
 

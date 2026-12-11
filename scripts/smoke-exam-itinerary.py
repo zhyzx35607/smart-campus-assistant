@@ -30,13 +30,14 @@ def api_is_ready(api_url):
 
 
 def check_saved_exam(api_url):
-    with urlopen(f"{api_url}/api/exam-itinerary?student_id=exam-smoke", timeout=3) as response:
+    with urlopen(f"{api_url}/api/exam-itinerary?student_id=demo-001", timeout=3) as response:
         items = json.load(response)["items"]
     if len(items) != 1:
         raise RuntimeError(f"重启后应保留一场考试，实际为 {len(items)} 场。")
     exam = items[0]
     expected = {
-        "title": "考试安排冒烟验收",
+        "title": "数据素养期末考试",
+        "course": "数据素养",
         "start": "10:15",
         "location": "明理楼 305",
         "notes": "携带学生证",

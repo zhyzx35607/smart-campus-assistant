@@ -11,6 +11,8 @@
 .exam-home-list { display: grid; gap: .55rem; }
 .exam-home-more { margin: .5rem 0 0; color: var(--muted); font-size: .84rem; }
 .exam-home-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 1.1fr); align-items: center; gap: 1rem; padding: .85rem 1rem; border: 1px solid #cbd7f2; border-radius: .8rem; background: #f5f8ff; }
+.exam-home-actions { display: flex; flex-wrap: wrap; gap: .45rem; grid-column: 1 / -1; }
+.exam-home-actions button { padding: .35rem .65rem; }
 .exam-home-card h3 { margin: .2rem 0; font-size: 1rem; }
 .exam-home-card p { color: var(--muted); font-size: .84rem; }
 .exam-home-card dl, .exam-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .45rem .8rem; margin: 0; }

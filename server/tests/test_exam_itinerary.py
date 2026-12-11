@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 from server.main import create_app
@@ -77,3 +79,29 @@ def test_exam_itinerary_requires_course_or_title_and_valid_start(client):
     assert client.post(
         "/api/exam-itinerary", json=exam("2027-01-15", "24:00", 60)
     ).status_code == 422
+
+
+def test_exam_itinerary_returns_sorted_upcoming_candidates_for_home(client):
+    today = date.today()
+    schedule = [
+        (today - timedelta(days=1), "09:00", "已结束"),
+        (today + timedelta(days=1), "10:00", "明日第二场"),
+        (today + timedelta(days=1), "08:00", "明日第一场"),
+        (today + timedelta(days=2), "09:00", "后日考试"),
+        (today + timedelta(days=3), "09:00", "第四场未来考试"),
+    ]
+    ids = {}
+    for exam_date, start, title in schedule:
+        response = client.post(
+            "/api/exam-itinerary",
+            json=exam(exam_date.isoformat(), start, 60, title=title),
+        )
+        assert response.status_code == 201
+        ids[title] = response.json()["item"]["id"]
+
+    result = client.get("/api/exam-itinerary", params={"student_id": "demo-001"}).json()
+
+    assert len(result["items"]) == 5
+    assert [item["id"] for item in result["upcoming"]] == [
+        ids["明日第一场"], ids["明日第二场"], ids["后日考试"], ids["第四场未来考试"],
+    ]

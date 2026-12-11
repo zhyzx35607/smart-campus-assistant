@@ -329,7 +329,7 @@ function saveLocalExamItinerary(student_id: string, items: ExamItineraryItem[]):
   }
 }
 
-export async function listExamItinerary(student_id: string): Promise<{ items: ExamItineraryItem[] }> {
+export async function listExamItinerary(student_id: string): Promise<{ items: ExamItineraryItem[]; upcoming?: ExamItineraryItem[] }> {
   if (isOffline) return { items: localExamItinerary(student_id) }
   const params = new URLSearchParams({ student_id })
   return read(`/api/exam-itinerary?${params}`)
