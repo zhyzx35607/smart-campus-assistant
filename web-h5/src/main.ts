@@ -181,7 +181,7 @@ app.innerHTML = `
     ).join('')}</nav>
     <section class="panel" id="chat">
       <section class="home-review" aria-labelledby="home-review-heading">
-        <div class="subheading"><h2 id="home-review-heading">考试复习计划 · 今日清单</h2><button type="button" class="secondary" data-open-study-sessions>查看复习安排</button></div>
+        <div class="subheading"><h2 id="home-review-heading">近期复习安排</h2><button type="button" class="secondary" data-open-study-sessions>查看复习安排</button></div>
         <div id="today-review-list" class="today-review-list" aria-live="polite"></div>
       </section>
       <div class="home-review"><div id="today-study-sessions" aria-live="polite"></div></div>

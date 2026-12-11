@@ -113,14 +113,17 @@ export function mountExamStudyPlanner(
       <div class="review-plan-list">${plans.length ? plans.map(renderPlan).join('') : `<p class="notice">${isOffline ? '连接后端后可保存复习计划。' : '还没有复习计划。'}</p>`}</div>`
   }
 
-  const renderToday = () => {
+  const renderHomeReview = () => {
+    const today = localToday()
+    const lastDay = addDays(today, 6)
     const tasks = plans.flatMap((plan) => plan.tasks
-      .filter((task) => task.scheduled_date === localToday())
+      .filter((task) => task.scheduled_date !== null && task.scheduled_date >= today && task.scheduled_date <= lastDay)
       .map((task) => ({ plan, task })))
+      .sort((first, second) => (first.task.scheduled_date ?? '').localeCompare(second.task.scheduled_date ?? ''))
     todayList.innerHTML = `<p id="today-review-feedback" class="notice ${homeFeedbackIsError ? 'error' : ''}" role="status">${escapeHtml(homeFeedback)}</p>${tasks.length ? tasks.map(({ plan, task }) => `<label class="today-review-task ${task.completed ? 'is-complete' : ''}">
       <input type="checkbox" data-home-review-complete="${task.id}" data-review-plan="${plan.id}" ${task.completed ? 'checked' : ''} aria-label="完成${escapeHtml(taskName(task))}">
-      <span><strong>${escapeHtml(plan.course)} · ${escapeHtml(taskName(task))}</strong><small>${escapeHtml(task.estimated_minutes)} 分钟${task.completed ? ' · 已完成' : ''}</small></span>
-    </label>`).join('') : '<p class="notice">今天没有安排复习任务。</p>'}`
+      <span><strong>${escapeHtml(plan.course)} · ${escapeHtml(taskName(task))}</strong><small>${escapeHtml(task.scheduled_date)} · ${escapeHtml(task.estimated_minutes)} 分钟${task.completed ? ' · 已完成' : ''}</small></span>
+    </label>`).join('') : '<p class="notice">未来 7 天没有安排复习任务。</p>'}`
   }
 
   const updatePlan = (plan: ExamStudyPlan, message: string) => {
@@ -129,7 +132,7 @@ export function mountExamStudyPlanner(
     else plans[index] = plan
     feedback = message
     render()
-    renderToday()
+    renderHomeReview()
   }
 
   const refresh = async () => {
@@ -139,7 +142,7 @@ export function mountExamStudyPlanner(
       courses = []
       feedback = '请连接校园助手后端后创建和保存复习计划。'
       render()
-      renderToday()
+      renderHomeReview()
       return
     }
     const [planResult, courseResult] = await Promise.allSettled([
@@ -156,7 +159,7 @@ export function mountExamStudyPlanner(
       if (planResult.status === 'fulfilled') feedback = '个人课程加载失败，请检查后端连接后重试。'
     }
     render()
-    renderToday()
+    renderHomeReview()
   }
 
   root.addEventListener('submit', async (event) => {
@@ -202,7 +205,7 @@ export function mountExamStudyPlanner(
       if (fromHome) {
         homeFeedback = message
         homeFeedbackIsError = true
-        renderToday()
+        renderHomeReview()
       } else setFeedback(message, true)
     }
   }
@@ -246,7 +249,7 @@ export function mountExamStudyPlanner(
   })
 
   render()
-  renderToday()
+  renderHomeReview()
   void refresh()
   return { refresh }
 }

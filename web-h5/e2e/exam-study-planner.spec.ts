@@ -18,7 +18,11 @@ async function createPlan(page: Page, examDate: string, chapters: string[], minu
   for (const input of await form.locator('[name="availability"]').all()) {
     await input.fill(String(minutesPerDay))
   }
+  const planCreated = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && response.url().endsWith('/api/exam-study-plans'),
+  )
   await form.getByRole('button', { name: '生成复习计划' }).click()
+  expect((await planCreated).status()).toBe(201)
   await expect(plans).toHaveCount(previousCount + 1)
 }
 
@@ -82,6 +86,8 @@ test('学生创建、完成并重排考试复习计划', async ({ page }) => {
   await expect(secondPlan).toContainText(secondExam)
   await expectDaysWithinCapacity(secondPlan)
   await expectTasksBeforeExam(secondPlan, secondExam)
+  await expect(page.locator('#today-review-list')).toContainText('积分')
+  await expect(page.locator('#today-review-list')).toContainText(localDateAfter(1))
 
   await createPlan(page, localDateAfter(2), ['综合复习，120'], 0)
   const shortfallPlan = page.locator('[data-review-plan-card]').filter({ hasText: '还有 120 分钟无法安排' })
