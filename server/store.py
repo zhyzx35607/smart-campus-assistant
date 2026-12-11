@@ -177,6 +177,31 @@ CREATE TABLE IF NOT EXISTS exam_itinerary_items (
 );
 CREATE INDEX IF NOT EXISTS exam_itinerary_student_date
     ON exam_itinerary_items(student_id, date, start, id);
+CREATE TABLE IF NOT EXISTS study_review_plans (
+    id INTEGER PRIMARY KEY,
+    student_id TEXT NOT NULL,
+    source_type TEXT NOT NULL CHECK(source_type IN ('course','coursework','exam','scheduled_exam')),
+    source_id INTEGER NOT NULL,
+    source_title TEXT NOT NULL,
+    course TEXT NOT NULL,
+    due_date TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS study_review_plan_student_due
+    ON study_review_plans(student_id, due_date, id);
+CREATE TABLE IF NOT EXISTS study_review_tasks (
+    id INTEGER PRIMARY KEY,
+    plan_id INTEGER NOT NULL REFERENCES study_review_plans(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    scheduled_date TEXT NOT NULL,
+    estimated_minutes INTEGER NOT NULL CHECK(estimated_minutes BETWEEN 1 AND 1440),
+    completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+    completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS study_review_task_plan_date
+    ON study_review_tasks(plan_id, scheduled_date, id);
+CREATE INDEX IF NOT EXISTS study_review_task_date_plan
+    ON study_review_tasks(scheduled_date, plan_id, completed, id);
 CREATE TABLE IF NOT EXISTS office_hour_slots (
     id INTEGER PRIMARY KEY,
     instructor_id TEXT NOT NULL,

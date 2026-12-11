@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
+from smart_campus_assistant import study_sessions
 from smart_campus_assistant.exam_schedule import filter_by_date
 
 from . import (
@@ -184,6 +185,36 @@ def create_app(db_path=None, provider=None):
     def exam_study_plan_create(args: ExamStudyPlanCreate):
         with store.connection(write=True) as db:
             return exam_study_plans.create_plan(db, args)
+
+    @application.get("/api/study-sessions/sources")
+    def study_session_sources(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection() as db:
+            return study_sessions.list_sources(db, student_id)
+
+    @application.get("/api/study-sessions")
+    def study_session_tasks(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        on_date: Annotated[date | None, Query(alias="date")] = None,
+    ):
+        with store.connection() as db:
+            return study_sessions.list_tasks(db, student_id, on_date)
+
+    @application.post("/api/study-sessions", status_code=201)
+    def study_session_create(args: study_sessions.PlanCreate):
+        with store.connection(write=True) as db:
+            return study_sessions.create_plan(db, args)
+
+    @application.patch("/api/study-sessions/tasks/{task_id}")
+    def study_session_task_completion(task_id: int, args: study_sessions.TaskCompletion):
+        with store.connection(write=True) as db:
+            return study_sessions.set_task_completion(db, task_id, args)
+
+    @application.patch("/api/study-sessions/tasks/{task_id}/date")
+    def study_session_task_date(task_id: int, args: study_sessions.TaskDate):
+        with store.connection(write=True) as db:
+            return study_sessions.set_task_date(db, task_id, args)
 
     @application.patch("/api/exam-study-plans/{plan_id}")
     def exam_study_plan_update(plan_id: int, args: ExamStudyPlanUpdate):

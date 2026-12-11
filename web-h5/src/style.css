@@ -60,6 +60,9 @@ nav button[aria-pressed="true"] { background: #e9efff; color: #234caf; }
 .result button { margin-top: .5rem; }
 .subheading { margin-top: 1.45rem; }
 .subheading h3 { font-size: 1rem; }
+.calendar-review-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; padding: .85rem; border: 1px solid var(--border); border-radius: .75rem; background: #f8faff; }
+.calendar-review-link h2 { margin: 0; font-size: 1rem; }
+.calendar-review-link p { margin-top: .2rem; color: var(--muted); font-size: .86rem; }
 .notice { color: var(--muted); padding-top: .6rem; }
 .error { color: #9a272c; }
 details { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem; margin-top: .9rem; }
@@ -223,6 +226,8 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   nav button span { display: block; margin-right: 0; }
   .lf-toolbar { flex-direction: column; }
   .lf-toolbar button, .lf-report-toggle button { width: 100%; }
+  .calendar-review-link { align-items: stretch; flex-direction: column; }
+  .calendar-review-link button { width: 100%; }
   .lf-details { grid-template-columns: 1fr 1fr; }
   .planner-toolbar { align-items: stretch; flex-direction: column; }
   .planner-toolbar label, .planner-toolbar button { width: 100%; }
