@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test'
 test('学生查看课表空档、保存自习并在编辑时收到课程冲突提示', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
-  page.on('request', (request) => { if (request.url().includes('study-gap-plans')) console.log('REQUEST', request.method(), request.url(), request.postData()) })
-  page.on('response', (response) => { if (response.url().includes('study-gap-plans')) console.log('RESPONSE', response.status(), response.url()) })
-  page.on('requestfailed', (request) => { if (request.url().includes('study-gap-plans')) console.log('FAILED', request.url(), request.failure()) })
 
   await page.goto('/')
   await page.locator('#student').fill('demo-001')
@@ -30,15 +27,20 @@ test('学生查看课表空档、保存自习并在编辑时收到课程冲突�
   await expect(days.locator('[data-study-date]')).toHaveCount(7)
   await expect(monday).toContainText('数据素养')
 
-  const freeSlot = monday.locator('[data-add-free-slot]').first()
-  await expect(freeSlot).toBeVisible()
+  const postClassGap = monday.locator('.study-gap-free-slot').filter({ hasText: '10:30–22:00' })
+  await expect(postClassGap).toBeVisible()
+  const freeSlot = postClassGap.locator('[data-add-free-slot]')
   const form = page.locator('#study-session-form')
   await freeSlot.click()
+  await expect(form.locator('[name="date"]')).toHaveValue('2026-12-14')
+  await expect(form.locator('[name="start"]')).toHaveValue('10:30')
+  await expect(form.locator('[name="end"]')).toHaveValue('22:00')
   await form.locator('[name="task"]').fill('完成算法习题')
   await form.getByRole('button', { name: '保存计划' }).click()
 
   const savedPlan = page.locator('[data-study-session]').filter({ hasText: '完成算法习题' })
   await expect(savedPlan).toBeVisible()
+  await expect(savedPlan.locator('time')).toHaveText('10:30–22:00')
   const planId = await savedPlan.getAttribute('data-study-session')
   expect(planId).toBeTruthy()
 
