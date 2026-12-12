@@ -35,6 +35,7 @@ export function mountGradePlanner(
   root: HTMLElement,
   studentId: () => string,
   openCourse: (course: string) => void = () => undefined,
+  onCourseChange: (course: string) => void = () => undefined,
 ): { refresh: (course?: string) => void; refreshHome: () => void } {
   let activeComponents = defaultComponents()
   let activeTarget = 86
@@ -159,6 +160,13 @@ export function mountGradePlanner(
       </article>`).join('')}</div>`
       : '<p class="grade-home-empty">还没有保存的课程成绩方案。</p>'}`
   }
+  const openHomeCourse = (event: Event) => {
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const homeCourse = target.closest<HTMLElement>('[data-home-grade-course]')
+    if (homeCourse?.dataset.homeGradeCourse) openCourse(homeCourse.dataset.homeGradeCourse)
+    else if (target.closest('[data-open-grade-planner]')) openCourse('')
+  }
 
   root.addEventListener('input', (event) => {
     const target = event.target
@@ -172,6 +180,7 @@ export function mountGradePlanner(
       const saved = course ? loadGradePlan(studentId(), course) : null
       const next = saved ?? { components: activeComponents, targetScore: activeTarget }
       renderForm(course, next.components, next.targetScore, saved ? '已从此浏览器恢复本学号的课程方案。' : '尚未保存该课程方案；请按课程大纲调整示例权重。')
+      onCourseChange(course)
     } else if (target.name === 'component-pending') {
       const score = target.closest<HTMLElement>('[data-grade-component]')?.querySelector<HTMLInputElement>('[name="component-score"]')
       if (score) score.disabled = target.checked
@@ -191,6 +200,7 @@ export function mountGradePlanner(
       message('方案已保存在此浏览器，并按当前学号与课程分别保存。')
       updateResult()
       refreshHome()
+      onCourseChange(plan.course)
     } catch (error) {
       message(error instanceof Error ? error.message : '保存成绩方案失败。', true)
     }
@@ -215,10 +225,8 @@ export function mountGradePlanner(
       } catch (error) { message(error instanceof Error ? error.message : '无法删除考核项目。', true) }
       return
     }
-    const homeCourse = target.closest<HTMLElement>('[data-home-grade-course]')
-    if (homeCourse?.dataset.homeGradeCourse) openCourse(homeCourse.dataset.homeGradeCourse)
-    else if (target.closest('[data-open-grade-planner]')) openCourse('')
   })
+  document.querySelector<HTMLElement>('#home-grade-plans')?.addEventListener('click', openHomeCourse)
   renderForm('', defaultComponents())
   refreshHome()
   return { refresh, refreshHome }

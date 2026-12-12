@@ -425,6 +425,12 @@ const classTimetable = mountClassTimetable(
 )
 const gradePlanner = mountGradePlanner(
   find('grade-planner-app'), student, (course) => void show('grade-planner', course),
+  (course) => {
+    const url = new URL(location.href)
+    if (course) url.searchParams.set('course', course)
+    else url.searchParams.delete('course')
+    history.replaceState(null, '', url)
+  },
 )
 const studySessions = mountStudySessions(find('study-sessions-app'), find('today-study-sessions'), student)
 const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course) => void show('class-calendar', course))
@@ -817,7 +823,6 @@ find('study-suggestions').addEventListener('click', (event) => {
   planner.sessions.push({ id: newId('study'), date: suggestion.date, start: suggestion.start, end: suggestion.end, title: '自习' })
   savePlanner()
   refreshPlanner()
-  renderStudySuggestions()
   status('planner-status', `已添加 ${suggestion.date} ${suggestion.start}–${suggestion.end} 自习。`)
 })
 
@@ -1163,6 +1168,19 @@ async function show(section: string, course?: string) {
     find(id).hidden = section !== id
     document.querySelector(`[data-tab="${id}"]`)!.setAttribute('aria-pressed', String(section === id))
   }
+  const url = new URL(location.href)
+  if (section === 'lost') url.searchParams.set('route', 'lost-found')
+  else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
+  else if (section === 'coursework') url.searchParams.set('route', 'coursework')
+  else if (section === 'course-files') url.searchParams.set('route', 'course-files')
+  else if (section === 'course-notes') url.searchParams.set('route', 'course-notes')
+  else if (section === 'grade-planner') url.searchParams.set('route', 'grade-planner')
+  else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
+  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary', 'grade-planner'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  if (section === 'grade-planner' && course?.trim()) url.searchParams.set('course', course.trim())
+  else url.searchParams.delete('course')
+  history.replaceState(null, '', url)
+
   if (section === 'planner' && !isOffline) await loadStudyGapPlans()
   if (section === 'class-calendar') await classTimetable.refresh(course)
   if (section === 'grade-planner') gradePlanner.refresh(course)
@@ -1197,16 +1215,6 @@ async function show(section: string, course?: string) {
       find('lf-message').innerHTML = `<p class="notice error">${text(message)}</p>`
     }
   }
-  const url = new URL(location.href)
-  if (section === 'lost') url.searchParams.set('route', 'lost-found')
-  else if (section === 'class-calendar') url.searchParams.set('route', 'class-timetable')
-  else if (section === 'coursework') url.searchParams.set('route', 'coursework')
-  else if (section === 'course-files') url.searchParams.set('route', 'course-files')
-  else if (section === 'course-notes') url.searchParams.set('route', 'course-notes')
-  else if (section === 'grade-planner') url.searchParams.set('route', 'grade-planner')
-  else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
-  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary', 'grade-planner'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
-  history.replaceState(null, '', url)
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((button) => {
@@ -1220,19 +1228,26 @@ app.addEventListener('click', (event) => {
 })
 
 find('student').addEventListener('change', () => {
+  const url = new URL(location.href)
+  const hashParams = new URLSearchParams(url.hash.slice(1))
+  hashParams.set('student_id', student())
+  url.hash = hashParams.toString()
+  history.replaceState(null, '', url)
+
   find('schedule-results').replaceChildren()
   assignmentOwner = student()
   assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
   renderAssignmentPlanner()
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
-  if (active?.dataset.tab) void show(active.dataset.tab)
+  if (active?.dataset.tab) void show(active.dataset.tab, new URLSearchParams(location.search).get('course') ?? undefined)
   else {
     void studySessions.refresh()
     void examReview.refresh()
     void coursework.refresh()
   }
 })
-const initialRoute = new URLSearchParams(location.search).get('route')
+const initialParams = new URLSearchParams(location.search)
+const initialRoute = initialParams.get('route')
 void show(
   initialRoute === 'lost-found' ? 'lost'
     : initialRoute === 'class-timetable' ? 'class-calendar'
@@ -1243,4 +1258,5 @@ void show(
         : initialRoute === 'course-notes' ? 'course-notes'
         : initialRoute === 'exam-itinerary' ? 'exam-itinerary'
           : 'chat',
+  initialRoute === 'grade-planner' ? initialParams.get('course') ?? undefined : undefined,
 )
