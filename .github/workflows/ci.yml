@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,8 @@ jobs:
           cache-dependency-path: web-h5/package-lock.json
       - run: python -m pip install -r server/requirements.txt
         working-directory: .
+      - run: python -m pip install -r scripts/requirements-course-calendar-smoke.txt
+        working-directory: .
       - run: npm ci
       - run: npm test
       - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
@@ -66,6 +69,8 @@ jobs:
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions

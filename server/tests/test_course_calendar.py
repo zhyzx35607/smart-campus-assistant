@@ -39,6 +39,7 @@ def test_demo_student_course_calendar_export_uses_term_weeks_and_adjustments(cli
     assert response.headers["content-disposition"].endswith('.ics"')
     ics = response.text
     assert "TZID:Asia/Shanghai\r\n" in ics
+    assert "X-WR-TIMEZONE:Asia/Shanghai\r\n" in ics
     assert "X-LIC-LOCATION:Asia/Shanghai\r\n" in ics
 
     events = _events(ics)
@@ -116,3 +117,54 @@ def test_saved_timetable_snapshot_takes_priority_and_applies_exceptions(client):
     assert "DTSTART;TZID=Asia/Shanghai:20261020T100000\r\n" not in ics
     assert "DTSTART;TZID=Asia/Shanghai:20261012T090000\r\n" not in ics
     assert "DTSTART;TZID=Asia/Shanghai:20261130T090000\r\n" not in ics
+
+
+def test_export_requires_per_course_weeks_and_filters_final_event_dates(client):
+    store = client.app.state.store
+    with store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
+            ("week-choice", "测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
+        )
+        db.executemany(
+            "INSERT INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (90, "week-choice", 1, "course", "每周课", "orbit-101", "09:00", "10:00", None),
+                (91, "week-choice", 3, "course", "单周课", "orbit-204", "10:00", "11:00", None),
+                (92, "week-choice", 5, "course", "指定周课", "light-201", "13:00", "14:00", None),
+            ],
+        )
+        db.execute(
+            """INSERT INTO course_schedule_adjustments
+               (id, student_id, schedule_id, action, original_date, date, reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (90, "week-choice", 90, "move", "2026-09-07", "2026-09-15", "调课"),
+        )
+
+    calendar = client.get("/api/course-calendar", params={"student_id": "week-choice"})
+    assert calendar.status_code == 200
+    assert all(course["weeks_required"] for course in calendar.json()["courses"])
+
+    missing_selection = client.post(
+        "/api/course-calendar/export",
+        json={"student_id": "week-choice"},
+    )
+    assert missing_selection.status_code == 422
+
+    response = client.post(
+        "/api/course-calendar/export",
+        json={
+            "student_id": "week-choice",
+            "export_start": "2026-09-09",
+            "export_end": "2026-09-18",
+            "week_selections": {"90": "weekly", "91": "odd", "92": [2]},
+        },
+    )
+    assert response.status_code == 200
+    ics = response.text
+    assert "DTSTART;TZID=Asia/Shanghai:20260909T100000\r\n" in ics
+    assert "DTSTART;TZID=Asia/Shanghai:20260915T090000\r\n" in ics
+    assert "DTSTART;TZID=Asia/Shanghai:20260914T090000\r\n" in ics
+    assert "DTSTART;TZID=Asia/Shanghai:20260918T130000\r\n" in ics
+    assert "DTSTART;TZID=Asia/Shanghai:20260907T090000\r\n" not in ics
+    assert "DTSTART;TZID=Asia/Shanghai:20260925T130000\r\n" not in ics

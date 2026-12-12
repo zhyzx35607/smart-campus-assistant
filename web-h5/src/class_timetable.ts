@@ -1,5 +1,5 @@
 import {
-  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, validateSemesterOptions,
+  expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
 import { exportCourseCalendar, getCourseCalendar, isOffline, listCoursework, listExamItinerary } from './api'
@@ -21,7 +21,7 @@ const storageKey = 'nebula-class-timetable-v1'
 const days = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日']
 const dayOptions = days.map((day, index) => `<option value="${index + 1}">${day}</option>`).join('')
 const labels: Record<keyof ColumnMapping, string> = {
-  course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周（可选）',
+  course: '课程', weekday: '星期', start: '开始时间', end: '结束时间', room: '教室', weeks: '教学周',
 }
 const aliases: Record<keyof ColumnMapping, string[]> = {
   course: ['course', 'coursename', 'classname', 'subject', '课程', '课程名称'],
@@ -84,23 +84,6 @@ function load(): SavedTimetable {
 export function getLocalTimetableCourses(): string[] {
   return [...new Set(load().meetings.map((meeting) => meeting.course.trim()).filter(Boolean))]
     .sort((first, second) => first.localeCompare(second, 'zh-CN'))
-}
-
-function parseWeeks(value: string): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
-  const normalized = value.trim().toLowerCase()
-  if (!normalized) return { weeks: null, parity: null }
-  if (['odd', 'odd week', 'odd weeks', '单周', '奇数周'].includes(normalized)) return { weeks: null, parity: 'odd' }
-  if (['even', 'even week', 'even weeks', '双周', '偶数周'].includes(normalized)) return { weeks: null, parity: 'even' }
-  const weeks = new Set<number>()
-  for (const part of value.split(/[;,，、]/).map((item) => item.trim()).filter(Boolean)) {
-    const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part)
-    if (!match) throw new Error('教学周请使用 1-4,6 这样的范围。')
-    const first = Number(match[1])
-    const last = Number(match[2] ?? match[1])
-    if (first < 1 || last < first || last > 52) throw new Error('教学周需在 1 到 52 之间。')
-    for (let week = first; week <= last; week += 1) weeks.add(week)
-  }
-  return { weeks: [...weeks].sort((first, second) => first - second), parity: null }
 }
 
 function readOptions(form: HTMLFormElement): SemesterOptions {
@@ -218,13 +201,23 @@ export function mountClassTimetable(
         <div id="ct-personal-export-status" role="status" aria-live="polite"></div>
       </section>
       <section class="ct-card" aria-labelledby="ct-import-title">
-        <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；教学周可留空。</p></div>
+        <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；CSV 空白教学周必须明确选择，不会默认按每周生成。</p></div>
           <a class="ct-template" download="class-timetable-template.csv">下载 CSV 模板</a></div>
         <label class="ct-file">选择课程 CSV<input id="ct-file" type="file" accept=".csv,text/csv"></label>
         <div id="ct-import-status" role="status" aria-live="polite"></div>
         <div id="ct-mapping-area" hidden>
           <h4>对应 CSV 列</h4>
           <div id="ct-mapping" class="ct-fields"></div>
+          <div id="ct-missing-weeks-fields" class="ct-fields">
+            <label>CSV 空白教学周处理<select id="ct-missing-weeks">
+              <option value="">请选择教学周安排</option>
+              <option value="weekly">每周</option>
+              <option value="odd">单周</option>
+              <option value="even">双周</option>
+              <option value="specified">指定周次</option>
+            </select></label>
+            <label id="ct-missing-weeks-value-wrap" hidden>指定周次<input id="ct-missing-weeks-value" placeholder="例如：1-8,10-16"></label>
+          </div>
           <button id="ct-import" type="button">导入并保存课表</button>
         </div>
         <form id="ct-options" class="ct-options">
@@ -250,7 +243,7 @@ export function mountClassTimetable(
       </section>
 
       <section class="ct-card" aria-labelledby="ct-classes-title">
-        <div class="ct-heading"><div><h3 id="ct-classes-title">课程（可手动添加和修改）</h3><p>教学周支持 1-8,10-16；留空表示每个教学周都上课。</p></div></div>
+        <div class="ct-heading"><div><h3 id="ct-classes-title">课程（可手动添加和修改）</h3><p>教学周必填，支持“每周”、单周/双周或 1-8,10-16 这样的指定周次。</p></div></div>
         <form id="ct-class-form" class="ct-class-form">
           <input type="hidden" name="id">
           <label>课程<input name="course" maxlength="100" required></label>
@@ -258,7 +251,7 @@ export function mountClassTimetable(
           <label>开始<input name="start" type="time" required></label>
           <label>结束<input name="end" type="time" required></label>
           <label>教室<input name="room" maxlength="100"></label>
-          <label>教学周<input name="weeks" placeholder="1-16 / odd / even"></label>
+          <label>教学周<input name="weeks" placeholder="每周 / 单周 / 双周 / 1-16" required></label>
           <div class="ct-class-actions"><button type="submit" id="ct-class-save">添加课程</button><button type="button" id="ct-class-cancel" class="ct-secondary" hidden>取消编辑</button></div>
         </form>
         <div id="ct-overlaps" role="status" aria-live="polite"></div>
@@ -530,6 +523,10 @@ export function mountClassTimetable(
         const options = headers.map((header) => `<option value="${clean(header)}" ${header === match ? 'selected' : ''}>${clean(header)}</option>`).join('')
         return `<label>${labels[key]}<select data-ct-column="${key}" ${key === 'weeks' ? '' : 'required'}>${key === 'weeks' ? '<option value="">不使用此列</option>' : ''}${options}</select></label>`
       }).join('')
+      find<HTMLSelectElement>('ct-missing-weeks').addEventListener('change', (choiceEvent) => {
+        const specified = (choiceEvent.target as HTMLSelectElement).value === 'specified'
+        find('ct-missing-weeks-value-wrap').toggleAttribute('hidden', !specified)
+      })
       find('ct-mapping-area').removeAttribute('hidden')
       escapeStatus(`已读取 ${csvRows.length - 1} 行课程，请确认列对应关系和学期设置。`)
     } catch (error) {
@@ -546,9 +543,13 @@ export function mountClassTimetable(
       for (const key of Object.keys(labels) as (keyof ColumnMapping)[]) {
         mapping[key] = root.querySelector<HTMLSelectElement>(`[data-ct-column="${key}"]`)!.value
       }
+      const missingWeeksChoice = find<HTMLSelectElement>('ct-missing-weeks').value
+      const missingWeeksValue = missingWeeksChoice === 'specified'
+        ? find<HTMLInputElement>('ct-missing-weeks-value').value
+        : ({ weekly: '每周', odd: '单周', even: '双周' }[missingWeeksChoice] ?? '')
       const options = readOptions(optionForm)
       validateSemesterOptions(options)
-      const meetings = mapTimetableRows(csvRows, mapping)
+      const meetings = mapTimetableRows(csvRows, mapping, missingWeeksValue)
       expandSemester(meetings, options)
       state.meetings = meetings
       state.options = options
@@ -630,7 +631,7 @@ export function mountClassTimetable(
       ;(classForm.elements.namedItem('start') as HTMLInputElement).value = meeting.start
       ;(classForm.elements.namedItem('end') as HTMLInputElement).value = meeting.end
       ;(classForm.elements.namedItem('room') as HTMLInputElement).value = meeting.room
-      ;(classForm.elements.namedItem('weeks') as HTMLInputElement).value = meeting.parity ?? meeting.weeks?.join(',') ?? ''
+      ;(classForm.elements.namedItem('weeks') as HTMLInputElement).value = meeting.parity ?? meeting.weeks?.join(',') ?? '每周'
       find('ct-class-save').textContent = '保存修改'
       find('ct-class-cancel').removeAttribute('hidden')
       ;(classForm.elements.namedItem('course') as HTMLInputElement).focus()

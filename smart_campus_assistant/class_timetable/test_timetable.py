@@ -23,6 +23,15 @@ class TimetableTests(unittest.TestCase):
         self.assertEqual(meetings[0].course, "Lab, A")
         self.assertEqual(meetings[0].week_parity, "odd")
         self.assertEqual(parse_week_selection("1-2;5"), (frozenset({1, 2, 5}), None))
+        self.assertEqual(parse_week_selection("Weekly"), (None, None))
+        self.assertEqual(parse_week_selection("每周"), (None, None))
+
+    def test_csv_requires_explicit_teaching_weeks(self):
+        rows = "Course,Weekday,Start,End,Room,Teaching Weeks\nMath,Monday,09:00,10:00,A-1,\n"
+        with self.assertRaisesRegex(ValueError, "Teaching weeks are required"):
+            parse_timetable_csv(rows)
+        with self.assertRaisesRegex(ValueError, "Teaching weeks are required"):
+            parse_week_selection("")
 
     def test_inclusive_semester_edges_and_week_parity_exclusions(self):
         meeting = ClassMeeting("Studio", 1, "09:00", "10:00", "A-1", week_parity="odd")
@@ -54,6 +63,7 @@ class TimetableTests(unittest.TestCase):
             CalendarEvent(date(2026, 3, 16), "09:00", "10:00", "Seminar", "West Hall"),
         ]
         ics = build_ics(events, "America/New_York")
+        self.assertIn("X-WR-TIMEZONE:America/New_York", ics)
         self.assertIn("TZID:America/New_York", ics)
         self.assertIn("DTSTART;TZID=America/New_York:20260302T090000", ics)
         self.assertIn("DTSTART;TZID=America/New_York:20260316T090000", ics)

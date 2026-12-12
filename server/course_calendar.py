@@ -2,7 +2,8 @@
 
 from datetime import timedelta
 
-from smart_campus_assistant.course_calendar_export import build_course_calendar_ics
+from smart_campus_assistant.class_timetable.timetable import build_ics
+from smart_campus_assistant.course_calendar_export import expand_course_events
 
 
 def get_course_calendar(db, student_id):
@@ -17,7 +18,9 @@ def get_course_calendar(db, student_id):
     courses = db.execute(
         """SELECT s.id, s.weekday, s.kind, s.title, s.start, s.end, s.date,
                   c.building, c.name AS classroom,
-                  COALESCE(p.teaching_weeks, '') AS teaching_weeks, p.week_parity
+                  COALESCE(p.teaching_weeks, '') AS teaching_weeks, p.week_parity,
+                  CASE WHEN p.schedule_id IS NULL AND s.date IS NULL THEN 1 ELSE 0 END
+                      AS weeks_required
            FROM schedule AS s
            JOIN classrooms AS c ON c.id = s.classroom_id
            LEFT JOIN course_week_patterns AS p ON p.schedule_id = s.id
@@ -97,13 +100,28 @@ def get_snapshot_calendar(snapshot):
     }
 
 
-def build_calendar_download(calendar, reminder_minutes):
+def build_calendar_download(calendar, reminder_minutes, export_start=None, export_end=None):
     semester = calendar["semester"]
-    return build_course_calendar_ics(
+    events = expand_course_events(
         calendar["courses"],
         semester["start"],
         semester["end"],
-        time_zone=semester["time_zone"],
-        alert_minutes=reminder_minutes,
-        adjustments=calendar["adjustments"],
+        calendar["adjustments"],
     )
+    if export_start is not None:
+        events = [event for event in events if event.date >= export_start]
+    if export_end is not None:
+        events = [event for event in events if event.date <= export_end]
+    content = build_ics(events, semester["time_zone"], "个人课表")
+    if reminder_minutes not in {0, 10, 30}:
+        raise ValueError("提醒时间仅支持不提醒、提前 10 分钟或提前 30 分钟。")
+    if reminder_minutes:
+        alarm = (
+            "BEGIN:VALARM\r\n"
+            "ACTION:DISPLAY\r\n"
+            "DESCRIPTION:上课提醒\r\n"
+            f"TRIGGER:-PT{reminder_minutes}M\r\n"
+            "END:VALARM\r\n"
+        )
+        content = content.replace("END:VEVENT\r\n", alarm + "END:VEVENT\r\n")
+    return content

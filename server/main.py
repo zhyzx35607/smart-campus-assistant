@@ -381,7 +381,38 @@ def create_app(db_path=None, provider=None):
             if calendar is None:
                 raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         try:
-            content = build_calendar_download(calendar, args.reminder_minutes)
+            courses = {str(course["id"]): course for course in calendar["courses"]}
+            invalid_ids = set(args.week_selections) - courses.keys()
+            if invalid_ids:
+                raise ValueError("周次选择中包含不属于该课表的课程。")
+            required_ids = {
+                course_id for course_id, course in courses.items() if course.get("weeks_required")
+            }
+            unnecessary_ids = set(args.week_selections) - required_ids
+            if unnecessary_ids:
+                raise ValueError("该课程已有周次设置，无需重复选择。")
+            missing_ids = required_ids - set(args.week_selections)
+            if missing_ids:
+                raise ValueError("请为每门缺少周次设置的课程选择每周、单周、双周或指定周次。")
+            for course_id, selection in args.week_selections.items():
+                course = courses[course_id]
+                if isinstance(selection, list):
+                    if len(selection) != len(set(selection)):
+                        raise ValueError("指定周次不能重复。")
+                    course["teaching_weeks"] = ",".join(str(week) for week in selection)
+                    course["week_parity"] = None
+                elif selection == "weekly":
+                    course["teaching_weeks"] = ""
+                    course["week_parity"] = None
+                else:
+                    course["teaching_weeks"] = ""
+                    course["week_parity"] = selection
+            content = build_calendar_download(
+                calendar,
+                args.reminder_minutes,
+                args.export_start,
+                args.export_end,
+            )
         except (TypeError, ValueError) as error:
             raise HTTPException(422, detail=str(error)) from error
         filename = f"course-calendar-{calendar['semester']['start']}.ics"
