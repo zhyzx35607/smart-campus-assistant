@@ -548,6 +548,7 @@ try {
     assert.ok(event.includes(`DTSTART:${await calendarUtc(dueAt)}`), `${title} 的 ICS 截止时间应按浏览器时区换算为 UTC`)
   }
   console.log('阶段 9/9：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。')
+  await clearCourseFilter('#home-course-filter')
 
   await page.locator('[data-tab="coursework"]').click()
   const dueFrom = page.locator('#coursework-due-from')
