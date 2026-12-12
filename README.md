@@ -89,7 +89,10 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 ## 检查
 
+以下命令用于快速检查。GitHub Actions 还会运行完整的模块 Ruff/pytest 检查、浏览器端到端测试，以及连接真实 API 的功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
+
 ```bash
+python -m pip install -r server/requirements-dev.txt
 python -m ruff check server
 python -m pytest -q server/tests
 npm ci && npm run typecheck
