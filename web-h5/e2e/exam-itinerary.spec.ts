@@ -149,6 +149,6 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   expect(examEvent).toBeDefined()
   expect(examEvent).toContain('DTSTART:')
   expect(examEvent).toContain('LOCATION:明理楼 305')
-  expect(examEvent).toContain('DESCRIPTION:携带学生证')
+  expect(examEvent).toContain('DESCRIPTION:数据素养\\n携带学生证')
   expect(pageErrors).toEqual([])
 })

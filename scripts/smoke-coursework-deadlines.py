@@ -599,6 +599,7 @@ try {
   assert.equal(await progress.locator('input[data-coursework-step]').nth(1).isChecked(), false, '第二步应保持未完成')
 
   await page.locator('[data-tab="chat"]').click()
+  await clearCourseFilter('#home-course-filter')
   const homeProgressCard = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   await homeProgressCard.locator('[data-coursework-progress] progress[value="50"]').waitFor({ state: 'visible' })
   assert.equal(await homeProgressCard.locator('[data-coursework-progress] [data-step-id]').nth(0).getAttribute('class'), 'is-completed', '首页应同步显示已完成步骤')
@@ -636,8 +637,10 @@ def main() -> int:
     api_port = free_port()
     web_port = free_port()
     environment = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-", dir=ROOT) as data_directory:
-        browser_store = WEB / ".playwright-cache"
+    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-") as data_directory:
+        browser_store = Path(
+            os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
+        ).resolve()
         command_environment = {
             **environment,
             "SMOKE_ROOT": str(ROOT),

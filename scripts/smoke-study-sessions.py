@@ -66,12 +66,14 @@ def run_phase(phase: str, environment: dict[str, str]) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix=".smoke-study-sessions-", dir=ROOT) as temporary:
+    with tempfile.TemporaryDirectory(prefix="smoke-study-sessions-") as temporary:
         temporary_path = Path(temporary)
         api_port, web_port = free_port(), free_port()
         api_url = f"http://127.0.0.1:{api_port}"
         web_url = f"http://127.0.0.1:{web_port}"
-        browsers = WEB / ".playwright-cache"
+        browsers = Path(
+            os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
+        ).resolve()
         environment = {
             **os.environ,
             "CAMPUS_DB_PATH": str(temporary_path / "campus.sqlite3"),
@@ -80,7 +82,11 @@ def main() -> None:
             "STUDY_SESSIONS_WEB_URL": web_url,
             "PLAYWRIGHT_BROWSERS_PATH": str(browsers),
         }
-        subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
+        has_chromium = any(browsers.glob("chromium-*/chrome-linux/chrome")) or any(
+            browsers.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
+        )
+        if not has_chromium:
+            subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
 
         api_log, web_log = temporary_path / "api.log", temporary_path / "web.log"
         api_command = [

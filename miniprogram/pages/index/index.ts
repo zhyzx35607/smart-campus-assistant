@@ -77,7 +77,7 @@ function currentStudentId(): string {
   }
 }
 
-function timetablePageUrl(route: 'class-timetable' | 'exam-itinerary'): string {
+function timetablePageUrl(route: 'class-timetable' | 'exam-itinerary' | 'grade-planner'): string {
   return `/pages/class-timetable/class-timetable?route=${route}`
     + `&api_base=${encodeURIComponent(campusApiBase())}`
     + `&student_id=${encodeURIComponent(currentStudentId())}`
@@ -315,6 +315,10 @@ Component({
 
     goToExamSchedule() {
       wx.navigateTo({ url: timetablePageUrl('exam-itinerary') })
+    },
+
+    goToGradePlanner() {
+      wx.navigateTo({ url: timetablePageUrl('grade-planner') })
     },
 
     goToPersonalCalendar() {

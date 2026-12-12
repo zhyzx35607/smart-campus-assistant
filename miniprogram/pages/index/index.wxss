@@ -514,6 +514,62 @@
   font-size: 22rpx;
 }
 
+.grade-plan-entry {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin: 0 24rpx 24rpx;
+  padding: 24rpx;
+  border: 1rpx solid #dbeafe;
+  border-radius: 20rpx;
+  background: linear-gradient(110deg, #eff6ff, #ffffff 72%);
+}
+
+.grade-plan-entry:active {
+  opacity: 0.82;
+}
+
+.grade-plan-entry-icon-wrap {
+  display: flex;
+  width: 72rpx;
+  height: 72rpx;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 20rpx;
+  background: #dbeafe;
+}
+
+.grade-plan-entry-icon {
+  font-size: 38rpx;
+}
+
+.grade-plan-entry-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.grade-plan-entry-title {
+  color: #1e3a8a;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.grade-plan-entry-desc {
+  color: #64748b;
+  font-size: 21rpx;
+}
+
+.grade-plan-entry-arrow {
+  flex-shrink: 0;
+  color: #2563eb;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
 /* ====== 个性化推荐 ====== */
 .rec-reason {
   font-size: 22rpx;

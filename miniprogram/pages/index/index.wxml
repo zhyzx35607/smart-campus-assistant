@@ -61,6 +61,18 @@
     </view>
   </view>
 
+  <!-- 课程成绩目标入口 -->
+  <view class="grade-plan-entry" bindtap="goToGradePlanner">
+    <view class="grade-plan-entry-icon-wrap">
+      <text class="grade-plan-entry-icon">🎯</text>
+    </view>
+    <view class="grade-plan-entry-copy">
+      <text class="grade-plan-entry-title">课程成绩目标</text>
+      <text class="grade-plan-entry-desc">按考核权重试算目标成绩并保存方案</text>
+    </view>
+    <text class="grade-plan-entry-arrow">开始规划 ›</text>
+  </view>
+
   <!-- 个性化推荐（基于用户兴趣标签） -->
   <view class="section" wx:if="{{personalizedRecs.length > 0}}">
     <view class="section-header">
