@@ -87,9 +87,17 @@ function parseWeekday(value: string): number {
   return /^[1-7]$/.test(normalized) ? Number(normalized) : weekdayNames[normalized] ?? 0
 }
 
-function parseWeekSelection(value: string, rowNumber: number): { weeks: number[] | null; parity: 'odd' | 'even' | null } {
-  const normalized = value.trim().toLowerCase()
-  if (!normalized) return { weeks: null, parity: null }
+type WeekSelection = { weeks: number[] | null; parity: 'odd' | 'even' | null }
+
+function parseWeekSelection(value: string, rowNumber?: number): WeekSelection {
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!normalized) {
+    const prefix = rowNumber === undefined ? '' : `第 ${rowNumber} 行`
+    throw new Error(`${prefix}缺少教学周，请选择“每周”、单周/双周或指定周次。`)
+  }
+  if (['weekly', 'every week', 'each week', 'all weeks', '每周', '每个教学周'].includes(normalized)) {
+    return { weeks: null, parity: null }
+  }
   if (['odd', 'odd week', 'odd weeks', '单周', '奇数周'].includes(normalized)) return { weeks: null, parity: 'odd' }
   if (['even', 'even week', 'even weeks', '双周', '偶数周'].includes(normalized)) return { weeks: null, parity: 'even' }
   const weeks = new Set<number>()
@@ -104,7 +112,11 @@ function parseWeekSelection(value: string, rowNumber: number): { weeks: number[]
   return { weeks: [...weeks].sort((first, second) => first - second), parity: null }
 }
 
-export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): CalendarMeeting[] {
+export function parseWeeks(value: string): WeekSelection {
+  return parseWeekSelection(value)
+}
+
+export function mapTimetableRows(rows: string[][], mapping: ColumnMapping, missingWeeks = ''): CalendarMeeting[] {
   const headers = rows[0]
   const indexes = Object.fromEntries(
     (Object.keys(mapping) as (keyof ColumnMapping)[])
@@ -124,7 +136,7 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping): Cale
     if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) throw new Error(`第 ${rowNumber} 行星期请填写 1 到 7 或有效的星期名称。`)
     if (!timeIsValid(start) || !timeIsValid(end) || start >= end) throw new Error(`第 ${rowNumber} 行需要有效时间，且结束时间晚于开始时间。`)
     if (!course) throw new Error(`第 ${rowNumber} 行缺少课程名称。`)
-    const selection = parseWeekSelection(value('weeks'), rowNumber)
+    const selection = parseWeekSelection(value('weeks') || missingWeeks, rowNumber)
     return {
       id: `meeting-${index + 1}`,
       course,
@@ -308,7 +320,7 @@ export function exportSemesterCalendar(
   validateSemesterOptions(options)
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula University//Class Calendar//EN',
-    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Class timetable',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:学期课表',
     `X-WR-TIMEZONE:${escapeIcs(options.timeZone)}`,
     ...vtimezoneLines(options),
   ]

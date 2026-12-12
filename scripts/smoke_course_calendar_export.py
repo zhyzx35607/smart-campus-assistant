@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -56,6 +57,58 @@ def properties(component: list[str]) -> dict[str, list[str]]:
         key, value = line.split(":", 1)
         result.setdefault(key, []).append(unescape_ics(value))
     return result
+
+
+def check_local_calendar(calendar_path: Path) -> None:
+    lines = unfold_ics(calendar_path.read_text(encoding="utf-8"))
+    if "TZID:Asia/Shanghai" not in lines or "X-WR-TIMEZONE:Asia/Shanghai" not in lines:
+        raise RuntimeError("本地样例 ICS 未包含 Asia/Shanghai 时区。")
+    events = [properties(item) for item in components(lines, "VEVENT")]
+    if len(events) != 58:
+        raise RuntimeError(f"本地样例应导出 58 场课程，实际为 {len(events)} 场。")
+
+    by_title: dict[str, list[dict[str, list[str]]]] = {}
+    for event in events:
+        by_title.setdefault(event["SUMMARY"][0], []).append(event)
+        if not any(key == "DTSTART;TZID=Asia/Shanghai" for key in event):
+            raise RuntimeError("本地样例课程 DTSTART 缺少 Asia/Shanghai 时区。")
+        if not any(key == "DTEND;TZID=Asia/Shanghai" for key in event):
+            raise RuntimeError("本地样例课程 DTEND 缺少 Asia/Shanghai 时区。")
+
+    expected_counts = {
+        "Introduction to Computing": 14,
+        "Calculus II": 14,
+        "Data Structures Lab": 8,
+        "Physics Seminar": 7,
+        "Academic Writing": 15,
+    }
+    if {title: len(by_title.get(title, [])) for title in expected_counts} != expected_counts:
+        raise RuntimeError("本地样例 ICS 课程数量、单双周或停课日期不符。")
+
+    def expect_event(title: str, date_value: str, start: str, end: str, location: str) -> None:
+        stamp = date_value.replace("-", "")
+        event = next(
+            (item for item in by_title.get(title, [])
+             if item.get("DTSTART;TZID=Asia/Shanghai", [""])[0].startswith(stamp + "T")),
+            None,
+        )
+        if event is None:
+            raise RuntimeError(f"本地样例缺少课程事件：{title} {date_value}")
+        if event.get("DTSTART;TZID=Asia/Shanghai") != [stamp + "T" + start.replace(":", "") + "00"]:
+            raise RuntimeError(f"本地样例 {title} {date_value} 开始时间或时区不符。")
+        if event.get("DTEND;TZID=Asia/Shanghai") != [stamp + "T" + end.replace(":", "") + "00"]:
+            raise RuntimeError(f"本地样例 {title} {date_value} 结束时间或时区不符。")
+        if event.get("LOCATION") != [location]:
+            raise RuntimeError(f"本地样例 {title} {date_value} 教室不符：{event.get('LOCATION')}")
+
+    expect_event("Introduction to Computing", "2026-09-07", "09:00", "10:30", "North Hall 204")
+    expect_event("Physics Seminar", "2026-10-01", "15:00", "16:30", "East Hall 110")
+    expect_event("Academic Writing", "2026-12-18", "09:30", "11:00", "Library 2F")
+    if any(
+        item.get("DTSTART;TZID=Asia/Shanghai", [""])[0].startswith("20261221T")
+        for item in by_title["Introduction to Computing"]
+    ):
+        raise RuntimeError("本地样例导出了学期结束日之后的课程。")
 
 
 def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
@@ -147,25 +200,28 @@ def main() -> None:
     environment = os.environ.copy()
     environment["CAMPUS_API_PORT"] = str(api_port)
     environment["CAMPUS_WEB_PORT"] = str(web_port)
-    with tempfile.TemporaryDirectory(prefix=".tmp-course-calendar-smoke-", dir=ROOT) as directory:
+    with tempfile.TemporaryDirectory(prefix="course-calendar-smoke-") as directory:
         output = Path(directory)
-        environment["PLAYWRIGHT_BROWSERS_PATH"] = str(output / "playwright-browsers")
         environment["CAMPUS_DB_PATH"] = str(output / "campus.sqlite3")
         environment["COURSE_CALENDAR_SMOKE_OUTPUT"] = str(output / "calendar.ics")
         environment["COURSE_CALENDAR_SMOKE_SCHEDULE"] = str(output / "schedule.json")
+        environment["COURSE_CALENDAR_SMOKE_LOCAL_OUTPUT"] = str(output / "local-calendar.ics")
         subprocess.run(
-            ["npx", "playwright", "install", "--only-shell", "chromium"],
-            cwd=WEB,
-            env=environment,
-            check=True,
-        )
-        subprocess.run(
-            ["npx", "playwright", "test", "e2e/course-calendar-export.spec.ts"],
+            [
+                "npx", "playwright", "test",
+                "e2e/course-calendar-export.spec.ts", "e2e/class-timetable.spec.ts",
+                "--output", str(output / "playwright-results"),
+            ],
             cwd=WEB,
             env=environment,
             check=True,
         )
         check_calendar(output / "schedule.json", output / "calendar.ics")
+        check_local_calendar(output / "local-calendar.ics")
+        if os.environ.get("COURSE_CALENDAR_SMOKE_KEEP_ICS"):
+            preserved_path = Path(tempfile.gettempdir()) / "course-calendar-smoke.ics"
+            shutil.copyfile(output / "calendar.ics", preserved_path)
+            print(f"真实下载的课表 ICS 已保留到：{preserved_path}")
 
 
 if __name__ == "__main__":

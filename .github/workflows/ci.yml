@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -66,6 +67,8 @@ jobs:
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions

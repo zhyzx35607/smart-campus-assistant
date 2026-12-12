@@ -142,7 +142,16 @@ class CourseCalendarSnapshot(Request):
 class CourseCalendarExport(Request):
     student_id: Actor
     reminder_minutes: Literal[0, 10, 30] = 0
+    export_start: Date | None = None
+    export_end: Date | None = None
+    week_selections: dict[str, Literal["weekly", "odd", "even"] | list[Annotated[int, Field(ge=1, le=52)]]] = Field(default_factory=dict)
     timetable_snapshot: CourseCalendarSnapshot | None = None
+
+    @model_validator(mode="after")
+    def valid_export_range(self):
+        if self.export_start is not None and self.export_end is not None and self.export_start > self.export_end:
+            raise ValueError("导出开始日期不能晚于结束日期。")
+        return self
 
 
 class Classrooms(Request):

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv } from './semester_calendar'
+import { expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks } from './semester_calendar'
 
 describe('semester class calendar', () => {
   it('maps CSV columns and expands selected teaching weeks within term boundaries', () => {
     const rows = parseCsv('Course Name,Day,From,To,Classroom,Teaching Weeks\nBiology,1,09:00,10:00,Science 204,"1,3"\nStudio,2,13:00,14:00,Arts 12,')
     const meetings = mapTimetableRows(rows, {
       course: 'Course Name', weekday: 'Day', start: 'From', end: 'To', room: 'Classroom', weeks: 'Teaching Weeks',
-    })
+    }, '每周')
     const events = expandSemester(meetings, {
       termStart: '2026-01-07', termEnd: '2026-01-25', teachingWeeks: 3, timeZone: 'America/New_York',
     })
@@ -34,6 +34,7 @@ describe('semester class calendar', () => {
     expect(calendar).toContain('DTSTART;TZID=America/New_York:20260105T090000')
     expect(calendar).toContain('DTEND;TZID=America/New_York:20260105T103000')
     expect(calendar).toContain('SUMMARY:Biology')
+    expect(calendar).toContain('X-WR-CALNAME:学期课表')
     expect(calendar).toContain('LOCATION:Science 204')
     expect(calendar).toContain('X-WR-TIMEZONE:America/New_York')
   })
@@ -50,11 +51,29 @@ describe('semester class calendar', () => {
     expect(events.map(({ week, date }) => [week, date])).toEqual([[2, '2026-01-13'], [4, '2026-01-27']])
   })
 
+  it('requires an explicit selection for blank teaching weeks', () => {
+    const rows = parseCsv('Course,Day,From,To,Room,Weeks\nBiology,1,09:00,10:00,Science 204,')
+    const mapping = {
+      course: 'Course', weekday: 'Day', start: 'From', end: 'To', room: 'Room', weeks: 'Weeks',
+    }
+
+    expect(() => mapTimetableRows(rows, mapping)).toThrow('第 2 行缺少教学周')
+    expect(mapTimetableRows(rows, mapping, '每周').map(({ weeks, parity }) => [weeks, parity])).toEqual([[null, null]])
+  })
+
+  it('parses explicit weekly, odd/even, and specified-week selections', () => {
+    expect(parseWeeks('每周')).toEqual({ weeks: null, parity: null })
+    expect(parseWeeks('单周')).toEqual({ weeks: null, parity: 'odd' })
+    expect(parseWeeks('双周')).toEqual({ weeks: null, parity: 'even' })
+    expect(parseWeeks('1-3,5')).toEqual({ weeks: [1, 2, 3, 5], parity: null })
+    expect(() => parseWeeks('')).toThrow('缺少教学周')
+  })
+
   it('imports the original semester sample with named weekdays and odd/even weeks', async () => {
     const source = await readFile(resolve(process.cwd(), '../smart_campus_assistant/class_timetable/sample_timetable.csv'), 'utf8')
     const meetings = mapTimetableRows(parseCsv(source), {
       course: 'Course', weekday: 'Weekday', start: 'Start', end: 'End', room: 'Room', weeks: 'Teaching Weeks',
-    })
+    }, '每周')
     const events = expandSemester(meetings, {
       termStart: '2026-09-07', termEnd: '2026-12-18', teachingWeeks: 16, timeZone: 'Asia/Shanghai',
     })
