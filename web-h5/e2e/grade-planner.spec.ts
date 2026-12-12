@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test'
+
+test('真实课程成绩目标可试算、保存恢复并区分未出分和零分', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+
+  await page.goto('/?route=class-timetable#student_id=demo-001')
+  const openGradePlan = page.locator('[data-ct-grade-plan="数据素养"]')
+  await expect(openGradePlan).toBeVisible()
+  await openGradePlan.click()
+
+  const panel = page.locator('#grade-planner-app')
+  const form = panel.locator('#grade-plan-form')
+  await expect(panel).toBeVisible()
+  const components = form.locator('[data-grade-component]')
+  await expect(components).toHaveCount(2)
+
+  const coursework = components.nth(0)
+  const finalExam = components.nth(1)
+  await coursework.locator('[name="component-name"]').fill('平时分')
+  await coursework.locator('[name="component-weight"]').fill('40')
+  await coursework.locator('[name="component-pending"]').uncheck()
+  await expect(panel.locator('[data-grade-status]')).toContainText('请勾选“未出分”或输入成绩')
+  await coursework.locator('[name="component-score"]').fill('80')
+  await finalExam.locator('[name="component-name"]').fill('期末考试')
+  await finalExam.locator('[name="component-weight"]').fill('60')
+  await expect(finalExam.locator('[name="component-pending"]')).toBeChecked()
+
+  const target = form.locator('[name="target-score"]')
+  await target.fill('32')
+  await expect(panel.locator('[data-grade-status]')).toContainText('已达到')
+  await target.fill('86')
+  await expect(panel.locator('[data-grade-status]')).toContainText('仍可达到')
+  await expect(panel.locator('[data-grade-needed-average]')).toContainText('90')
+  await expect(panel.locator('[data-grade-contribution="平时分"]')).toContainText('32')
+  await expect(panel.locator('[data-grade-contribution="期末考试"]')).toContainText('未出分')
+  await form.getByRole('button', { name: '保存方案' }).click()
+  await expect(panel.locator('[data-grade-saved]')).toContainText('已保存在此浏览器')
+
+  await page.locator('nav [data-tab="chat"]').click()
+  const homePlan = page.locator('#home-grade-plans [data-home-grade-plan]')
+    .filter({ hasText: '数据素养' })
+  await expect(homePlan).toContainText('90')
+  await page.locator('#home-grade-plans [data-open-grade-planner]').click()
+  await expect(page.locator('#grade-planner-app [name="course-name"]')).toHaveValue('')
+
+  await page.reload()
+  await page.locator('[data-ct-grade-plan="数据素养"]').click()
+  const restoredForm = page.locator('#grade-planner-app #grade-plan-form')
+  await expect(restoredForm.locator('[name="target-score"]')).toHaveValue('86')
+  await expect(restoredForm.locator('[data-grade-component]').nth(0).locator('[name="component-score"]'))
+    .toHaveValue('80')
+  await expect(page.locator('[data-grade-needed-average]')).toContainText('90')
+  await expect(page.locator('[data-grade-contribution="期末考试"]')).toContainText('未出分')
+
+  await restoredForm.locator('[name="target-score"]').fill('100')
+  await expect(page.locator('[data-grade-status]')).toContainText('无法达到')
+
+  const restoredFinalExam = restoredForm.locator('[data-grade-component]').nth(1)
+  await restoredFinalExam.locator('[name="component-pending"]').uncheck()
+  await restoredFinalExam.locator('[name="component-score"]').fill('0')
+  await expect(page.locator('[data-grade-contribution="期末考试"]')).toContainText('0')
+  await expect(page.locator('[data-grade-contribution="期末考试"]')).not.toContainText('未出分')
+  await expect(page.locator('[data-grade-status]')).toContainText('无法达到')
+  expect(pageErrors).toEqual([])
+})

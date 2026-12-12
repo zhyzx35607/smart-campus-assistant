@@ -186,6 +186,7 @@ export function mountClassTimetable(
   root: HTMLElement,
   openCourseFiles: (course: string) => void = () => undefined,
   openCourseNotes: (course: string) => void = () => undefined,
+  openGradePlan: (course: string) => void = () => undefined,
 ): { refresh: (course?: string) => Promise<void> } {
   const state = load()
   let csvRows: string[][] = []
@@ -317,7 +318,7 @@ export function mountClassTimetable(
     const courseTarget = find('ct-personal-courses')
     courseTarget.innerHTML = calendar?.courses.length ? `<div class="ct-source-course-list">${calendar.courses.map((course) => {
       const room = [course.building, course.classroom].filter(Boolean).join(' ')
-      return `<article class="ct-source-course" data-ct-course-name="${clean(course.title)}" tabindex="-1"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span><div class="ct-source-course-actions"><button type="button" class="ct-secondary" data-ct-course-files="${clean(course.title)}">课程资料</button><button type="button" class="ct-secondary" data-course-notes-for="${clean(course.title)}">课程笔记</button></div></article>`
+      return `<article class="ct-source-course" data-ct-course-name="${clean(course.title)}" tabindex="-1"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span><div class="ct-source-course-actions"><button type="button" class="ct-secondary" data-ct-course-files="${clean(course.title)}">课程资料</button><button type="button" class="ct-secondary" data-course-notes-for="${clean(course.title)}">课程笔记</button><button type="button" class="ct-secondary" data-ct-grade-plan="${clean(course.title)}">成绩目标</button></div></article>`
     }).join('')}</div>` : `<p class="ct-muted">${calendar ? '当前学期没有可导出的课程。' : '当前没有可显示的个人课表。'}</p>`
     const adjustmentTarget = find('ct-personal-adjustments')
     adjustmentTarget.innerHTML = calendar?.adjustments.length
@@ -651,7 +652,13 @@ export function mountClassTimetable(
     }
     const filesButton = target.closest<HTMLButtonElement>('[data-ct-course-files]')
     const filesCourse = filesButton?.dataset.ctCourseFiles?.trim()
-    if (filesCourse) openCourseFiles(filesCourse)
+    if (filesCourse) {
+      openCourseFiles(filesCourse)
+      return
+    }
+    const gradeButton = target.closest<HTMLButtonElement>('[data-ct-grade-plan]')
+    const gradeCourse = gradeButton?.dataset.ctGradePlan?.trim()
+    if (gradeCourse) openGradePlan(gradeCourse)
   })
 
   find<HTMLFormElement>('ct-exclusion-form').addEventListener('submit', (event) => {

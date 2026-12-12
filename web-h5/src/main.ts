@@ -14,6 +14,7 @@ import { mountCourseworkDeadlines } from './coursework_deadlines'
 import { mountCourseFiles } from './course_files'
 import { mountCourseNotes } from './course_notes'
 import { mountStudySessions } from './study_sessions'
+import { mountGradePlanner } from './grade_planner_ui'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDateTime,
@@ -36,6 +37,7 @@ const tabs = [
   ['coursework', '课程作业', '✓'],
   ['course-files', '课程资料', '▤'],
   ['course-notes', '课程笔记', '▤'],
+  ['grade-planner', '成绩目标', '▣'],
   ['assignments', '事项日程', '◷'],
   ['class-calendar', '我的课表', '▣'],
   ['classrooms', '空教室', '▦'],
@@ -189,6 +191,7 @@ app.innerHTML = `
       <div class="home-review"><div id="today-study-sessions" aria-live="polite"></div></div>
       <section class="home-coursework" id="home-coursework" aria-label="课程作业截止事项"></section>
       <section class="home-exams" id="home-exams" aria-label="最近考试"></section>
+      <section id="home-grade-plans" class="home-grade-plans" aria-label="课程成绩目标"></section>
       <h2>校园问答</h2>
       <div class="prompts" aria-label="示例问题">
         <button type="button" data-prompt="图书馆可以借几本书？">图书借阅</button>
@@ -283,6 +286,9 @@ app.innerHTML = `
     </section>
     <section class="panel" id="course-notes" hidden>
       <div id="course-notes-app"></div>
+    </section>
+    <section class="panel" id="grade-planner" hidden>
+      <div id="grade-planner-app"></div>
     </section>
     <section class="panel" id="assignments" hidden>
       <h2>综合事项日程</h2>
@@ -415,6 +421,10 @@ const classTimetable = mountClassTimetable(
   find('class-calendar'),
   (course) => void show('course-files', course),
   (course) => void show('course-notes', course),
+  (course) => void show('grade-planner', course),
+)
+const gradePlanner = mountGradePlanner(
+  find('grade-planner-app'), student, (course) => void show('grade-planner', course),
 )
 const studySessions = mountStudySessions(find('study-sessions-app'), find('today-study-sessions'), student)
 const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course) => void show('class-calendar', course))
@@ -1155,8 +1165,10 @@ async function show(section: string, course?: string) {
   }
   if (section === 'planner' && !isOffline) await loadStudyGapPlans()
   if (section === 'class-calendar') await classTimetable.refresh(course)
+  if (section === 'grade-planner') gradePlanner.refresh(course)
   if (section === 'booking') await bookings()
   if (section === 'chat' || section === 'coursework') await coursework.refresh()
+  if (section === 'chat') gradePlanner.refreshHome()
   if (section === 'chat' || section === 'study-sessions') await studySessions.refresh()
   if (section === 'course-files') await courseFiles.refresh(course)
   if (section === 'course-notes') await courseNotes.refresh(course)
@@ -1191,8 +1203,9 @@ async function show(section: string, course?: string) {
   else if (section === 'coursework') url.searchParams.set('route', 'coursework')
   else if (section === 'course-files') url.searchParams.set('route', 'course-files')
   else if (section === 'course-notes') url.searchParams.set('route', 'course-notes')
+  else if (section === 'grade-planner') url.searchParams.set('route', 'grade-planner')
   else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
-  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary', 'grade-planner'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   history.replaceState(null, '', url)
 }
 
@@ -1223,6 +1236,7 @@ const initialRoute = new URLSearchParams(location.search).get('route')
 void show(
   initialRoute === 'lost-found' ? 'lost'
     : initialRoute === 'class-timetable' ? 'class-calendar'
+      : initialRoute === 'grade-planner' ? 'grade-planner'
       : initialRoute === 'study-sessions' ? 'study-sessions'
       : initialRoute === 'coursework' ? 'coursework'
         : initialRoute === 'course-files' ? 'course-files'
