@@ -62,9 +62,11 @@ _DAY_NAMES = {
 
 
 def parse_week_selection(value: str) -> tuple[frozenset[int] | None, str | None]:
-    """Parse blank, numeric ranges (``1-4;7``), or alternating ``odd``/``even``."""
+    """Parse explicit weekly, numeric-range, or alternating-week selections."""
     value = value.strip().casefold()
     if not value:
+        raise ValueError("Teaching weeks are required; use weekly, odd/even, or week numbers.")
+    if value in {"weekly", "every week", "each week", "all weeks", "每周"}:
         return None, None
     if value in {"odd", "even"}:
         return None, value

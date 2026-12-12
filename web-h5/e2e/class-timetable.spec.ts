@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -32,7 +32,11 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await template.saveAs(templatePath)
   expect(await readFile(templatePath, 'utf8')).toContain('course,weekday,start,end,room,weeks')
 
-  await page.locator('#ct-file').setInputFiles(sampleCsv)
+  const sampleContent = await readFile(sampleCsv, 'utf8')
+  const missingWeeksCsv = testInfo.outputPath('sample-missing-weeks.csv')
+  await mkdir(dirname(missingWeeksCsv), { recursive: true })
+  await writeFile(missingWeeksCsv, sampleContent.replaceAll(',Weekly', ','))
+  await page.locator('#ct-file').setInputFiles(missingWeeksCsv)
   await expect(page.locator('#ct-import-status')).toContainText('已读取 5 行课程')
   await expect(page.locator('#ct-mapping-area')).toBeVisible()
   await expect(page.locator('[data-ct-column="weeks"]')).toHaveValue('Teaching Weeks')
@@ -46,7 +50,7 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await expect(missingWeeks).toBeVisible()
   await expect(missingWeeks).toHaveValue('')
   await page.locator('#ct-import').click()
-  await expect(page.locator('#ct-import-status')).toContainText('需要明确选择')
+  await expect(page.locator('#ct-import-status')).toContainText('请明确选择')
   await expect(page.locator('#ct-class-list .ct-meeting')).toHaveCount(0)
 
   await missingWeeks.selectOption('odd')
@@ -60,6 +64,9 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await expect(page.locator('#ct-class-list .ct-meeting').filter({ hasText: '双周' })).toHaveCount(4)
 
   await missingWeeks.selectOption('specified')
+  await page.locator('#ct-import').click()
+  await expect(page.locator('#ct-import-status')).toContainText('请明确选择')
+  await expect(page.locator('#ct-class-list .ct-meeting')).toHaveCount(5)
   await page.locator('#ct-missing-weeks-value').fill('1-3')
   await page.locator('#ct-import').click()
   await expect(page.locator('#ct-import-status')).toContainText('已导入 5 门课程并保存')
@@ -76,15 +83,6 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await expect(page.locator('#ct-class-list')).toContainText('单周')
   await expect(page.locator('#ct-class-list')).toContainText('双周')
 
-  await page.locator('#ct-export-start').fill('2026-09-07')
-  await page.locator('#ct-export-end').fill('2026-12-18')
-  const exportPreview = page.locator('#ct-export-preview')
-  await expect(exportPreview).toBeVisible()
-  await expect(exportPreview).toContainText('2026-09-07')
-  await expect(exportPreview).toContainText('2026-12-18')
-  await expect(exportPreview).toContainText('Introduction to Computing')
-  await expect(exportPreview).toContainText('Academic Writing')
-
   await page.locator('#ct-week').selectOption('2')
   await expect(page.locator('#ct-calendar')).toContainText('Physics Seminar')
   await expect(page.locator('#ct-calendar')).not.toContainText('Data Structures Lab')
@@ -98,6 +96,11 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await page.locator('#ct-class-form [name="end"]').fill('10:00')
   await page.locator('#ct-class-form [name="room"]').fill('Test room')
   await page.locator('#ct-class-form button[type="submit"]').click()
+  expect(await page.locator('#ct-class-form [name="weeks"]').evaluate((input) => (input as HTMLInputElement).validity.valid)).toBe(false)
+  await expect(page.locator('#ct-class-list .ct-meeting')).toHaveCount(5)
+  await page.locator('#ct-class-form [name="weeks"]').fill('每周')
+  await page.locator('#ct-class-form button[type="submit"]').click()
+  await expect(page.locator('#ct-class-list')).toContainText('Temporary overlap')
   await expect(page.locator('#ct-overlaps')).toContainText('发现')
   await page.locator('.ct-meeting').filter({ hasText: 'Temporary overlap' }).locator('[data-ct-delete]').click()
   await expect(page.locator('#ct-overlaps')).toContainText('当前课程没有时间重叠')

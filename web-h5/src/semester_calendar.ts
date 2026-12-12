@@ -93,7 +93,7 @@ function parseWeekSelection(value: string, rowNumber?: number): WeekSelection {
   const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ')
   if (!normalized) {
     const prefix = rowNumber === undefined ? '' : `第 ${rowNumber} 行`
-    throw new Error(`${prefix}缺少教学周，请选择“每周”、单周/双周或指定周次。`)
+    throw new Error(`${prefix}缺少教学周，请明确选择“每周”、单周/双周或指定周次。`)
   }
   if (['weekly', 'every week', 'each week', 'all weeks', '每周', '每个教学周'].includes(normalized)) {
     return { weeks: null, parity: null }

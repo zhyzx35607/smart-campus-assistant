@@ -60,6 +60,8 @@ jobs:
           cache-dependency-path: web-h5/package-lock.json
       - run: python -m pip install -r server/requirements.txt
         working-directory: .
+      - run: python -m pip install -r scripts/requirements-course-calendar-smoke.txt
+        working-directory: .
       - run: npm ci
       - run: npm test
       - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium

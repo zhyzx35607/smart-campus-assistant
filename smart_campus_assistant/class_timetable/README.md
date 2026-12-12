@@ -2,7 +2,7 @@
 
 The module imports a CSV, expands it to actual semester dates, flags dated overlaps, and writes an ICS calendar with local wall times and an IANA timezone definition.
 
-The required CSV columns are `Course`, `Weekday`, `Start`, `End`, and `Room`. `Teaching Weeks` is optional: leave it blank for every week, use ranges such as `1-4;7`, or use `Odd` / `Even` for alternating weeks. Week 1 is the Monday-to-Sunday week containing the semester start date. Semester boundaries and excluded dates are inclusive.
+Each CSV course row must explicitly select `Weekly` (or `每周`), a range such as `1-4;7`, or `Odd` / `Even` for alternating weeks; an empty selection is an error and never defaults to every week. Week 1 is the Monday-to-Sunday week containing the semester start date. Semester boundaries and excluded dates are inclusive.
 
 Run the included semester example with:
 

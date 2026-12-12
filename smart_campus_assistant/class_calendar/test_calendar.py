@@ -27,6 +27,13 @@ class ClassCalendarTests(unittest.TestCase):
         self.assertEqual(meetings[0].course, "Lab, A")
         self.assertEqual(meetings[0].teaching_weeks, frozenset({1, 3, 4}))
 
+    def test_csv_requires_explicit_teaching_weeks_and_accepts_weekly(self):
+        row = "Course,Weekday,Start,End,Room,teaching_weeks\nMath,1,09:00,10:00,A-1,\n"
+        with self.assertRaisesRegex(ValueError, "teaching weeks are required"):
+            parse_timetable_csv(row)
+        weekly = parse_timetable_csv(row.replace(",\n", ",Weekly\n"))
+        self.assertIsNone(weekly[0].teaching_weeks)
+
     def test_monday_after_midweek_start_is_week_two_and_skips_apply(self):
         meeting = ClassMeeting("Seminar", 1, "09:00", "10:00", "A-101")
         events = expand_timetable(

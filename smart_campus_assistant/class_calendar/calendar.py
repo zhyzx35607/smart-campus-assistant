@@ -60,6 +60,10 @@ def _parse_date(value: date | str, label: str) -> date:
 def _parse_weeks(value: str, row_number: int) -> frozenset[int] | None:
     value = value.strip()
     if not value:
+        raise ValueError(
+            f"Row {row_number}: teaching weeks are required; use Weekly, Odd, Even, or week numbers."
+        )
+    if value.casefold() in {"weekly", "every week", "each week", "all weeks", "每周"}:
         return None
 
     weeks: set[int] = set()
@@ -77,7 +81,7 @@ def _parse_weeks(value: str, row_number: int) -> frozenset[int] | None:
 
 
 def parse_teaching_weeks(value: str) -> frozenset[int] | None:
-    """Parse a week selection such as `1-4;7`, or return None for all weeks."""
+    """Parse an explicit week selection, including `Weekly` for all weeks."""
     return _parse_weeks(value, 0)
 
 
@@ -89,7 +93,7 @@ def parse_timetable_csv(
 
     `columns` maps semantic names such as `course` or `weekday` to the exact
     CSV header chosen in the importer's column-mapping controls. The optional
-    `teaching_weeks` field accepts values such as `1-4;7`.
+    `teaching_weeks` field accepts `Weekly`, `Odd`, `Even`, or values such as `1-4;7`.
     """
     selected_columns = {**_DEFAULT_COLUMNS, **(columns or {})}
     required = {"course", "weekday", "start", "end", "room"}

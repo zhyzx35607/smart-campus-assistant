@@ -19,7 +19,7 @@ def main() -> None:
     parser.add_argument("--term-start", required=True, help="First inclusive term date, YYYY-MM-DD")
     parser.add_argument("--term-end", required=True, help="Last inclusive term date, YYYY-MM-DD")
     parser.add_argument("--timezone", required=True, help="IANA timezone, such as Asia/Shanghai")
-    parser.add_argument("--weeks", help="Selected teaching weeks, such as 1-8;10-12. Omit for all weeks.")
+    parser.add_argument("--weeks", help="Optional global filter, such as 1-8;10-12; CSV rows still require an explicit selection.")
     parser.add_argument("--skip-date", action="append", default=[], help="Class date to exclude. Repeat as needed.")
     parser.add_argument("--output", type=Path, default=Path("class-calendar.ics"), help="ICS output path")
     parser.add_argument("--course-column", default="course")
