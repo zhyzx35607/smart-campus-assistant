@@ -63,6 +63,7 @@ class TimetableTests(unittest.TestCase):
             CalendarEvent(date(2026, 3, 16), "09:00", "10:00", "Seminar", "West Hall"),
         ]
         ics = build_ics(events, "America/New_York")
+        self.assertIn("X-WR-TIMEZONE:America/New_York", ics)
         self.assertIn("TZID:America/New_York", ics)
         self.assertIn("DTSTART;TZID=America/New_York:20260302T090000", ics)
         self.assertIn("DTSTART;TZID=America/New_York:20260316T090000", ics)

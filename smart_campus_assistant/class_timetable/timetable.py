@@ -291,7 +291,8 @@ def build_ics(
     now = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nebula University//Class Timetable//EN",
-        "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{_escape(calendar_name)}", "BEGIN:VTIMEZONE",
+        "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{_escape(calendar_name)}",
+        f"X-WR-TIMEZONE:{_escape(time_zone)}", "BEGIN:VTIMEZONE",
         f"TZID:{_escape(time_zone)}", f"X-LIC-LOCATION:{_escape(time_zone)}",
     ]
     if changes:

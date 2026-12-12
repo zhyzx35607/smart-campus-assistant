@@ -41,6 +41,12 @@ def event_start(event) -> datetime:
     return value
 
 
+def dated(by_title: dict[str, list], title: str, date_value: str):
+    expected_date = date.fromisoformat(date_value)
+    return next((item for item in by_title.get(title, [])
+                 if event_start(item).date() == expected_date), None)
+
+
 def expect_event_timezone(event) -> None:
     for property_name in ("DTSTART", "DTEND"):
         value = event.get(property_name)
@@ -77,13 +83,8 @@ def check_local_calendar(calendar_path: Path) -> None:
     if {title: len(by_title.get(title, [])) for title in expected_counts} != expected_counts:
         raise RuntimeError("本地样例 ICS 课程数量、单双周或停课日期不符。")
 
-    def dated(title: str, date_value: str):
-        expected_date = date.fromisoformat(date_value)
-        return next((item for item in by_title.get(title, [])
-                     if event_start(item).date() == expected_date), None)
-
     def expect_event(title: str, date_value: str, start: str, end: str, location: str) -> None:
-        event = dated(title, date_value)
+        event = dated(by_title, title, date_value)
         if event is None:
             raise RuntimeError(f"本地样例缺少课程事件：{title} {date_value}")
         if event_start(event).strftime("%H:%M") != start:
@@ -115,6 +116,10 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
     events = calendar.walk("VEVENT")
     if len(events) != 39:
         raise RuntimeError(f"学期事件应为 39 场，实际为 {len(events)} 场。")
+    term_start = date.fromisoformat(term["start"])
+    term_end = date.fromisoformat(term["end"])
+    if any(not term_start <= event_start(event).date() <= term_end for event in events):
+        raise RuntimeError("ICS 包含导出学期范围以外的课程事件。")
     alarms = [alarm for event in events for alarm in event.walk("VALARM")]
     if len(alarms) != len(events):
         raise RuntimeError(f"应为每场课程设置一次提醒，实际提醒数为 {len(alarms)}。")
@@ -126,11 +131,11 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
         expect_event_timezone(event)
 
     expected_counts = {"数据素养": 15, "星图设计": 8, "协作写作": 8, "数字叙事": 8}
-    if {title: len(by_title.get(title, [])) for title in expected_counts} != expected_counts:
+    if {title: len(items) for title, items in by_title.items()} != expected_counts:
         raise RuntimeError("课程事件数量与演示课表中的单双周、指定周次或停课记录不符。")
 
     def expect_event(title: str, date_value: str, start: str, end: str, location: str) -> None:
-        event = dated(title, date_value)
+        event = dated(by_title, title, date_value)
         if event is None:
             raise RuntimeError(f"缺少课程事件：{title} {date_value}")
         if event_start(event).strftime("%H:%M") != start:
@@ -145,7 +150,7 @@ def check_calendar(schedule_path: Path, calendar_path: Path) -> None:
     expect_event("数字叙事", "2026-09-15", "13:00", "14:30", "晨光教学楼 302")
     expect_event("协作写作", "2026-10-02", "10:00", "11:30", "晨光教学楼 201")
     expect_event("数据素养", "2026-10-06", "09:00", "10:30", "星轨教学楼 101")
-    if dated("数据素养", "2026-10-05") or dated("数据素养", "2026-11-02"):
+    if dated(by_title, "数据素养", "2026-10-05") or dated(by_title, "数据素养", "2026-11-02"):
         raise RuntimeError("ICS 未正确应用 10 月调课或 11 月停课记录。")
 
     def teaching_week(event) -> int:

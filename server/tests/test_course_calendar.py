@@ -39,6 +39,7 @@ def test_demo_student_course_calendar_export_uses_term_weeks_and_adjustments(cli
     assert response.headers["content-disposition"].endswith('.ics"')
     ics = response.text
     assert "TZID:Asia/Shanghai\r\n" in ics
+    assert "X-WR-TIMEZONE:Asia/Shanghai\r\n" in ics
     assert "X-LIC-LOCATION:Asia/Shanghai\r\n" in ics
 
     events = _events(ics)
