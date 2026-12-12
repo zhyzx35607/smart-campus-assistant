@@ -1,9 +1,5 @@
 App<IAppOption>({
   onLaunch() {
-    wx.login({
-      success: res => { console.log(res.code) }
-    })
-
     // 从本地存储恢复用户兴趣标签
     try {
       const savedTags = wx.getStorageSync('userInterestTags')

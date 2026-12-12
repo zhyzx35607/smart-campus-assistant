@@ -1,10 +1,10 @@
 # 星云大学校园助手
 
-星云大学校园助手是面向虚构校园场景的开源服务平台，包含浏览器端演示、小程序和可选的 FastAPI 服务。示例中的课程、学生和校园记录均为虚构数据。浏览器端默认使用本地演示数据，无需登录或模型密钥即可体验。
+星云大学校园助手是面向虚构校园场景的开源示例项目，提供浏览器端校园问答与学习管理、小程序界面，以及可选的 FastAPI 服务。示例中的课程、学生和校园记录均为虚构数据；浏览器端默认离线运行，无需登录、启动后端或配置模型密钥即可体验。
 
 [在线浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [作业计划文档](smart_campus_assistant/assignment_planner/README.md) · [英文版说明](README.en.md)
 
-## 功能
+## 功能亮点
 
 - 查询校园政策，查看课程与考试安排、空教室和研讨间。
 - 在课程作业看板集中查看各课程作业，按截止时间筛选，调整优先级和完成状态。
@@ -15,23 +15,35 @@
 - 按课程归档本地讲义、作业附件和复习资料，添加资料类型及备注，并将资料关联到作业。
 - 使用微信小程序浏览示例信息，或连接可选的校园 API。
 
-## 快速开始
+## 安装与一键运行
 
-浏览器演示无需登录、后端服务或模型密钥。在线体验可直接打开[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/)。本地运行前端时，在仓库根目录执行：
+### 浏览器离线演示
+
+准备 Node.js 和 npm。在仓库根目录执行下面这条命令，即可安装前端依赖并启动演示：
 
 ```bash
-cd web-h5
-npm ci && npm run dev
+cd web-h5 && npm ci && npm run dev
 ```
 
-随后打开终端显示的本地网址。若要启动 API，请使用 Python 3.12 和启用 FTS5 的 SQLite，在仓库根目录执行：
+打开终端显示的本地网址即可使用；在线体验也可直接打开[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/)。此模式使用浏览器本地演示数据。
+
+### 可选 API 服务
+
+课堂笔记等需持久化到服务端的功能需要连接 API。使用 Python 3.12 和启用 FTS5 的 SQLite，在仓库根目录启动 API：
 
 ```bash
 python -m pip install -r server/requirements-dev.txt
 python -m uvicorn server.main:app --reload
 ```
 
-需要连接本地 API 时，在另一个终端运行 `cd web-h5` 后执行 `VITE_API_BASE_URL=http://localhost:8000 npm run dev`。API 文档地址为 `http://localhost:8000/docs`。也可使用 `docker compose up --build -d` 启动 API，结束后运行 `docker compose down --remove-orphans`。
+在另一个终端启动连接该 API 的前端：
+
+```bash
+cd web-h5
+VITE_API_BASE_URL=http://localhost:8000 npm run dev
+```
+
+API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运行 `docker compose up --build -d`，一键启动 API 服务（不包含前端）；结束后运行 `docker compose down --remove-orphans`。
 
 ## 使用作业看板
 
@@ -89,7 +101,10 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 ## 检查
 
+以下命令用于快速检查。GitHub Actions 还会运行完整的模块 Ruff/pytest 检查、浏览器端到端测试，以及连接真实 API 的功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
+
 ```bash
+python -m pip install -r server/requirements-dev.txt
 python -m ruff check server
 python -m pytest -q server/tests
 npm ci && npm run typecheck

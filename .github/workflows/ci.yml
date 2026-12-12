@@ -43,7 +43,7 @@ jobs:
       - run: npm run typecheck
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web-h5
@@ -61,7 +61,8 @@ jobs:
         working-directory: .
       - run: npm ci
       - run: npm test
-      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
