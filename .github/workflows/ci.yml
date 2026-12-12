@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +22,7 @@ jobs:
       - run: python -m pip install -r server/requirements-dev.txt
       - run: python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/exam_schedule smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner smart_campus_assistant/assignment_board smart_campus_assistant/course_notes
       - run: python -m pytest -q server/tests
+      - run: python -m pytest -q server/tests/test_study_gap_plans.py
       - run: python -m pytest -q tests/test_textbook_exchange.py
       - run: python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
       - run: python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
@@ -43,7 +43,7 @@ jobs:
       - run: npm run typecheck
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web-h5
@@ -61,7 +61,8 @@ jobs:
         working-directory: .
       - run: npm ci
       - run: npm test
-      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
