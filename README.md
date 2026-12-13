@@ -45,6 +45,35 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运行 `docker compose up --build -d`，一键启动 API 服务（不包含前端）；结束后运行 `docker compose down --remove-orphans`。
 
+### 冷环境启动与课程页面实跑
+
+在新克隆的仓库中，准备 Python 3.12、Node.js 22 和 npm，并使用 Bash（macOS、Linux 或 WSL）。在第一个终端的仓库根目录安装并启动 API；首次启动会在 `.campus-data/` 创建 SQLite 数据库：
+
+```bash
+python -m pip install -r server/requirements.txt
+CAMPUS_DB_PATH=.campus-data/campus.sqlite3 CAMPUS_CORS_ORIGINS=http://127.0.0.1:5173 python -m uvicorn server.main:app --host 127.0.0.1 --port 8000
+```
+
+在第二个终端启动浏览器端：
+
+```bash
+cd web-h5
+npm ci
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+打开 `http://127.0.0.1:5173`，在学号栏使用示例身份 `demo-001`。进入“我的课表”，在“数据素养”课程卡片中打开“课程笔记”，新建笔记并保存；随后编辑笔记、按关键词搜索并重新打开，确认修改后的正文仍显示。再从课程卡片打开“课程资料”，选择本地文件并添加资料；进入“课程作业”新建该课程的作业，在“关联课程资料”中勾选刚添加的文件并保存。课程资料保存在当前浏览器，笔记保存在 API 的本地 SQLite 数据库；清除浏览器站点数据会清除前者，删除数据库会清除后者。
+
+要在本机用真实 Chromium 重跑 CI 中保留的课程 E2E，请先安装 API 依赖和 Web 依赖，并准备与锁定版 Playwright 兼容的 Chromium。在 `web-h5` 目录运行原有五项测试；已有浏览器缓存时直接设置 `PLAYWRIGHT_BROWSERS_PATH` 复用即可：
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:?请先设置兼容的 Chromium 缓存目录}" \
+CAMPUS_DB_PATH="${TMPDIR:?请先设置可写的临时目录}/campus-playwright.sqlite3" \
+npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts
+```
+
+测试会自行启动 API 和前端，并使用 `CAMPUS_DB_PATH` 指定的 SQLite 数据库；测试结束后数据库不会自动删除。五项测试覆盖空档自习与课程冲突、课程资料上传及关联、课堂笔记编辑与筛选、成绩试算及保存恢复，以及考试复习计划的创建和更新。测试保留全部断言，不会跳过检查。
+
 ## 使用作业看板
 
 1. 打开“课程作业”，点击“新增作业”，填写课程、标题、截止日期和时间，并选择高、中或低优先级。提交后，作业会进入相应的截止日期分组。
