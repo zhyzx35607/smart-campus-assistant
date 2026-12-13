@@ -1,7 +1,7 @@
 import {
   createExamItinerary, deleteExamItinerary, isOffline, listExamItinerary, tool, updateExamItinerary,
 } from './api'
-import type { ExamItineraryInput, ExamItineraryItem } from './api'
+import type { ExamItineraryInput, ExamItineraryItem, ExamStudyPlan } from './api'
 import { getLocalTimetableCourses } from './class_timetable'
 import './exam_itinerary.css'
 
@@ -102,8 +102,9 @@ export function mountExamItinerary(
   student: () => string,
   openManager: () => void,
   openRelatedCourse: (section: 'course-files' | 'exam-review', course: string) => void,
-): { refresh: () => Promise<void> } {
+): { refresh: () => Promise<void>; setReviewPlans: (plans: ExamStudyPlan[]) => void } {
   let items: ExamItineraryItem[] = []
+  let reviewPlans: ExamStudyPlan[] = []
   let homeUpcoming: ExamItineraryItem[] | undefined
   let courses: string[] = []
   let owner = ''
@@ -112,7 +113,7 @@ export function mountExamItinerary(
   let busy = false
   let refreshGeneration = 0
 
-  homeRoot.innerHTML = `<div class="home-exam-heading"><div><h2>最近考试</h2><p>按你登记的个人考试信息显示。</p></div><button type="button" class="secondary" data-open-exams>管理考试</button></div>
+  homeRoot.innerHTML = `<div class="home-exam-heading"><div><h2>最近考试</h2><p>按你登记的个人考试信息和复习计划显示。</p></div><button type="button" class="secondary" data-open-exams>管理考试</button></div>
     <div class="home-exam-next" aria-live="polite"></div>`
 
   managerRoot.innerHTML = `<div class="exam-itinerary-manager">
@@ -147,19 +148,31 @@ export function mountExamItinerary(
       .sort((first, second) => itemStart(first).getTime() - itemStart(second).getTime())
     const upcoming = (homeUpcoming ?? allUpcoming).filter((item) => itemStart(item).getTime() >= Date.now())
       .sort((first, second) => itemStart(first).getTime() - itemStart(second).getTime())
+    const upcomingReviewPlans = reviewPlans.filter((plan) => calendarDaysUntil(plan.exam_date) >= 0)
+      .sort((first, second) => first.exam_date.localeCompare(second.exam_date))
     const target = homeRoot.querySelector<HTMLElement>('.home-exam-next')!
-    if (!upcoming.length) {
+    if (!upcoming.length && !upcomingReviewPlans.length) {
       target.innerHTML = '<p class="exam-home-empty">暂时没有未开始的考试安排。</p>'
       return
     }
     const recent = upcoming.slice(0, 3)
-    target.innerHTML = `<div class="exam-home-list">${recent.map((exam) => {
+    const recentReviewPlans = upcomingReviewPlans.slice(0, 3)
+    const examCards = recent.length ? `<div class="exam-home-list">${recent.map((exam) => {
       const days = calendarDaysUntil(exam.date)
       const countdown = days === 0 ? '今天考试' : `还有 ${days} 天`
       return `<article class="exam-home-card" data-home-exam="${escapeHtml(exam.id)}"><div><span class="exam-countdown">${countdown}</span><h3>${escapeHtml(exam.title)}</h3><p>${escapeHtml(exam.course || '个人登记')}</p></div>
         <dl><div><dt>时间</dt><dd>${escapeHtml(displayDate(exam.date))} · ${escapeHtml(timeRange(exam))}</dd></div><div><dt>地点</dt><dd>${escapeHtml(exam.location)}</dd></div></dl>
         ${exam.course ? `<div class="exam-home-actions"><button type="button" class="secondary" data-open-exam-files data-course="${escapeHtml(exam.course)}">课程资料</button><button type="button" class="secondary" data-open-exam-review data-course="${escapeHtml(exam.course)}">考试复习</button></div>` : ''}</article>`
-    }).join('')}</div>${allUpcoming.length > recent.length ? `<p class="exam-home-more">另有 ${allUpcoming.length - recent.length} 场后续考试，可在考试行程中查看。</p>` : ''}`
+    }).join('')}</div>${allUpcoming.length > recent.length ? `<p class="exam-home-more">另有 ${allUpcoming.length - recent.length} 场后续考试，可在考试行程中查看。</p>` : ''}` : ''
+    const reviewCards = recentReviewPlans.length ? `<section class="exam-home-review"><h3>复习计划倒计时</h3><div class="exam-home-list">${recentReviewPlans.map((plan) => {
+      const days = calendarDaysUntil(plan.exam_date)
+      const countdown = days === 0 ? '今天考试' : `还有 ${days} 天`
+      const completed = plan.tasks.filter((task) => task.completed).length
+      return `<article class="exam-home-card" data-home-review-plan="${escapeHtml(plan.id)}"><div><span class="exam-countdown">${countdown}</span><h3>${escapeHtml(plan.course)} · 考试复习</h3><p>${plan.tasks.length - completed} 项复习任务待完成</p></div>
+        <dl><div><dt>考试日期</dt><dd><time datetime="${escapeHtml(plan.exam_date)}">${escapeHtml(plan.exam_date)} · ${escapeHtml(displayDate(plan.exam_date))}</time></dd></div><div><dt>复习进度</dt><dd>${completed}/${plan.tasks.length} 项已完成</dd></div></dl>
+        <div class="exam-home-actions"><button type="button" class="secondary" data-open-exam-review data-course="${escapeHtml(plan.course)}">查看复习计划</button></div></article>`
+    }).join('')}</div>${upcomingReviewPlans.length > recentReviewPlans.length ? `<p class="exam-home-more">另有 ${upcomingReviewPlans.length - recentReviewPlans.length} 个后续复习计划。</p>` : ''}</section>` : ''
+    target.innerHTML = `${examCards}${reviewCards}`
   }
 
   const renderManager = () => {
@@ -349,5 +362,10 @@ export function mountExamItinerary(
     if (action && course) openRelatedCourse(action.hasAttribute('data-open-exam-files') ? 'course-files' : 'exam-review', course)
   })
 
-  return { refresh }
+  const setReviewPlans = (plans: ExamStudyPlan[]) => {
+    reviewPlans = plans
+    renderHome()
+  }
+
+  return { refresh, setReviewPlans }
 }

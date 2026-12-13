@@ -134,6 +134,7 @@ test('学生创建、完成并重排考试复习计划', async ({ page }) => {
   await refreshedSecondPlan.locator(`[data-review-export="${secondPlanId}"]`).click()
   const [exportedResponse, download] = await Promise.all([exportResponse, downloadPromise])
   expect(exportedResponse.status()).toBe(200)
+  await expect(refreshedSecondPlan.locator(`[data-review-export="${secondPlanId}"]`)).toBeEnabled()
   expect((await exportedResponse.allHeaders())['content-disposition']).toContain(`exam-study-plan-${secondPlanId}.ics`)
   expect(download.suggestedFilename()).toBe(`exam-study-plan-${secondPlanId}.ics`)
   const downloadPath = await download.path()

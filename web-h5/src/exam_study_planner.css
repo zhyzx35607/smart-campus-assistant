@@ -21,6 +21,7 @@
 .review-plan-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
 .review-plan-header h3 { font-size: 1rem; }
 .review-plan-header p { color: var(--muted); font-size: .82rem; margin-top: .12rem; }
+.review-plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
 .review-plan-header button { flex: 0 0 auto; }
 .review-shortfall { padding: .55rem .7rem; border-radius: .55rem; background: #fff3ee; }
 .review-days { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -40,6 +41,7 @@
 @media (max-width: 660px) {
   .review-weekly-grid { grid-template-columns: repeat(4, minmax(3.4rem, 1fr)); }
   .review-plan-header { flex-direction: column; }
+  .review-plan-actions { justify-content: flex-start; }
   .review-task { align-items: stretch; flex-direction: column; }
   .review-task-actions { justify-content: space-between; }
   .review-task-actions label { flex: 1; }
