@@ -434,12 +434,14 @@ const gradePlanner = mountGradePlanner(
 )
 const studySessions = mountStudySessions(find('study-sessions-app'), find('today-study-sessions'), student)
 const courseNotes = mountCourseNotes(find('course-notes-app'), student, (course) => void show('class-calendar', course))
-const examReview = mountExamStudyPlanner(find('exam-review-app'), find('today-review-list'), student)
 const coursework = mountCourseworkDeadlines(find('home-coursework'), find('coursework-app'), student, () => void show('coursework'))
 const courseFiles = mountCourseFiles(find('course-files-app'), student)
 const examItinerary = mountExamItinerary(
   find('home-exams'), find('exam-itinerary-app'), student,
   () => void show('exam-itinerary'), (section, course) => void show(section, course),
+)
+const examReview = mountExamStudyPlanner(
+  find('exam-review-app'), find('today-review-list'), student, examItinerary.setReviewPlans,
 )
 const lostFound = mountLostFound(find('lost-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
@@ -1192,8 +1194,8 @@ async function show(section: string, course?: string) {
   if (section === 'course-notes') await courseNotes.refresh(course)
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
   if (section === 'study-groups') await studyGroups()
+  if (section === 'chat' || section === 'exam-review' || section === 'exam-itinerary') await examReview.refresh()
   if (section === 'exam-review') {
-    await examReview.refresh()
     if (course) {
       const courseSelect = find<HTMLSelectElement>('exam-review-app').querySelector<HTMLSelectElement>('select[name="course"]')
       if (courseSelect && Array.from(courseSelect.options).some((option) => option.value === course)) {

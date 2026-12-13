@@ -752,6 +752,23 @@ export async function listExamStudyPlans(student_id: string): Promise<{ items: E
   return read(`/api/exam-study-plans?${params}`)
 }
 
+export async function downloadExamStudyPlan(planId: number, student_id: string): Promise<void> {
+  if (isOffline) throw Error('连接校园服务后才能导出考试复习计划。')
+  const params = new URLSearchParams({ student_id })
+  const response = await fetch(`${baseUrl}/api/exam-study-plans/${planId}/export?${params}`)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
+  }
+
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `exam-study-plan-${planId}.ics`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function createExamStudyPlan(fields: ExamStudyPlanInput): Promise<{ item: ExamStudyPlan }> {
   return request('/api/exam-study-plans', fields)
 }
