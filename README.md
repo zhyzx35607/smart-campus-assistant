@@ -143,7 +143,7 @@ cd web-h5 && npm ci && cd ..
 python scripts/smoke_assignment_calendar.py
 ```
 
-脚本会自行启动并关闭临时 API 与前端服务，测试数据库和下载文件放在临时目录中。如果 Chromium 位于 Playwright 默认缓存目录之外，请先将 `PLAYWRIGHT_BROWSERS_PATH` 设置为浏览器缓存目录；脚本不会自动下载浏览器。
+脚本会自行启动并关闭临时 API 与前端服务，测试数据库和下载文件放在临时目录中。如果 Chromium 位于 Playwright 默认缓存目录之外，请先将 `PLAYWRIGHT_BROWSERS_PATH` 设置为浏览器缓存目录；如果缓存中的 Chromium 版本与 Playwright 所需版本不同，可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定现有浏览器可执行文件。此变量也适用于 Playwright 浏览器端到端测试。脚本不会自动下载浏览器。
 
 ```bash
 python -m pip install -r server/requirements-dev.txt

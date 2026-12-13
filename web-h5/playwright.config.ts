@@ -29,6 +29,9 @@ export default defineConfig({
     headless: true,
     timezoneId,
     acceptDownloads: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } }
+      : {}),
   },
   webServer: [
     {

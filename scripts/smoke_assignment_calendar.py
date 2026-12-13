@@ -83,17 +83,23 @@ async function exportCoursework(page, button, output, expectedIds) {
 }
 
 try {
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  })
   context = await browser.newContext({ timezoneId: 'Etc/GMT', acceptDownloads: true })
   const page = await context.newPage()
   page.setDefaultTimeout(30_000)
   const browserErrors = []
   page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`))
   page.on('console', message => {
-    if (message.type() === 'error') browserErrors.push(`console.error: ${message.text()}`)
+    if (message.type() === 'error') {
+      const location = message.location()
+      browserErrors.push(`console.error: ${message.text()} (${location.url}:${location.lineNumber}:${location.columnNumber})`)
+    }
   })
   page.on('response', response => {
-    if (response.status() >= 500) browserErrors.push(`HTTP ${response.status()}: ${response.url()}`)
+    if (response.status() >= 400) browserErrors.push(`HTTP ${response.status()}: ${response.url()}`)
   })
 
   await page.goto(webUrl)
@@ -133,7 +139,7 @@ try {
   )
 
   assert.ok(unselectedId !== selectedDataId && unselectedId !== selectedStarId)
-  assert.deepEqual(browserErrors, [], 'browser must not report console errors, page errors, or HTTP 5xx responses')
+  assert.deepEqual(browserErrors, [], 'browser must not report console errors, page errors, or HTTP error responses')
 } finally {
   if (context) await context.close().catch(() => {})
   if (browser) await browser.close().catch(() => {})
