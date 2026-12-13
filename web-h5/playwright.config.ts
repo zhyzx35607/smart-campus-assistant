@@ -26,6 +26,9 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${webPort}`,
     browserName: 'chromium',
     headless: true,
+    launchOptions: process.env.SMOKE_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.SMOKE_CHROMIUM_EXECUTABLE }
+      : undefined,
     timezoneId,
     acceptDownloads: true,
   },

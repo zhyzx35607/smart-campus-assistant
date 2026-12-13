@@ -221,7 +221,11 @@ try {
   await waitForUrl(webUrl, vite, 'Vite')
   console.log('阶段 2/8：学生端已启动。')
 
-  browser = await chromium.launch({ headless: true })
+  const launchOptions = { headless: true }
+  if (process.env.SMOKE_CHROMIUM_EXECUTABLE) {
+    launchOptions.executablePath = process.env.SMOKE_CHROMIUM_EXECUTABLE
+  }
+  browser = await chromium.launch(launchOptions)
   context = await browser.newContext({ timezoneId: browserTimezone })
   await context.route('https://example.edu/**', route => route.fulfill({
     status: 200,
@@ -637,8 +641,8 @@ def main() -> int:
     api_port = free_port()
     web_port = free_port()
     environment = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-", dir=ROOT) as data_directory:
-        browser_store = WEB / ".playwright-cache"
+    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-") as data_directory:
+        browser_store = Path(environment.get("PLAYWRIGHT_BROWSERS_PATH", WEB / ".playwright-cache"))
         command_environment = {
             **environment,
             "SMOKE_ROOT": str(ROOT),
@@ -647,9 +651,12 @@ def main() -> int:
             "TMPDIR": data_directory,
             "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
         }
-        if not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
-            browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
-        ):
+        chromium_executable = environment.get("SMOKE_CHROMIUM_EXECUTABLE")
+        has_browser = chromium_executable and Path(chromium_executable).is_file()
+        has_browser = has_browser or any(browser_store.glob("chromium-*/chrome-linux/chrome"))
+        has_browser = has_browser or any(browser_store.glob("chromium-*/chrome-linux64/chrome"))
+        has_browser = has_browser or any(browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell"))
+        if not has_browser:
             try:
                 subprocess.run(
                     ["npx", "playwright", "install", "chromium"],

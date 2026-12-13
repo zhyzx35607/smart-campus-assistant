@@ -19,6 +19,9 @@ export default defineConfig({
     baseURL: process.env.STUDY_SESSIONS_WEB_URL ?? 'http://127.0.0.1:4179',
     browserName: 'chromium',
     headless: true,
+    launchOptions: process.env.SMOKE_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.SMOKE_CHROMIUM_EXECUTABLE }
+      : undefined,
     timezoneId,
   },
 })

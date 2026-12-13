@@ -66,7 +66,7 @@ def run_phase(phase: str, environment: dict[str, str]) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix=".smoke-study-sessions-", dir=ROOT) as temporary:
+    with tempfile.TemporaryDirectory(prefix="smoke-study-sessions-") as temporary:
         temporary_path = Path(temporary)
         api_port, web_port = free_port(), free_port()
         api_url = f"http://127.0.0.1:{api_port}"
@@ -78,9 +78,10 @@ def main() -> None:
             "CAMPUS_CORS_ORIGINS": web_url,
             "VITE_API_BASE_URL": api_url,
             "STUDY_SESSIONS_WEB_URL": web_url,
-            "PLAYWRIGHT_BROWSERS_PATH": str(browsers),
+            "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(browsers)),
         }
-        subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
+        if not environment.get("SMOKE_CHROMIUM_EXECUTABLE"):
+            subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
 
         api_log, web_log = temporary_path / "api.log", temporary_path / "web.log"
         api_command = [
