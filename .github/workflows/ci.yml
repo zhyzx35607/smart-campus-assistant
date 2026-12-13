@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,6 +10,7 @@ permissions:
 
 jobs:
   backend:
+    timeout-minutes: 6
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +32,7 @@ jobs:
       - run: python3 scripts/smoke-room-finder.py
 
   miniprogram:
+    timeout-minutes: 6
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +44,7 @@ jobs:
       - run: npm run typecheck
 
   web:
+    timeout-minutes: 6
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -64,7 +65,7 @@ jobs:
         working-directory: .
       - run: npm ci
       - run: npm test
-      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium --only-shell
       - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
@@ -72,7 +73,7 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
       - run: npm run smoke:exam-itinerary
-      - run: npm run smoke:coursework-deadlines
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -82,6 +83,7 @@ jobs:
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [backend, miniprogram, web]
+    timeout-minutes: 6
     runs-on: ubuntu-latest
     permissions:
       contents: read

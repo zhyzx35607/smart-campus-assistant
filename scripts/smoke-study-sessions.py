@@ -81,7 +81,12 @@ def main() -> None:
             "PLAYWRIGHT_BROWSERS_PATH": os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(browsers)),
         }
         if not environment.get("SMOKE_CHROMIUM_EXECUTABLE"):
-            subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
+            subprocess.run(
+                ["npx", "playwright", "install", "chromium", "--only-shell"],
+                cwd=WEB,
+                env=environment,
+                check=True,
+            )
 
         api_log, web_log = temporary_path / "api.log", temporary_path / "web.log"
         api_command = [

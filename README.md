@@ -54,6 +54,20 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 
 浏览器演示可在本地直接使用，作业数据按学号保存在当前浏览器中。启动 API 并设置 `VITE_API_BASE_URL` 后，课程作业会写入本地 SQLite 数据库，便于验证前后端流程；清除站点数据或更换浏览器后，本地浏览器数据需要重新添加。
 
+### 本地端到端验收
+
+使用 Python 3.12、Node.js 22 和 npm，在仓库根目录安装 API 与日历导出依赖，再安装前端依赖及 Chromium，并运行真实 API、SQLite 和浏览器联动烟测：
+
+```bash
+python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
+cd web-h5
+npm ci
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium --only-shell
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run smoke:coursework-deadlines
+```
+
+烟测会创建两门本地课程和多项作业，验证截止日期分组与筛选、作业步骤勾选及进度在看板/首页/课程详情间同步，并覆盖首页近期未完成作业、今日清单、编辑删除、完成状态、服务重启持久化和日历导出。本地验收已通过：新增并筛选课程作业、勾选步骤后首页和课程详情均显示 50% 进度，重启后数据恢复；最终输出“课程作业真实应用冒烟验证通过”。
+
 ## 使用课程成绩规划
 
 在“我的课表”中打开课程详情，可添加作业、测验、期末考试等成绩项目，并为每项设置百分比权重。权重合计为 100%，分数按百分制填写；已出分的项目填写成绩，尚未出分的项目保持未出分状态。成绩组成和目标保存在当前浏览器中，刷新后会恢复，不会从学校账号抓取成绩，也不代表学校公布的最终成绩。

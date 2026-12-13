@@ -659,7 +659,7 @@ def main() -> int:
         if not has_browser:
             try:
                 subprocess.run(
-                    ["npx", "playwright", "install", "chromium"],
+                    ["npx", "playwright", "install", "chromium", "--only-shell"],
                     cwd=WEB, env=command_environment, check=True, text=True,
                 )
             except subprocess.CalledProcessError as error:
