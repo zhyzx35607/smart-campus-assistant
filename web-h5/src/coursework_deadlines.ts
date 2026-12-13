@@ -81,16 +81,23 @@ function feedback(root: HTMLElement, message: string, error = false): void {
   target.classList.toggle('error', error)
 }
 
-async function downloadCalendar(course: string, studentId: string, root: HTMLElement): Promise<void> {
+async function downloadCalendar(
+  course: string,
+  studentId: string,
+  root: HTMLElement,
+  itemIds?: CourseworkItem['id'][],
+): Promise<void> {
   try {
-    const calendar = await exportCourseworkCalendar(studentId, course)
+    const calendar = itemIds
+      ? await exportCourseworkCalendar(studentId, course, itemIds)
+      : await exportCourseworkCalendar(studentId, course)
     const url = URL.createObjectURL(calendar)
     const link = document.createElement('a')
     link.href = url
     link.download = 'coursework-deadlines.ics'
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    feedback(root, '课程作业日历已下载。')
+    feedback(root, itemIds ? `${itemIds.length} 项所选作业日历已下载。` : '课程作业日历已下载。')
   } catch (error) {
     feedback(root, error instanceof Error ? error.message : '日历文件无法导出。', true)
   }
@@ -141,8 +148,14 @@ function itemCard(
     ? `${notes}${submitLink}${fileEditor}`
     : `<details class="coursework-card-details" data-coursework-home-details>
         <summary data-coursework-home-detail>查看作业详情</summary>
-        <div class="coursework-card-details-content">${notes || '<p class="coursework-no-details">暂无备注</p>'}${submitLink || '<p class="coursework-no-details">未填写提交链接</p>'}${linkedFilesMarkup}</div>
+        <div class="coursework-card-details-content">${notes || '<p class="coursework-no-details">暂无备注</p>'}${submitLink || '<p class="coursework-no-details">未填写提交链接</p>'}${linkedFilesMarkup}${item.completed ? '' : `<button type="button" class="secondary coursework-home-export" data-coursework-export-single="${escapeHtml(item.id)}">导出此作业</button>`}</div>
       </details>`
+  const exportSelect = item.completed ? '' : `<label class="coursework-export-select"><input type="checkbox" data-coursework-export-select="${escapeHtml(item.id)}" aria-label="选择导出：${escapeHtml(item.title)}"><span>选择导出</span></label>`
+  const exportActions = editable && !item.completed
+    ? `${exportSelect}<button type="button" class="secondary" data-coursework-export-single="${escapeHtml(item.id)}">导出此作业</button>`
+    : exportSelect
+  const editActions = editable ? `<button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button>` : ''
+  const actions = `${exportActions}${editActions}`
   return `<article class="coursework-card${item.due_group === 'overdue' ? ' is-overdue' : ''}${item.completed ? ' is-completed' : ''}" data-coursework="${escapeHtml(item.id)}" data-coursework-title="${escapeHtml(item.title)}">
     <div class="coursework-card-heading">
       <label class="coursework-completion"><input type="checkbox" data-coursework-complete="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} aria-label="${completionLabel}：${escapeHtml(item.title)}"><span data-coursework-title>${escapeHtml(item.title)}</span></label>
@@ -151,7 +164,7 @@ function itemCard(
     <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${priority}</span></p>
     ${progress}${details}
     ${completedNote}
-    ${editable ? `<div class="coursework-actions"><button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button></div>` : ''}
+    ${actions ? `<div class="coursework-actions${exportActions ? ' coursework-export-actions' : ''}">${actions}</div>` : ''}
   </article>`
 }
 
@@ -227,7 +240,18 @@ export function mountCourseworkDeadlines(
   const focusBusy = new Set<string>()
   const stepBusy = new Set<string>()
 
-  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><div class="home-coursework-actions"><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-open-coursework>管理作业</button></div></div>
+  const exportSelectedCoursework = (root: HTMLElement) => {
+    const itemIds = [...root.querySelectorAll<HTMLInputElement>('[data-coursework-export-select]:checked')]
+      .map((input) => input.dataset.courseworkExportSelect)
+      .filter((id): id is string => Boolean(id))
+    if (!itemIds.length) {
+      feedback(root, '请先选择要导出的作业。', true)
+      return
+    }
+    void downloadCalendar('', student(), root, itemIds)
+  }
+
+  homeRoot.innerHTML = `<div class="home-coursework-heading"><div><h2>课程作业</h2><p>勾选只记录本人完成，不代表已在学校系统提交；截止时间按当前设备时区显示。</p></div><div class="home-coursework-actions"><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-export-coursework-selected>导出所选作业</button><button type="button" class="secondary" data-open-coursework>管理作业</button></div></div>
     <div class="assignment-focus" aria-label="近期作业和今日学习清单">
       <section class="assignment-focus-section" aria-labelledby="assignment-focus-today-title">
         <div class="assignment-focus-heading"><h3 id="assignment-focus-today-title">今日学习清单</h3><span>未完成项明天仍会保留</span></div>
@@ -258,7 +282,7 @@ export function mountCourseworkDeadlines(
         <div class="coursework-form-actions"><button type="submit" id="coursework-save">添加作业</button><button type="button" class="secondary" id="coursework-cancel-edit" hidden>取消编辑</button></div>
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
-      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
+      <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button><button type="button" class="secondary" data-export-coursework-selected>导出所选作业</button></div>
       <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
     </div>`
   }
@@ -560,6 +584,15 @@ export function mountCourseworkDeadlines(
   homeRoot.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-open-coursework]')) openManager()
+    const singleExportButton = target.closest<HTMLButtonElement>('[data-coursework-export-single]')
+    if (singleExportButton?.dataset.courseworkExportSingle) {
+      void downloadCalendar('', student(), homeRoot, [singleExportButton.dataset.courseworkExportSingle])
+      return
+    }
+    if (target.closest('[data-export-coursework-selected]')) {
+      exportSelectedCoursework(homeRoot)
+      return
+    }
     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
     if (openFileButton) {
       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
@@ -627,6 +660,15 @@ export function mountCourseworkDeadlines(
         feedback(managerRoot, error instanceof Error ? error.message : '作业资料关联失败。', true)
         saveFilesButton.disabled = false
       }
+      return
+    }
+    const singleExportButton = target.closest<HTMLButtonElement>('[data-coursework-export-single]')
+    if (singleExportButton?.dataset.courseworkExportSingle) {
+      void downloadCalendar('', student(), managerRoot, [singleExportButton.dataset.courseworkExportSingle])
+      return
+    }
+    if (target.closest('[data-export-coursework-selected]')) {
+      exportSelectedCoursework(managerRoot)
       return
     }
     if (target.closest('[data-export-coursework]')) {

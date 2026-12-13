@@ -608,10 +608,85 @@ export async function listCoursework(
   return read(`/api/coursework?${params}`)
 }
 
-export async function exportCourseworkCalendar(student_id: string, course = ''): Promise<Blob> {
-  if (isOffline) throw Error('连接校园服务后才能导出课程作业日历。')
+function escapeCourseworkIcsText(value: string): string {
+  const normalized = value.replace(/\r\n?/g, '\n')
+  const clean = Array.from(normalized)
+    .filter((character) => character === '\n' || character === '\t' || (character.codePointAt(0) ?? 0) >= 32)
+    .join('')
+  return clean.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
+}
+
+function foldCourseworkIcsLine(line: string): string[] {
+  const encoder = new TextEncoder()
+  const lines: string[] = []
+  let current = ''
+  let octets = 0
+  for (const character of line) {
+    const size = encoder.encode(character).length
+    if (octets + size > 75) {
+      lines.push(current)
+      current = ' '
+      octets = 1
+    }
+    current += character
+    octets += size
+  }
+  lines.push(current)
+  return lines
+}
+
+function formatCourseworkIcsUtc(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) throw Error('课程作业截止时间无效，无法导出日历。')
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+}
+
+export async function exportCourseworkCalendar(
+  student_id: string,
+  course = '',
+  item_ids: Array<number | string> = [],
+): Promise<Blob> {
+  if (isOffline) {
+    const selectedIds = new Set(item_ids.map(String))
+    const items = refreshLocalCoursework(student_id, localCoursework(student_id))
+      .filter((item) => !item.completed)
+      .filter((item) => !course || item.course === course)
+      .filter((item) => !selectedIds.size || selectedIds.has(String(item.id)))
+      .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at) || String(a.id).localeCompare(String(b.id)))
+    const stamped = formatCourseworkIcsUtc(new Date().toISOString())
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Nebula University//Coursework Deadlines//ZH',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'X-WR-CALNAME:课程作业截止提醒',
+    ]
+    for (const item of items) {
+      const description = [`课程：${item.course}`]
+      if (item.notes?.trim()) description.push(item.notes.trim())
+      if (item.submit_url) description.push(`提交链接：${item.submit_url}`)
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:coursework-${item.id}@nebula-campus`,
+        `DTSTAMP:${stamped}`,
+        `DTSTART:${formatCourseworkIcsUtc(item.due_at)}`,
+        `SUMMARY:${escapeCourseworkIcsText(`作业截止：${item.title}`)}`,
+        `DESCRIPTION:${escapeCourseworkIcsText(description.join('\n'))}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT60M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeCourseworkIcsText(`课程作业即将截止：${item.title}`)}`,
+        'END:VALARM',
+        'END:VEVENT',
+      )
+    }
+    lines.push('END:VCALENDAR')
+    return new Blob([`${lines.flatMap(foldCourseworkIcsLine).join('\r\n')}\r\n`], { type: 'text/calendar;charset=utf-8' })
+  }
   const params = new URLSearchParams({ student_id, include_completed: 'false', reminder_minutes: '60' })
   if (course) params.set('course', course)
+  for (const item_id of item_ids) params.append('item_ids', String(item_id))
   const response = await fetch(`${baseUrl}/api/coursework/export?${params}`)
   if (!response.ok) {
     const problem = await response.json().catch(() => null)

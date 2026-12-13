@@ -15,6 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_HEAD_SHA: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+        run: |
+          actual_head_sha="$(git rev-parse HEAD)"
+          if [ -z "$EXPECTED_HEAD_SHA" ] || [ "$actual_head_sha" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "Checked-out HEAD ($actual_head_sha) does not match expected commit ($EXPECTED_HEAD_SHA)." >&2
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -36,6 +47,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_HEAD_SHA: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+        run: |
+          actual_head_sha="$(git rev-parse HEAD)"
+          if [ -z "$EXPECTED_HEAD_SHA" ] || [ "$actual_head_sha" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "Checked-out HEAD ($actual_head_sha) does not match expected commit ($EXPECTED_HEAD_SHA)." >&2
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -50,6 +72,17 @@ jobs:
         working-directory: web-h5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_HEAD_SHA: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.sha) }}
+        run: |
+          actual_head_sha="$(git rev-parse HEAD)"
+          if [ -z "$EXPECTED_HEAD_SHA" ] || [ "$actual_head_sha" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "Checked-out HEAD ($actual_head_sha) does not match expected commit ($EXPECTED_HEAD_SHA)." >&2
+            exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -65,9 +98,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
-      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/coursework-deadlines.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
+        working-directory: .
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+      - run: python scripts/smoke_assignment_calendar.py
         working-directory: .
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache

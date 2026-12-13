@@ -202,3 +202,60 @@ def test_coursework_calendar_export_filters_course_and_adds_reminders(client):
         "/api/coursework/export",
         params={"student_id": "demo-001", "course": "数据素养"},
     ).text.count("BEGIN:VEVENT") == 1
+
+
+def test_coursework_calendar_export_selects_owned_incomplete_items_across_courses(client):
+    due_at = due_after(2)
+    first = client.post(
+        "/api/coursework", json=coursework("demo-001", "数据报告", "数据素养", due_at)
+    ).json()["item"]
+    second = client.post(
+        "/api/coursework", json=coursework("demo-001", "设计实验", "星图设计", due_at)
+    ).json()["item"]
+    completed = client.post(
+        "/api/coursework", json=coursework("demo-001", "已完成报告", "数据素养", due_at)
+    ).json()["item"]
+    client.patch(
+        f"/api/coursework/{completed['id']}/completion",
+        json={"student_id": "demo-001", "completed": True},
+    )
+    other_student = client.post(
+        "/api/coursework", json=coursework("demo-002", "他人私有作业", "校园生态", due_at)
+    ).json()["item"]
+
+    response = client.get(
+        "/api/coursework/export",
+        params={
+            "student_id": "demo-001",
+            "include_completed": "true",
+            "item_ids": [first["id"], second["id"], completed["id"], other_student["id"]],
+        },
+    )
+    assert response.status_code == 200
+    assert response.text.count("BEGIN:VEVENT") == 2
+    assert "数据报告" in response.text
+    assert "设计实验" in response.text
+    assert "已完成报告" not in response.text
+    assert "他人私有作业" not in response.text
+
+    course_filtered = client.get(
+        "/api/coursework/export",
+        params={
+            "student_id": "demo-001",
+            "course": "数据素养",
+            "item_ids": [first["id"], second["id"]],
+        },
+    )
+    assert course_filtered.status_code == 200
+    assert course_filtered.text.count("BEGIN:VEVENT") == 1
+    assert "数据报告" in course_filtered.text
+    assert "设计实验" not in course_filtered.text
+
+
+@pytest.mark.parametrize("item_ids", [[""], ["abc"], ["0"], ["-1"], ["9223372036854775808"]])
+def test_coursework_calendar_export_rejects_invalid_item_ids(client, item_ids):
+    response = client.get(
+        "/api/coursework/export",
+        params=[("student_id", "demo-001"), *( ("item_ids", item_id) for item_id in item_ids )],
+    )
+    assert response.status_code == 422

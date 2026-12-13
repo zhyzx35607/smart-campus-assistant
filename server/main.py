@@ -490,10 +490,11 @@ def create_app(db_path=None, provider=None):
         course: str | None = Query(default=None, min_length=1, max_length=100),
         include_completed: bool = False,
         reminder_minutes: int = Query(default=60, ge=0, le=10080),
+        item_ids: list[str] | None = Query(default=None),
     ):
         with store.connection() as db:
             content = coursework_deadlines.export_coursework_calendar(
-                db, student_id, course, include_completed, reminder_minutes
+                db, student_id, course, include_completed, reminder_minutes, item_ids
             )
         return Response(
             content=content,

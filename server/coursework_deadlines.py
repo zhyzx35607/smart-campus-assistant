@@ -109,12 +109,16 @@ def list_coursework(
 
 
 def export_coursework_calendar(
-    db, student_id, course=None, include_completed=False, reminder_minutes=60
+    db, student_id, course=None, include_completed=False, reminder_minutes=60, item_ids=None
 ):
     """Serialize a student's saved coursework deadlines as an importable ICS calendar."""
+    selected_ids = _normalize_export_item_ids(item_ids)
     query = "SELECT * FROM coursework_deadlines WHERE student_id = ?"
     parameters = [student_id]
-    if not include_completed:
+    if selected_ids is not None:
+        query += f" AND id IN ({', '.join('?' for _ in selected_ids)}) AND completed = 0"
+        parameters.extend(selected_ids)
+    elif not include_completed:
         query += " AND completed = 0"
     if course:
         query += " AND course = ?"
@@ -158,6 +162,25 @@ def export_coursework_calendar(
         ])
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold_ics(line) for line in lines) + "\r\n"
+
+
+def _normalize_export_item_ids(item_ids):
+    if item_ids is None or item_ids == []:
+        return None
+    if not isinstance(item_ids, (list, tuple)):
+        item_ids = [item_ids]
+    normalized = []
+    for item_id in item_ids:
+        if isinstance(item_id, bool):
+            raise HTTPException(422, "作业 ID 必须是正整数。")
+        value = str(item_id)
+        if not value.isascii() or not value.isdecimal():
+            raise HTTPException(422, "作业 ID 必须是正整数。")
+        parsed = int(value)
+        if parsed < 1 or parsed > 9223372036854775807:
+            raise HTTPException(422, "作业 ID 必须是正整数。")
+        normalized.append(parsed)
+    return list(dict.fromkeys(normalized))
 
 
 def _escape_ics(value):

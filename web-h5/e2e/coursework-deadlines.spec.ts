@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function localDateTime(
   page: import('@playwright/test').Page,
@@ -18,7 +19,7 @@ async function localDateTime(
 async function addCoursework(
   page: import('@playwright/test').Page,
   fields: { course: string; title: string; dueAt: string; notes?: string; submitUrl?: string },
-) {
+): Promise<number | string> {
   const form = page.locator('#coursework-form')
   await form.locator('[name="course"]').selectOption({ label: fields.course })
   await form.locator('[name="title"]').fill(fields.title)
@@ -26,12 +27,53 @@ async function addCoursework(
   await form.locator('[name="notes"]').fill(fields.notes ?? '')
   await form.locator('[name="submit_url"]').fill(fields.submitUrl ?? '')
   await expect(form.locator('#coursework-save')).toHaveText('添加作业')
+  const createResponsePromise = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/coursework' && response.request().method() === 'POST'
+  })
   await form.locator('#coursework-save').click()
+  const createResponse = await createResponsePromise
+  expect(createResponse.ok()).toBeTruthy()
   await expect(page.locator('#coursework-groups')).toContainText(fields.title)
+  const body = await createResponse.json() as { item: { id: number | string } }
+  return body.item.id
 }
 
 function courseworkCard(root: import('@playwright/test').Locator, title: string) {
   return root.locator('[data-coursework]').filter({ hasText: title })
+}
+
+async function exportCoursework(
+  page: import('@playwright/test').Page,
+  button: import('@playwright/test').Locator,
+  expectedItemIds: Array<number | string>,
+): Promise<string> {
+  const exportResponsePromise = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/coursework/export' && response.request().method() === 'GET'
+  })
+  const downloadPromise = page.waitForEvent('download')
+  await button.click()
+  const [exportResponse, download] = await Promise.all([exportResponsePromise, downloadPromise])
+
+  expect(exportResponse.ok()).toBeTruthy()
+  expect(exportResponse.headers()['content-type']).toMatch(/^text\/calendar(?:;|$)/i)
+  const requestUrl = new URL(exportResponse.url())
+  expect(requestUrl.searchParams.get('student_id')).toBe('demo-001')
+  expect(requestUrl.searchParams.get('include_completed')).toBe('false')
+  expect(requestUrl.searchParams.get('reminder_minutes')).toBe('60')
+  expect(requestUrl.searchParams.get('course')).toBeFalsy()
+  const requestedItemIds = requestUrl.searchParams.getAll('item_ids')
+    .flatMap((value) => value.split(','))
+    .sort()
+  expect(requestedItemIds).toEqual(expectedItemIds.map(String).sort())
+
+  const calendar = await exportResponse.text()
+  expect(download.suggestedFilename()).toBe('coursework-deadlines.ics')
+  const downloadPath = await download.path()
+  expect(downloadPath).not.toBeNull()
+  expect(await readFile(downloadPath!, 'utf8')).toBe(calendar)
+  return calendar
 }
 
 test('学生在首页按课程查看、完成和重新打开作业', async ({ page }) => {
@@ -181,5 +223,59 @@ test('学生在首页按课程查看、完成和重新打开作业', async ({ pa
   await page.reload()
   await page.locator('nav [data-tab="chat"]').click()
   await expect(home.locator('[data-coursework-group="today"]')).toContainText('数据素养-今天')
+  expect(pageErrors).toEqual([])
+})
+
+test('学生可从作业详情单项导出，并从列表多选导出指定课程作业', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+
+  await page.goto('/')
+  const home = page.locator('#home-coursework')
+  await home.locator('[data-open-coursework]').click()
+  await expect(page.locator('#coursework')).toBeVisible()
+
+  const singleId = await addCoursework(page, {
+    course: '数据素养', title: 'Export Single Detail', dueAt: await localDateTime(page, 3), notes: '单项导出备注',
+  })
+  const selectedDataId = await addCoursework(page, {
+    course: '数据素养', title: 'Export Multi Data', dueAt: await localDateTime(page, 4), notes: '多选数据说明',
+  })
+  const selectedStarId = await addCoursework(page, {
+    course: '星图设计', title: 'Export Multi Star', dueAt: await localDateTime(page, 5), notes: '多选星图说明',
+  })
+  await addCoursework(page, {
+    course: '星图设计', title: 'Export Not Selected', dueAt: await localDateTime(page, 6),
+  })
+
+  await page.locator('nav [data-tab="chat"]').click()
+  const homeSingleCard = courseworkCard(home, 'Export Single Detail')
+  await homeSingleCard.locator('[data-coursework-home-detail]').click()
+  await expect(homeSingleCard.locator('[data-coursework-home-details]')).toBeVisible()
+  const manager = page.locator('#coursework-groups')
+  const singleCalendar = await exportCoursework(
+    page,
+    homeSingleCard.locator('[data-coursework-home-details] [data-coursework-export-single]'),
+    [singleId],
+  )
+  expect(singleCalendar).toContain('SUMMARY:作业截止：Export Single Detail')
+  expect(singleCalendar).toContain('DESCRIPTION:课程：数据素养\\n单项导出备注')
+  expect(singleCalendar).not.toContain('Export Multi Data')
+  expect(singleCalendar).not.toContain('Export Multi Star')
+
+  await home.locator('[data-open-coursework]').click()
+  await courseworkCard(manager, 'Export Multi Data').locator('[data-coursework-export-select]').check()
+  await courseworkCard(manager, 'Export Multi Star').locator('[data-coursework-export-select]').check()
+  const multiCalendar = await exportCoursework(
+    page,
+    page.locator('#coursework [data-export-coursework-selected]'),
+    [selectedDataId, selectedStarId],
+  )
+  expect(multiCalendar).toContain('SUMMARY:作业截止：Export Multi Data')
+  expect(multiCalendar).toContain('DESCRIPTION:课程：数据素养\\n多选数据说明')
+  expect(multiCalendar).toContain('SUMMARY:作业截止：Export Multi Star')
+  expect(multiCalendar).toContain('DESCRIPTION:课程：星图设计\\n多选星图说明')
+  expect(multiCalendar).not.toContain('Export Single Detail')
+  expect(multiCalendar).not.toContain('Export Not Selected')
   expect(pageErrors).toEqual([])
 })
