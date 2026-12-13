@@ -124,5 +124,9 @@ test('真实本地课程资料重启后保留并可从课程和作业打开', as
   await expect(await downloadText(page, fileDetailsAfterRestart.locator(`[data-course-file-open="${fileId}"]`)))
     .toBe(fileContent)
 
+  await assignmentAfterRestart.locator('[data-coursework-delete]').click()
+  await expect(page.locator('#coursework [data-coursework-feedback]')).toContainText('作业已删除。')
+  await expect(assignmentAfterRestart).toHaveCount(0)
+
   expect(pageErrors).toEqual([])
 })

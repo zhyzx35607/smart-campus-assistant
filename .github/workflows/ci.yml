@@ -13,6 +13,7 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +46,7 @@ jobs:
 
   miniprogram:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,6 +69,7 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 6
     defaults:
       run:
         working-directory: web-h5
@@ -116,10 +119,29 @@ jobs:
         with:
           path: web-h5/dist
 
+  required:
+    if: always()
+    needs: [backend, miniprogram, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Require all CI checks to pass
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          MINIPROGRAM_RESULT: ${{ needs.miniprogram.result }}
+          WEB_RESULT: ${{ needs.web.result }}
+        run: |
+          printf 'backend=%s miniprogram=%s web=%s\n' "$BACKEND_RESULT" "$MINIPROGRAM_RESULT" "$WEB_RESULT"
+          if [ "$BACKEND_RESULT" != success ] || [ "$MINIPROGRAM_RESULT" != success ] || [ "$WEB_RESULT" != success ]; then
+            echo "All required CI checks must succeed; failures, skips, and cancellations block this gate." >&2
+            exit 1
+          fi
+
   pages:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [backend, miniprogram, web]
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     permissions:
       contents: read
       pages: write

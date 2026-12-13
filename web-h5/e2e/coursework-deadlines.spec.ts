@@ -226,7 +226,7 @@ test('学生在首页按课程查看、完成和重新打开作业', async ({ pa
   expect(pageErrors).toEqual([])
 })
 
-test('学生可从作业详情单项导出，并从列表多选导出指定课程作业', async ({ page }) => {
+test('学生可从作业列表和详情单项导出，并从列表多选导出指定课程作业', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
 
@@ -238,21 +238,34 @@ test('学生可从作业详情单项导出，并从列表多选导出指定课�
   const singleId = await addCoursework(page, {
     course: '数据素养', title: 'Export Single Detail', dueAt: await localDateTime(page, 3), notes: '单项导出备注',
   })
+  const listSingleId = await addCoursework(page, {
+    course: '数据素养', title: 'Export Single List', dueAt: await localDateTime(page, 4), notes: '列表单项导出备注',
+  })
   const selectedDataId = await addCoursework(page, {
-    course: '数据素养', title: 'Export Multi Data', dueAt: await localDateTime(page, 4), notes: '多选数据说明',
+    course: '数据素养', title: 'Export Multi Data', dueAt: await localDateTime(page, 5), notes: '多选数据说明',
   })
   const selectedStarId = await addCoursework(page, {
-    course: '星图设计', title: 'Export Multi Star', dueAt: await localDateTime(page, 5), notes: '多选星图说明',
+    course: '星图设计', title: 'Export Multi Star', dueAt: await localDateTime(page, 6), notes: '多选星图说明',
   })
   await addCoursework(page, {
-    course: '星图设计', title: 'Export Not Selected', dueAt: await localDateTime(page, 6),
+    course: '星图设计', title: 'Export Not Selected', dueAt: await localDateTime(page, 7),
   })
+
+  const manager = page.locator('#coursework-groups')
+  const listCalendar = await exportCoursework(
+    page,
+    courseworkCard(manager, 'Export Single List').locator('[data-coursework-export-single]'),
+    [listSingleId],
+  )
+  expect(listCalendar).toContain('SUMMARY:作业截止：Export Single List')
+  expect(listCalendar).toContain('DESCRIPTION:课程：数据素养\\n列表单项导出备注')
+  expect(listCalendar).not.toContain('Export Single Detail')
+  expect(listCalendar).not.toContain('Export Multi Data')
 
   await page.locator('nav [data-tab="chat"]').click()
   const homeSingleCard = courseworkCard(home, 'Export Single Detail')
   await homeSingleCard.locator('[data-coursework-home-detail]').click()
   await expect(homeSingleCard.locator('[data-coursework-home-details]')).toBeVisible()
-  const manager = page.locator('#coursework-groups')
   const singleCalendar = await exportCoursework(
     page,
     homeSingleCard.locator('[data-coursework-home-details] [data-coursework-export-single]'),
