@@ -89,3 +89,36 @@ def test_shortfall_is_explicit_and_manual_moves_respect_daily_capacity(client):
     assert updated["shortfall_minutes"] == 0
     assert all(task["scheduled_date"] for task in updated["tasks"])
     assert all(day["planned_minutes"] <= day["available_minutes"] for day in updated["days"])
+
+
+def test_exam_plan_export_contains_all_day_exam_and_review_events_for_owner_only(client):
+    exam_date = date.today() + timedelta(days=5)
+    created = client.post(
+        "/api/exam-study-plans",
+        json=study_plan("demo-001", exam_date),
+    )
+    assert created.status_code == 201
+    plan = created.json()["item"]
+
+    exported = client.get(
+        f"/api/exam-study-plans/{plan['id']}/export",
+        params={"student_id": "demo-001"},
+    )
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/calendar")
+    assert exported.headers["content-disposition"] == (
+        f'attachment; filename="exam-study-plan-{plan["id"]}.ics"'
+    )
+    calendar = exported.text
+    assert "BEGIN:VCALENDAR" in calendar
+    assert "DTSTART;VALUE=DATE:" + exam_date.strftime("%Y%m%d") in calendar
+    assert "SUMMARY:数据结构 考试" in calendar
+    for task in plan["tasks"]:
+        assert f"SUMMARY:复习：{task['chapter']}" in calendar
+        assert "DTSTART;VALUE=DATE:" + task["scheduled_date"].replace("-", "") in calendar
+
+    denied = client.get(
+        f"/api/exam-study-plans/{plan['id']}/export",
+        params={"student_id": "demo-002"},
+    )
+    assert denied.status_code == 404
