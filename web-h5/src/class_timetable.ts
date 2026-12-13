@@ -308,10 +308,21 @@ export function mountClassTimetable(
     find('ct-personal-semester').textContent = calendar
       ? `学期 ${calendar.semester.start} 至 ${calendar.semester.end} · 时区 ${calendar.semester.time_zone}`
       : '尚未设置当前学期课表；考试安排仍可在此查看。'
+    const recentCoursework = (personalCourseworkStudent === currentStudent() ? personalCoursework : [])
+      .filter((item) => !item.completed && ['today', 'upcoming', 'overdue'].includes(item.due_group))
+      .sort((first, second) => first.due_at.localeCompare(second.due_at))
+    const courseworkMarkup = (item: CourseworkItem) => `<details class="ct-coursework-item" data-calendar-coursework data-coursework-title="${clean(item.title)}">
+      <summary class="ct-coursework-summary" data-coursework-detail><strong>${clean(item.title)}</strong><time class="ct-coursework-deadline" data-coursework-deadline>${clean(formatCourseworkDeadline(item.due_at))}</time></summary>
+      <div class="ct-coursework-detail" data-coursework-details><p><strong>课程：</strong>${clean(item.course)}</p><p><strong>状态：</strong>${item.due_group === 'overdue' ? '未完成 · 已逾期' : '未完成'}</p>${courseworkProgressMarkup(item)}${item.notes ? `<p>${clean(item.notes)}</p>` : ''}${safeSubmitUrl(item.submit_url) ? `<p><a data-coursework-link href="${clean(safeSubmitUrl(item.submit_url))}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a></p>` : ''}</div>
+    </details>`
     const courseTarget = find('ct-personal-courses')
     courseTarget.innerHTML = calendar?.courses.length ? `<div class="ct-source-course-list">${calendar.courses.map((course) => {
       const room = [course.building, course.classroom].filter(Boolean).join(' ')
-      return `<article class="ct-source-course" data-ct-course-name="${clean(course.title)}" tabindex="-1"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span><div class="ct-source-course-actions"><button type="button" class="ct-secondary" data-ct-course-files="${clean(course.title)}">课程资料</button><button type="button" class="ct-secondary" data-course-notes-for="${clean(course.title)}">课程笔记</button><button type="button" class="ct-secondary" data-ct-grade-plan="${clean(course.title)}">成绩目标</button></div></article>`
+      const courseCoursework = recentCoursework.filter((item) => item.course === course.title)
+      const coursework = courseCoursework.length
+        ? `<section class="ct-source-coursework" aria-label="${clean(course.title)}近期作业"><h4>近期待办</h4><div class="ct-coursework-list">${courseCoursework.map(courseworkMarkup).join('')}</div></section>`
+        : ''
+      return `<article class="ct-source-course" data-ct-course-name="${clean(course.title)}" tabindex="-1"><strong>${clean(course.title)}</strong><span>${days[course.weekday - 1] ?? `星期${course.weekday}`} · ${clean(course.start)}–${clean(course.end)}</span><span>${clean(room || '未填写地点')} · ${clean(weekDescription(course))}</span>${coursework}<div class="ct-source-course-actions"><button type="button" class="ct-secondary" data-ct-course-files="${clean(course.title)}">课程资料</button><button type="button" class="ct-secondary" data-course-notes-for="${clean(course.title)}">课程笔记</button><button type="button" class="ct-secondary" data-ct-grade-plan="${clean(course.title)}">成绩目标</button></div></article>`
     }).join('')}</div>` : `<p class="ct-muted">${calendar ? '当前学期没有可导出的课程。' : '当前没有可显示的个人课表。'}</p>`
     const adjustmentTarget = find('ct-personal-adjustments')
     adjustmentTarget.innerHTML = calendar?.adjustments.length
@@ -323,14 +334,8 @@ export function mountClassTimetable(
       ? `<ul class="ct-source-adjustments">${sortedExams.map((exam) => `<li data-calendar-exam><time>${clean(exam.date)} · ${clean(exam.start)}</time><strong>${clean(exam.title)}</strong><span>${clean(exam.location)}${exam.course ? ` · ${clean(exam.course)}` : ''}${exam.notes ? ` · ${clean(exam.notes)}` : ''}</span></li>`).join('')}</ul>`
       : '<p class="ct-muted">暂无考试安排。</p>'}</section>`
     const courseworkTarget = find('ct-personal-coursework')
-    const recentCoursework = (personalCourseworkStudent === currentStudent() ? personalCoursework : [])
-      .filter((item) => !item.completed && ['today', 'upcoming', 'overdue'].includes(item.due_group))
-      .sort((first, second) => first.due_at.localeCompare(second.due_at))
     courseworkTarget.innerHTML = `<section aria-labelledby="ct-personal-coursework-title"><h4 id="ct-personal-coursework-title">近期作业截止</h4>${recentCoursework.length
-      ? `<div class="ct-coursework-list">${recentCoursework.map((item) => `<details class="ct-coursework-item" data-calendar-coursework data-coursework-title="${clean(item.title)}">
-          <summary class="ct-coursework-summary" data-coursework-detail><strong>${clean(item.title)}</strong><time class="ct-coursework-deadline" data-coursework-deadline>${clean(formatCourseworkDeadline(item.due_at))}</time></summary>
-          <div class="ct-coursework-detail" data-coursework-details><p><strong>课程：</strong>${clean(item.course)}</p><p><strong>状态：</strong>${item.due_group === 'overdue' ? '未完成 · 已逾期' : '未完成'}</p>${courseworkProgressMarkup(item)}${item.notes ? `<p>${clean(item.notes)}</p>` : ''}${safeSubmitUrl(item.submit_url) ? `<p><a href="${clean(safeSubmitUrl(item.submit_url))}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a></p>` : ''}</div>
-        </details>`).join('')}</div>`
+      ? `<div class="ct-coursework-list">${recentCoursework.map(courseworkMarkup).join('')}</div>`
       : '<p class="ct-muted">暂无近期未完成作业。</p>'}</section>`
     find('ct-personal-content').removeAttribute('hidden')
   }
