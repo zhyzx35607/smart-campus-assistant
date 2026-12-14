@@ -6,6 +6,7 @@ import {
 import type { AssignmentFocus, AssignmentFocusItem, CourseworkInput, CourseworkItem } from './api'
 import { linkedCourseFiles, linkCourseFiles, listCourseFiles, openCourseFile } from './course_file_store'
 import type { CourseFileRecord } from './course_file_store'
+import { courseworkDateKey, courseworkWeekDateKeys, formatCourseworkWeekDate, offsetCourseworkDateKey } from './coursework_dates'
 import './coursework_deadlines.css'
 
 type DueGroup = CourseworkItem['due_group']
@@ -26,21 +27,6 @@ function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
 }
 
-function courseworkDateKey(value: string, timeZone: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value.slice(0, 10)
-  try {
-    const parts = new Intl.DateTimeFormat('en', {
-      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(date)
-    const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
-    return `${values.year}-${values.month}-${values.day}`
-  } catch {
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    return local.toISOString().slice(0, 10)
-  }
-}
-
 function makeCourseworkStepId(): string {
   return `step-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`
 }
@@ -58,7 +44,8 @@ function currentLocalDateTime(): string {
   return localDateTime(date.toISOString())
 }
 
-export function formatCourseworkDeadline(value: string): string {
+export function formatCourseworkDeadline(value: string | null): string {
+  if (!value) return '未设置截止时间'
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
   }).format(new Date(value))
@@ -193,7 +180,7 @@ function createGroupMarkup(
   availableFiles: CourseFileRecord[],
 ): string {
   const groupItems = items.filter((item) => item.due_group === group)
-    .sort((first, second) => first.due_at.localeCompare(second.due_at))
+    .sort((first, second) => (first.due_at ?? '').localeCompare(second.due_at ?? ''))
   const label = groups.find((item) => item.id === group)?.title ?? group
   return `<section class="coursework-group" data-coursework-group="${group}">
     <div class="coursework-group-heading"><h3>${label}</h3><span>${groupItems.length} 项</span></div>
@@ -221,6 +208,8 @@ export function mountCourseworkDeadlines(
   let focus: AssignmentFocus = { recent_items: [], today_items: [] }
   let owner = ''
   let requestTimeZone = browserTimeZone()
+  let weekStartDateKey = courseworkWeekDateKeys(new Date(), requestTimeZone)[0]
+  let managerView: 'groups' | 'week' = 'groups'
   let editingId: number | string | null = null
   let busy = false
   let refreshSequence = 0
@@ -259,7 +248,12 @@ export function mountCourseworkDeadlines(
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
       <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
-      <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
+      <div class="coursework-view-switch" role="group" aria-label="作业视图"><button type="button" class="secondary" data-coursework-view="groups" aria-pressed="true">分组视图</button><button type="button" class="secondary" data-coursework-view="week" aria-pressed="false">周视图</button></div>
+      <div id="coursework-list-view"${managerView === 'groups' ? '' : ' hidden'}><div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div></div>
+      <section id="coursework-week-view" class="coursework-week-view" aria-label="本周截止作业"${managerView === 'week' ? '' : ' hidden'}>
+        <div class="coursework-week-navigation"><button type="button" class="secondary" data-coursework-week-shift="-1" aria-label="上一周">上一周</button><h3 id="coursework-week-range"></h3><button type="button" class="secondary" data-coursework-week-current>本周</button><button type="button" class="secondary" data-coursework-week-shift="1" aria-label="下一周">下一周</button></div>
+        <div id="coursework-week-days" class="coursework-week-grid" aria-live="polite"></div>
+      </section>
     </div>`
   }
   renderManagerShell()
@@ -269,8 +263,11 @@ export function mountCourseworkDeadlines(
     const dueFrom = managerRoot.querySelector<HTMLInputElement>('#coursework-due-from')?.value ?? ''
     const dueTo = managerRoot.querySelector<HTMLInputElement>('#coursework-due-to')?.value ?? ''
     return items.filter((item) => {
+      if (selected && item.course !== selected) return false
+      if (!dueFrom && !dueTo) return true
+      if (!item.due_at) return false
       const dateKey = courseworkDateKey(item.due_at, requestTimeZone)
-      return (!selected || item.course === selected) && (!dueFrom || dateKey >= dueFrom) && (!dueTo || dateKey <= dueTo)
+      return (!dueFrom || dateKey >= dueFrom) && (!dueTo || dateKey <= dueTo)
     })
   }
 
@@ -288,9 +285,31 @@ export function mountCourseworkDeadlines(
   }
 
   const renderManager = () => {
-    const board = managerRoot.querySelector<HTMLElement>('#coursework-groups')!
     const visible = filtered('coursework-course-filter')
+    const listView = managerRoot.querySelector<HTMLElement>('#coursework-list-view')!
+    const weekView = managerRoot.querySelector<HTMLElement>('#coursework-week-view')!
+    listView.hidden = managerView !== 'groups'
+    weekView.hidden = managerView !== 'week'
+    managerRoot.querySelectorAll<HTMLButtonElement>('[data-coursework-view]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.courseworkView === managerView))
+    })
+    const board = managerRoot.querySelector<HTMLElement>('#coursework-groups')!
     board.innerHTML = groups.map(({ id }) => createGroupMarkup(visible, id, true, linkedFiles, courseFiles)).join('')
+    const weekDates = Array.from({ length: 7 }, (_, index) => offsetCourseworkDateKey(weekStartDateKey, index))
+    const range = managerRoot.querySelector<HTMLElement>('#coursework-week-range')!
+    range.textContent = `${formatCourseworkWeekDate(weekDates[0], { year: 'numeric', month: 'long', day: 'numeric' })} – ${formatCourseworkWeekDate(weekDates[6], { month: 'long', day: 'numeric' })}`
+    const currentWeek = courseworkWeekDateKeys(new Date(), requestTimeZone)[0]
+    const currentButton = managerRoot.querySelector<HTMLButtonElement>('[data-coursework-week-current]')!
+    currentButton.disabled = weekStartDateKey === currentWeek
+    const weekBoard = managerRoot.querySelector<HTMLElement>('#coursework-week-days')!
+    weekBoard.innerHTML = weekDates.map((dateKey) => {
+      const dayItems = visible.filter((item) => item.due_at && courseworkDateKey(item.due_at, requestTimeZone) === dateKey)
+        .sort((first, second) => first.due_at!.localeCompare(second.due_at!))
+      const dayLabel = `${formatCourseworkWeekDate(dateKey, { weekday: 'long' })} · ${formatCourseworkWeekDate(dateKey, { month: 'numeric', day: 'numeric' })}`
+      return `<section class="coursework-week-day" data-coursework-day="${dateKey}"><div class="coursework-week-day-heading"><h3>${dayLabel}</h3><span>${dayItems.length} 项</span></div><div class="coursework-week-day-list">${dayItems.length
+        ? dayItems.map((item) => itemCard(item, true, linkedFiles.get(String(item.id)) ?? [], courseFiles.filter((file) => file.course === item.course))).join('')
+        : '<p class="coursework-empty">这天没有截止作业。</p>'}</div></section>`
+    }).join('')
   }
 
   const populateCourses = () => {
@@ -598,6 +617,23 @@ export function mountCourseworkDeadlines(
 
   managerRoot.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement
+    const viewButton = target.closest<HTMLButtonElement>('[data-coursework-view]')
+    if (viewButton) {
+      managerView = viewButton.dataset.courseworkView === 'week' ? 'week' : 'groups'
+      renderManager()
+      return
+    }
+    const weekShift = target.closest<HTMLButtonElement>('[data-coursework-week-shift]')
+    if (weekShift) {
+      weekStartDateKey = offsetCourseworkDateKey(weekStartDateKey, Number(weekShift.dataset.courseworkWeekShift) * 7)
+      renderManager()
+      return
+    }
+    if (target.closest('[data-coursework-week-current]')) {
+      weekStartDateKey = courseworkWeekDateKeys(new Date(), requestTimeZone)[0]
+      renderManager()
+      return
+    }
     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
     if (openFileButton) {
       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)

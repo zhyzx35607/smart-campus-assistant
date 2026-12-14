@@ -127,6 +127,43 @@ test('学生在首页按课程查看、完成和重新打开作业', async ({ pa
   await expect(group('overdue').locator('[data-coursework]')).toHaveCount(1)
   await page.locator('#coursework-course-filter').selectOption('')
 
+  const weekViewButton = page.locator('[data-coursework-view="week"]')
+  await weekViewButton.click()
+  await expect(weekViewButton).toHaveAttribute('aria-pressed', 'true')
+  const weekDays = page.locator('#coursework-week-days [data-coursework-day]')
+  const expectedWeekDays = await page.evaluate(() => {
+    const monday = new Date()
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday)
+      date.setDate(monday.getDate() + index)
+      const pad = (value: number) => String(value).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    })
+  })
+  await expect(weekDays).toHaveCount(7)
+  await expect(weekDays.evaluateAll((days) => days.map((day) => day.getAttribute('data-coursework-day')))).resolves.toEqual(expectedWeekDays)
+  const todayKey = await page.evaluate(() => {
+    const date = new Date()
+    const pad = (value: number) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  })
+  const todayWeekDay = page.locator(`#coursework-week-days [data-coursework-day="${todayKey}"]`)
+  await expect(todayWeekDay.locator('[data-coursework]')).toHaveCount(2)
+  await expect(todayWeekDay.locator('[data-coursework]').first()).toHaveAttribute('data-coursework-title', '星图设计-今天')
+  const currentWeekRange = await page.locator('#coursework-week-range').innerText()
+  const currentWeekButton = page.locator('[data-coursework-week-current]')
+  await expect(currentWeekButton).toBeDisabled()
+  await page.getByRole('button', { name: '上一周' }).click()
+  await expect(page.locator('#coursework-week-range')).not.toHaveText(currentWeekRange)
+  await expect(currentWeekButton).toBeEnabled()
+  await page.getByRole('button', { name: '下一周' }).click()
+  await expect(page.locator('#coursework-week-range')).toHaveText(currentWeekRange)
+  await expect(currentWeekButton).toBeDisabled()
+  await weekViewButton.click()
+  await expect(page.locator('#coursework-list-view')).toBeVisible()
+  await expect(page.locator('[data-coursework-view="groups"]')).toHaveAttribute('aria-pressed', 'true')
+
   const submission = courseworkCard(group('upcoming'), '数据素养-五天后').locator('[data-coursework-link]')
   await expect(submission).toHaveAttribute('href', submitUrl)
   const popupPromise = page.waitForEvent('popup')
