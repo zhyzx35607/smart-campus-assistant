@@ -31,6 +31,7 @@ import { chromium } from '@playwright/test'
 
 const [apiUrl, webUrl, databasePath] = process.argv.slice(1)
 const root = process.env.SMOKE_ROOT
+const screenshotPath = process.env.SMOKE_SCREENSHOT_PATH
 const apiPort = new URL(apiUrl).port
 const apiEnvironment = { ...process.env, CAMPUS_DB_PATH: databasePath, CAMPUS_CORS_ORIGINS: new URL(webUrl).origin }
 const utcHour = new Date().getUTCHours()
@@ -496,6 +497,9 @@ try {
   assert.equal(await overdueFocusAfterRestart.locator('[data-assignment-focus-complete]').isChecked(), true, '重启后应保留今日清单中的已完成状态')
   assert.equal(await todayFocusAfterRestart.locator('[data-assignment-focus-complete]').isChecked(), false, '重启后应保留另一项未完成状态')
   await assertFocusTitles('today', ['SMOKE：逾期作业', 'SMOKE：今天较晚'])
+  assert.ok(screenshotPath, '冒烟截图路径应由启动脚本提供')
+  await page.screenshot({ path: screenshotPath, fullPage: true })
+  console.log(`阶段 8.2/9：已保存今日清单截图：${screenshotPath}`)
   console.log('阶段 8.2/9：重启 FastAPI 后今日清单仍保留一项已完成和一项未完成作业。')
 
   console.log('阶段 9/9：准备按课程下载日历并核对 ICS 内容。')
@@ -639,6 +643,14 @@ def main() -> int:
     environment = os.environ.copy()
     with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-", dir=ROOT) as data_directory:
         browser_store = WEB / ".playwright-cache"
+        screenshot_path = Path(
+            os.environ.get(
+                "SMOKE_SCREENSHOT_PATH",
+                str(WEB / "test-results" / "coursework-deadlines-smoke.png"),
+            )
+        )
+        screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+        screenshot_path.unlink(missing_ok=True)
         command_environment = {
             **environment,
             "SMOKE_ROOT": str(ROOT),
@@ -646,6 +658,7 @@ def main() -> int:
             "SMOKE_PYTHON": sys.executable,
             "TMPDIR": data_directory,
             "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
+            "SMOKE_SCREENSHOT_PATH": str(screenshot_path),
         }
         if not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
             browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
@@ -675,6 +688,10 @@ def main() -> int:
             if return_code:
                 print(f"课程作业真实应用冒烟验证失败，退出码 {return_code}。", file=sys.stderr)
                 return return_code
+            if not screenshot_path.is_file() or screenshot_path.stat().st_size <= 0:
+                print(f"课程作业冒烟未生成有效截图：{screenshot_path}。", file=sys.stderr)
+                return 1
+            print(f"课程作业冒烟截图已保存：{screenshot_path}（{screenshot_path.stat().st_size} bytes）。")
             print("课程作业真实应用冒烟验证通过。")
             return 0
         except subprocess.TimeoutExpired:

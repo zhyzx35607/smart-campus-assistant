@@ -31,7 +31,8 @@ function makeCourseworkStepId(): string {
   return `step-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`
 }
 
-function localDateTime(value: string): string {
+function localDateTime(value: string | null): string {
+  if (!value) return ''
   const date = new Date(value)
   const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
   return adjusted.toISOString().slice(0, 16)

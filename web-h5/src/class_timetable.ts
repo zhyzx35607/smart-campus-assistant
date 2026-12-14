@@ -325,7 +325,7 @@ export function mountClassTimetable(
     const courseworkTarget = find('ct-personal-coursework')
     const recentCoursework = (personalCourseworkStudent === currentStudent() ? personalCoursework : [])
       .filter((item) => !item.completed && ['today', 'upcoming', 'overdue'].includes(item.due_group))
-      .sort((first, second) => first.due_at.localeCompare(second.due_at))
+      .sort((first, second) => (first.due_at ?? '').localeCompare(second.due_at ?? ''))
     courseworkTarget.innerHTML = `<section aria-labelledby="ct-personal-coursework-title"><h4 id="ct-personal-coursework-title">近期作业截止</h4>${recentCoursework.length
       ? `<div class="ct-coursework-list">${recentCoursework.map((item) => `<details class="ct-coursework-item" data-calendar-coursework data-coursework-title="${clean(item.title)}">
           <summary class="ct-coursework-summary" data-coursework-detail><strong>${clean(item.title)}</strong><time class="ct-coursework-deadline" data-coursework-deadline>${clean(formatCourseworkDeadline(item.due_at))}</time></summary>
