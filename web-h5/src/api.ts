@@ -4,6 +4,7 @@ import {
   demoCreateStudySession, demoJoinStudySession, demoLeaveStudySession, demoListStudySessions,
   type ChatReply, type DemoState, type Fields, type ToolReply,
 } from './demo'
+import type { CalendarMeeting, SemesterOptions } from './semester_calendar'
 
 const launchOptions = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.slice(1))
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || launchOptions.get('api_base'))?.replace(/\/$/, '')
@@ -233,6 +234,51 @@ export interface CourseCalendar {
   adjustments: CourseCalendarAdjustment[]
 }
 
+export interface CalendarCourseworkSnapshot {
+  id?: number | string | null
+  title?: string
+  course?: string
+  due_at?: string | null
+  dueAt?: string | null
+  deadline?: string | null
+  due_date?: string | null
+  description?: string | null
+  notes?: string | null
+  submit_url?: string | null
+  link?: string | null
+  url?: string | null
+  kind?: string | null
+  type?: string | null
+  completed?: boolean
+}
+
+export interface CalendarExportInput {
+  student_id: string
+  kind: 'all' | 'courses' | 'coursework'
+  reminder_minutes: number
+  export_start?: string
+  export_end?: string
+  week_selections?: Record<string, 'weekly' | 'odd' | 'even' | number[]>
+  timetable_snapshot?: {
+    options: SemesterOptions
+    meetings: CalendarMeeting[]
+    exclusions: { date: string; reason: string }[]
+  }
+  coursework?: CalendarCourseworkSnapshot[]
+}
+
+export interface CalendarExportPreview {
+  total: number
+  course_count: number
+  coursework_count: number
+  all_day_count: number
+  skipped_count: number
+  skipped: { kind: string; id?: number | string | null; title: string; reason: string }[]
+  time_zone: string
+  export_start: string | null
+  export_end: string | null
+}
+
 export interface CourseNote {
   id: number | string
   student_id: string
@@ -378,6 +424,26 @@ export async function exportCourseCalendar(
     throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
   }
   return response.text()
+}
+
+export async function previewCalendarExport(input: CalendarExportInput): Promise<CalendarExportPreview> {
+  if (isOffline) throw Error('连接校园服务后才能预览课程与作业日历。')
+  return request('/api/calendar/export', { ...input, format: 'preview' })
+}
+
+export async function downloadCalendarExport(input: CalendarExportInput): Promise<{ content: string; filename: string }> {
+  if (isOffline) throw Error('连接校园服务后才能导出课程与作业日历。')
+  const response = await fetch(baseUrl + '/api/calendar/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, format: 'ics' }),
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
+  }
+  const filename = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'campus-calendar.ics'
+  return { content: await response.text(), filename }
 }
 
 const examItineraryStorageKey = (student_id: string) => `nebula-exam-itinerary-v1:${encodeURIComponent(student_id)}`

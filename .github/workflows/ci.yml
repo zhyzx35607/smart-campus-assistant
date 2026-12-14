@@ -65,12 +65,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
-      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts
+      - run: PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/calendar-export.spec.ts
       - run: npm run build
       - run: python scripts/smoke_course_calendar_export.py
         working-directory: .
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+      - run: python scripts/smoke_calendar_export.py
+        working-directory: .
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions

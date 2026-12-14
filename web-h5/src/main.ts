@@ -3,7 +3,7 @@ import {
   joinStudySession, leaveStudySession, listStudyGapPlans, listStudySessions, updateStudyGapPlan, tool,
 } from './api'
 import type {
-  StudyGapConflict, StudyGapDay, StudyGapPlan, StudySession, Textbook, TextbookReservationView,
+  CalendarCourseworkSnapshot, StudyGapConflict, StudyGapDay, StudyGapPlan, StudySession, Textbook, TextbookReservationView,
 } from './api'
 import type { ChatReply, Fields, Row } from './demo'
 import { mountLostFound } from './lost_found'
@@ -115,7 +115,7 @@ function loadAssignmentPlanner(studentId: string): AssignmentPlannerData {
               ...item,
               kind: item.kind ?? 'assignment',
               course: item.course ?? '',
-              dueAt: item.dueAt ?? `${item.deadline}T23:59`,
+              dueAt: item.dueAt,
               steps: item.steps ?? [],
               priority: item.priority ?? 3,
               completed: item.completed ?? item.completedMinutes >= item.estimatedMinutes,
@@ -130,7 +130,8 @@ function loadAssignmentPlanner(studentId: string): AssignmentPlannerData {
   return { assignments: studentId === 'demo-001' ? fictionalCoursework() : [] }
 }
 
-let assignmentOwner = 'demo-001'
+const launchStudentId = new URLSearchParams(location.hash.slice(1)).get('student_id')?.trim() || 'demo-001'
+let assignmentOwner = launchStudentId
 const assignmentPlanner = loadAssignmentPlanner(assignmentOwner)
 let selectedAssignmentIds = new Set(assignmentPlanner.assignments.filter((item) => !item.completed).map((item) => item.id))
 const saveAssignmentPlanner = () => {
@@ -171,7 +172,6 @@ const timeFields = `<label>日期<input type="date" name="date" value="${today}"
   <label>结束时间<input type="time" name="end" value="10:00" required></label>`
 
 const app = document.querySelector<HTMLDivElement>('#app')!
-const launchStudentId = new URLSearchParams(location.hash.slice(1)).get('student_id')?.trim() || 'demo-001'
 app.innerHTML = `
   <header class="site-header"><div class="header-inner">
     <div class="identity"><span class="mark" aria-hidden="true">✦</span><div><strong>星云大学</strong><span>Nebula University</span></div></div>
@@ -439,11 +439,23 @@ app.innerHTML = `
 
 const find = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const student = () => find<HTMLInputElement>('student').value.trim() || 'demo-001'
+const calendarCoursework = (studentId: string): CalendarCourseworkSnapshot[] => {
+  const assignments = assignmentOwner === studentId
+    ? assignmentPlanner.assignments
+    : loadAssignmentPlanner(studentId).assignments
+  return assignments
+    .filter((item) => item.kind !== 'exam' && item.type !== 'exam')
+    .map((item) => ({
+      ...item,
+      dueAt: item.dueAt && validDateTime(item.dueAt) ? new Date(item.dueAt).toISOString() : item.dueAt,
+    }))
+}
 const classTimetable = mountClassTimetable(
   find('class-calendar'),
   (course) => void show('course-files', course),
   (course) => void show('course-notes', course),
   (course) => void show('grade-planner', course),
+  calendarCoursework,
 )
 const gradePlanner = mountGradePlanner(
   find('grade-planner-app'), student, (course) => void show('grade-planner', course),

@@ -30,6 +30,15 @@
 .ct-coursework-detail p { margin: .25rem 0; white-space: pre-line; }
 .ct-coursework-detail a { color: #2453c9; }
 .ct-personal-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.ct-combined-export { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
+.ct-combined-export > summary { cursor: pointer; font-size: .9rem; font-weight: 650; }
+.ct-combined-export > .ct-fields { margin-top: .75rem; }
+.ct-combined-export .ct-fields input, .ct-combined-export .ct-fields select { min-width: 0; padding: .5rem; font: inherit; font-size: .86rem; }
+.ct-export-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .45rem; margin: .75rem 0 .4rem; }
+.ct-export-counts > div { padding: .5rem .6rem; border: 1px solid var(--border); border-radius: .5rem; background: #fafbff; }
+.ct-export-counts dt { color: var(--muted); font-size: .8rem; }
+.ct-export-counts dd { margin: .1rem 0 0; font-weight: 700; }
+#ct-export-skipped { display: grid; gap: .4rem; padding-left: 1.25rem; font-size: .84rem; overflow-wrap: anywhere; }
 .ct-file { display: grid; gap: .3rem; max-width: 32rem; font-size: .88rem; font-weight: 650; }
 .ct-options { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
 .ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: .65rem; margin: .5rem 0 .7rem; }

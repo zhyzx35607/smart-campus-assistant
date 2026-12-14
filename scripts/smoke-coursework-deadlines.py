@@ -637,8 +637,8 @@ def main() -> int:
     api_port = free_port()
     web_port = free_port()
     environment = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-", dir=ROOT) as data_directory:
-        browser_store = WEB / ".playwright-cache"
+    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-") as data_directory:
+        browser_store = Path(environment.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache")))
         command_environment = {
             **environment,
             "SMOKE_ROOT": str(ROOT),
@@ -647,7 +647,7 @@ def main() -> int:
             "TMPDIR": data_directory,
             "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
         }
-        if not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
+        if not environment.get("PLAYWRIGHT_BROWSERS_PATH") and not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
             browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
         ):
             try:

@@ -25,6 +25,7 @@ from . import (
 )
 from .agent import Agent
 from .assignment_focus import FocusWrite
+from .calendar_export import prepare_calendar_export
 from .course_calendar import (
     build_calendar_download,
     get_course_calendar,
@@ -34,6 +35,7 @@ from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
 from .models import (
+    CalendarExport,
     Chat,
     Comment,
     CourseCalendarExport,
@@ -433,6 +435,37 @@ def create_app(db_path=None, provider=None):
             content=content,
             media_type="text/calendar; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @application.post("/api/calendar/export")
+    def calendar_export(args: CalendarExport):
+        try:
+            with store.connection() as db:
+                result = prepare_calendar_export(
+                    db,
+                    args.student_id,
+                    kind="course" if args.kind == "courses" else args.kind,
+                    export_start=args.export_start,
+                    export_end=args.export_end,
+                    reminder_minutes=args.reminder_minutes,
+                    week_selections=args.week_selections,
+                    timetable_snapshot=args.timetable_snapshot,
+                    coursework=[item.model_dump(exclude_none=True) for item in args.coursework],
+                )
+        except (TypeError, ValueError) as error:
+            raise HTTPException(422, detail=str(error)) from error
+        if args.format == "preview":
+            return result["preview"]
+        preview = result["preview"]
+        return Response(
+            content=result["content"],
+            media_type="text/calendar; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{result["filename"]}"',
+                "X-Calendar-Event-Count": str(preview["total"]),
+                "X-Calendar-Skipped-Count": str(preview["skipped_count"]),
+                "X-Calendar-All-Day-Count": str(preview["all_day_count"]),
+            },
         )
 
     @application.get("/api/coursework")

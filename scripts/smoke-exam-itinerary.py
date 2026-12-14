@@ -48,7 +48,7 @@ def check_saved_exam(api_url):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix=".smoke-exam-itinerary-", dir=ROOT) as temporary:
+    with tempfile.TemporaryDirectory(prefix="smoke-exam-itinerary-") as temporary:
         api_port = available_port()
         web_port = available_port()
         api_url = f"http://127.0.0.1:{api_port}"
@@ -56,9 +56,16 @@ def main():
         environment["CAMPUS_DB_PATH"] = str(Path(temporary) / "campus.sqlite3")
         environment["CAMPUS_API_PORT"] = str(api_port)
         environment["CAMPUS_WEB_PORT"] = str(web_port)
-        environment["PLAYWRIGHT_BROWSERS_PATH"] = ".playwright-cache"
+        environment.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
+        if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+            subprocess.run(
+                ["npx", "playwright", "install", "chromium"],
+                cwd=WEB,
+                env=environment,
+                check=True,
+            )
         subprocess.run(
-            ["npm", "run", "smoke:exam-itinerary:playwright"],
+            ["npm", "run", "test:browser", "--", "e2e/exam-itinerary.spec.ts"],
             cwd=WEB,
             env=environment,
             check=True,

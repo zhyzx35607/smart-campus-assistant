@@ -154,6 +154,34 @@ class CourseCalendarExport(Request):
         return self
 
 
+class CalendarCourseworkSnapshot(BaseModel):
+    """Deadline fields shared by saved coursework and browser assignment planners."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: int | str | None = None
+    title: str = ""
+    course: str = ""
+    due_at: str | None = None
+    dueAt: str | None = None
+    deadline: str | None = None
+    due_date: str | None = None
+    description: str | None = None
+    notes: str | None = None
+    submit_url: str | None = None
+    link: str | None = None
+    url: str | None = None
+    kind: str | None = None
+    type: str | None = None
+    completed: bool = False
+
+
+class CalendarExport(CourseCalendarExport):
+    kind: Literal["all", "courses", "coursework"] = "all"
+    format: Literal["ics", "preview"] = "ics"
+    coursework: list[CalendarCourseworkSnapshot] = Field(default_factory=list)
+
+
 class Classrooms(Request):
     building: Short | None = None
     date: Date
