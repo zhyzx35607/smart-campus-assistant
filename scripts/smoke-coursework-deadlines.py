@@ -25,12 +25,14 @@ def free_port() -> int:
 NODE_SMOKE = r"""
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
 
 const [apiUrl, webUrl, databasePath] = process.argv.slice(1)
 const root = process.env.SMOKE_ROOT
+const artifactDirectory = process.env.SMOKE_ARTIFACT_DIRECTORY
 const apiPort = new URL(apiUrl).port
 const apiEnvironment = { ...process.env, CAMPUS_DB_PATH: databasePath, CAMPUS_CORS_ORIGINS: new URL(webUrl).origin }
 const utcHour = new Date().getUTCHours()
@@ -43,6 +45,12 @@ let context
 let page
 let apiOutput = ''
 let viteOutput = ''
+
+async function saveEvidenceScreenshot(name, selector) {
+  if (!artifactDirectory) return
+  await mkdir(artifactDirectory, { recursive: true })
+  await page.locator(selector).screenshot({ path: join(artifactDirectory, name) })
+}
 
 function startApi() {
   api = spawn(process.env.SMOKE_PYTHON || 'python3', ['-m', 'uvicorn', 'server.main:app', '--host', '127.0.0.1', '--port', apiPort], {
@@ -295,6 +303,7 @@ try {
   await clearCourseFilter('#home-course-filter')
   await assertGroupTitles('today', ['SMOKE：今天较早', 'SMOKE：今天较晚'])
   await assertGroupTitles('overdue', ['SMOKE：逾期作业', 'SMOKE：另一门逾期'])
+  await saveEvidenceScreenshot('coursework-list.png', '#home-coursework-list')
   const homeCalendarCoursework = page.locator('#home-coursework-list [data-coursework]').filter({ hasText: 'SMOKE：今天较晚' })
   const homeCalendarDeadline = (await homeCalendarCoursework.locator('.coursework-deadline').innerText()).trim()
   await homeCalendarCoursework.locator('[data-coursework-home-detail]').click()
@@ -314,6 +323,7 @@ try {
   assert.ok(detailsText.includes('星图设计'), '个人日历作业详情应显示所属课程')
   assert.ok(detailsText.includes('冒烟验收：SMOKE：今天较晚'), '个人日历作业详情应显示作业说明')
   assert.ok(detailsText.includes('未完成'), '个人日历作业详情应显示完成状态')
+  await saveEvidenceScreenshot('coursework-calendar-detail.png', '#ct-personal-coursework')
   await page.locator('[data-tab="chat"]').click()
   console.log('阶段 5/8：首页分组与筛选、个人日历作业标题和截止时间一致性及详情已通过。')
 
@@ -530,6 +540,12 @@ try {
   assert.equal(normalizeCalendarTimestamp(downloadedCalendar), normalizeCalendarTimestamp(calendar), '浏览器下载内容除请求生成时间外应与导出 API 返回的日历完全一致')
   assert.ok(calendar.startsWith('BEGIN:VCALENDAR\r\n'), 'API 应返回 CRLF 分隔的 iCalendar 内容')
   assert.ok(calendar.endsWith('END:VCALENDAR\r\n'), 'API 返回的日历应正常闭合')
+  if (artifactDirectory) {
+    await mkdir(artifactDirectory, { recursive: true })
+    await download.saveAs(join(artifactDirectory, 'coursework-deadlines.ics'))
+    await page.waitForFunction(() => document.querySelector('#home-coursework [data-coursework-feedback]')?.textContent?.includes('课程作业日历已下载'))
+    await saveEvidenceScreenshot('coursework-calendar-downloaded.png', '#home-coursework')
+  }
   const events = calendar.split('BEGIN:VEVENT\r\n').slice(1).map(event => event.split('\r\nEND:VEVENT')[0])
   assert.equal(events.length, 4, '选择数据素养后应只导出该课程的四项保留作业')
   assert.ok(!calendar.includes('星图设计'), '导出的数据素养日历不应包含其他课程')
@@ -644,6 +660,7 @@ def main() -> int:
             "SMOKE_ROOT": str(ROOT),
             "SMOKE_WEB": str(WEB),
             "SMOKE_PYTHON": sys.executable,
+            "SMOKE_ARTIFACT_DIRECTORY": environment.get("COURSEWORK_SMOKE_ARTIFACT_DIR", ""),
             "TMPDIR": data_directory,
             "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
         }
