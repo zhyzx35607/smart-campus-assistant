@@ -15,21 +15,21 @@
 - 按课程归档本地讲义、作业附件和复习资料，添加资料类型及备注，并将资料关联到作业。
 - 使用微信小程序浏览示例信息，或连接可选的校园 API。
 
-## 安装与一键运行
+## 冷启动与一键运行
 
 ### 浏览器离线演示
 
-准备 Node.js 和 npm。在仓库根目录执行下面这条命令，即可安装前端依赖并启动演示：
+准备 Node.js 22 和 npm。在仓库根目录执行下面的命令，即可从干净环境安装前端依赖并启动演示：
 
 ```bash
 cd web-h5 && npm ci && npm run dev
 ```
 
-打开终端显示的本地网址即可使用；在线体验也可直接打开[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/)。此模式使用浏览器本地演示数据。
+打开终端显示的本地网址即可使用；在线体验也可直接打开[浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/)。此模式使用浏览器本地演示数据，无需 Python 环境。
 
 ### 可选 API 服务
 
-课堂笔记等需持久化到服务端的功能需要连接 API。使用 Python 3.12 和启用 FTS5 的 SQLite，在仓库根目录启动 API：
+课堂笔记等需持久化到服务端的功能需要连接 API。准备 Python 3.12 和启用 FTS5 的 SQLite，在仓库根目录安装依赖并启动 API：
 
 ```bash
 python -m pip install -r server/requirements-dev.txt
@@ -44,6 +44,14 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 ```
 
 API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运行 `docker compose up --build -d`，一键启动 API 服务（不包含前端）；结束后运行 `docker compose down --remove-orphans`。
+
+### 常见故障恢复
+
+- 前端依赖安装不完整或本地依赖与锁文件不一致时，在 `web-h5` 目录重新运行 `npm ci`，再运行 `npm run dev` 或所需的检查命令。
+- API 无法连接时，先确认 API 终端仍在运行，并打开 `http://localhost:8000/api/health` 检查服务状态。使用 API 的前端需通过 `VITE_API_BASE_URL=http://localhost:8000 npm run dev` 启动；修改该环境变量后应重新启动前端。
+- 本地端口已被占用时，在占用该端口的终端按 `Ctrl+C` 结束旧进程，再启动 API 或前端。API 默认使用 8000 端口，Vite 会在 5173 端口不可用时显示另一个本地地址。
+- API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
+- 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
 
 ### 冷环境启动与课程页面实跑
 
@@ -171,9 +179,28 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 可通过 `CAMPUS_DB_PATH` 指定数据库位置，并通过 `CAMPUS_CORS_ORIGINS` 配置允许的浏览器来源。配置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 后可启用模型辅助的工具选择；配置 `CAMPUS_EMBEDDING_MODEL` 可启用语义检索。`OPENAI_BASE_URL` 用于选择兼容的服务提供方。演示身份使用学号模拟，实际部署需配置身份验证和访问控制。
 
-## 检查
+## 生产构建与日历冒烟检查
 
-以下命令用于快速检查。GitHub Actions 还会运行完整的模块 Ruff/pytest 检查、浏览器端到端测试，以及连接真实 API 的功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
+在仓库根目录执行以下命令可完成前端 TypeScript 检查和生产构建。构建产物位于 `web-h5/dist`：
+
+```bash
+cd web-h5
+npm ci
+npm run build
+```
+
+课表日历冒烟检查会启动真实的本地 API 和浏览器页面，通过界面下载 `.ics` 文件，并核对课程日期、单双周和指定周次、调课与停课、时段、地点、时区及提醒。该检查使用临时数据库和临时导出文件，不会覆盖本地演示数据。在仓库根目录安装 Python 依赖、安装 Chromium 后执行：
+
+```bash
+python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
+cd web-h5
+npm ci
+npx playwright install chromium
+cd ..
+python3 scripts/smoke_course_calendar_export.py
+```
+
+其他快速检查命令如下。GitHub Actions 还会运行后端 Ruff/pytest 检查、浏览器端到端测试和功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
 
 ```bash
 python -m pip install -r server/requirements-dev.txt
@@ -183,7 +210,6 @@ npm ci && npm run typecheck
 cd web-h5
 npm ci
 npm test
-npm run build
 ```
 
 项目采用 MIT 许可证，见 [LICENSE](LICENSE)。
