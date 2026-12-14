@@ -78,7 +78,7 @@ export function parseAssignmentCsv(csv: string): Assignment[] {
     const dueAt = dueAtColumn < 0 ? '' : row[dueAtColumn]?.trim() ?? ''
     const priority = priorityColumn < 0 || !row[priorityColumn]?.trim() ? 3 : Number(row[priorityColumn])
     const kind = kindColumn >= 0 ? row[kindColumn]?.trim() : row[typeColumn]?.trim()
-    if (!title || !validDate(deadline) || !positiveMinutes(estimatedMinutes) || !Number.isInteger(completedMinutes) || completedMinutes < 0 || completedMinutes > estimatedMinutes) {
+    if (!title || (deadline && !validDate(deadline)) || !positiveMinutes(estimatedMinutes) || !Number.isInteger(completedMinutes) || completedMinutes < 0 || completedMinutes > estimatedMinutes) {
       throw new Error(`CSV 第 ${index + 2} 行无效：请检查标题、日期和分钟数。`)
     }
     if ((dueAt && !validDateTime(dueAt)) || !Number.isInteger(priority) || priority < 1 || priority > 5) {
@@ -142,6 +142,7 @@ function nextDate(date: string): string {
 export type AssignmentFilter = 'upcoming' | 'overdue' | 'completed'
 
 function dueDate(assignment: Assignment): Date {
+  if (!validDate(assignment.deadline)) return new Date(Number.NaN)
   const localDateTime = (year: number, month: number, day: number, hour: number, minute: number) => {
     const value = new Date(0)
     value.setFullYear(year, month - 1, day)
@@ -154,7 +155,6 @@ function dueDate(assignment: Assignment): Date {
     const [hour, minute] = time.split(':').map(Number)
     return localDateTime(year, month, day, hour, minute)
   }
-  if (!validDate(assignment.deadline)) return new Date(Number.NaN)
   const [year, month, day] = assignment.deadline.split('-').map(Number)
   // A date-only legacy deadline remains due through the end of that local day.
   const value = localDateTime(year, month, day, 23, 59)
@@ -172,12 +172,18 @@ export function filterAssignments(
   const filtered = assignments.filter((assignment) => {
     if (filter === 'completed') return Boolean(assignment.completed)
     if (assignment.completed) return false
+    if (!assignment.deadline) return filter === 'upcoming'
     return filter === 'overdue'
       ? assignmentOverdue(assignment, now)
       : dueDate(assignment).getTime() >= now.getTime()
   })
-  return filtered.sort((a, b) => dueDate(a).getTime() - dueDate(b).getTime()
-    || (b.priority ?? 3) - (a.priority ?? 3) || a.title.localeCompare(b.title))
+  return filtered.sort((a, b) => {
+    const aDue = dueDate(a).getTime()
+    const bDue = dueDate(b).getTime()
+    const dueOrder = Number.isNaN(aDue) ? (Number.isNaN(bDue) ? 0 : 1)
+      : Number.isNaN(bDue) ? -1 : aDue - bDue
+    return dueOrder || (b.priority ?? 3) - (a.priority ?? 3) || a.title.localeCompare(b.title)
+  })
 }
 
 function escapeIcs(value: string): string {
@@ -195,6 +201,7 @@ export function exportDeadlinesCalendar(assignments: Assignment[], selectedIds?:
   const selected = selectedIds === undefined ? null : new Set(selectedIds)
   const timestamp = formatUtc(new Date())
   const events = assignments.filter((assignment) => !selected || selected.has(assignment.id)).map((assignment) => {
+    if (!validDate(assignment.deadline)) throw new Error(`作业“${assignment.title}”的截止日期无效。`)
     const due = dueDate(assignment)
     if (Number.isNaN(due.getTime())) throw new Error(`作业“${assignment.title}”的截止日期无效。`)
     const timed = Boolean(assignment.dueAt && validDateTime(assignment.dueAt))

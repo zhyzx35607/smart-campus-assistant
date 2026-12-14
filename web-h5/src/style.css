@@ -157,6 +157,7 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
 .assignment-toolbar > label { width: min(100%, 13rem); }
 .assignment-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .assignment-actions .secondary, .assignment-card .secondary { background: #edf3ff; color: #1f4aa9; }
+.assignment-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
 .agenda-hint { color: var(--muted); font-size: .83rem; }
 .assignment-card { display: grid; gap: .8rem; padding: .9rem; }
 .assignment-card.is-overdue { border-color: #e8c78f; background: #fffaf0; }
@@ -172,6 +173,24 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
 .assignment-card-controls { display: flex; align-items: end; justify-content: space-between; gap: .6rem; }
 .assignment-card-controls label { width: 10rem; font-size: .82rem; }
 .assignment-card-controls button { min-height: 2.4rem; }
+.assignment-card-actions button { white-space: normal; }
+.assignment-review { margin-top: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; background: #fbfcff; }
+.assignment-review h3 { font-size: 1.08rem; }
+.assignment-review-summary, .assignment-review-timezone { margin-top: .45rem; color: var(--muted); }
+.assignment-review-timezone strong { color: #17213b; overflow-wrap: anywhere; }
+.assignment-review-list ul { display: grid; gap: .55rem; margin: .85rem 0; padding: 0; list-style: none; }
+.assignment-review-list li { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(11rem, 1.2fr); gap: .2rem .7rem; padding: .65rem; border: 1px solid var(--border); border-radius: .55rem; background: #fff; }
+.assignment-review-list li strong { overflow-wrap: anywhere; }
+.assignment-review-list li span, .assignment-review-list li time { color: var(--muted); overflow-wrap: anywhere; }
+.assignment-review-list li em { grid-column: 1 / -1; color: #895600; font-size: .84rem; font-style: normal; }
+.assignment-review-list li.is-invalid { border-color: #e8c78f; background: #fffaf0; }
+.assignment-review-warning { padding: .65rem .75rem; border-radius: .55rem; background: #fff4df; color: #704c0d; }
+.assignment-review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.assignment-review button:disabled { cursor: not-allowed; }
+#assignment-calendar-download-status { margin-top: .6rem; }
+.assignment-calendar-import-help { display: grid; gap: .4rem; margin-top: 1rem; padding: .85rem; border-radius: .6rem; background: #edf7f1; }
+.assignment-calendar-import-help h4 { margin: 0; }
+.assignment-calendar-import-help p { margin: 0; color: #35564b; }
 .assignment-notes { padding: .55rem .7rem; border-radius: .5rem; background: #f5f7fb; white-space: pre-wrap; }
 .assignment-steps { padding-top: .6rem; border-top: 1px solid var(--border); }
 .assignment-steps ul { display: grid; gap: .35rem; margin: .45rem 0; padding: 0; list-style: none; }
@@ -189,6 +208,11 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   .assignment-toolbar > label, .assignment-actions, .assignment-actions button { width: 100%; }
   .assignment-card-controls { align-items: stretch; flex-direction: column; }
   .assignment-card-controls label { width: 100%; }
+  .assignment-card-actions, .assignment-card-actions button { width: 100%; }
+  .assignment-review-list li { grid-template-columns: 1fr; }
+  .assignment-review-list li em { grid-column: auto; }
+  .assignment-review-actions { align-items: stretch; flex-direction: column; }
+  .assignment-review-actions button { width: 100%; }
 }
 @media print {
   body { background: white; }

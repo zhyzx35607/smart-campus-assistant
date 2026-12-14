@@ -17,7 +17,7 @@ import { mountStudySessions } from './study_sessions'
 import { mountGradePlanner } from './grade_planner_ui'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
-  parseAssignmentCsv, validDateTime,
+  parseAssignmentCsv, validDate, validDateTime,
 } from './assignment_planner'
 import type { Assignment } from './assignment_planner'
 import {
@@ -132,6 +132,7 @@ function loadAssignmentPlanner(studentId: string): AssignmentPlannerData {
 
 let assignmentOwner = 'demo-001'
 const assignmentPlanner = loadAssignmentPlanner(assignmentOwner)
+let selectedAssignmentIds = new Set(assignmentPlanner.assignments.filter((item) => !item.completed).map((item) => item.id))
 const saveAssignmentPlanner = () => {
   try {
     localStorage.setItem(assignmentStoragePrefix + encodeURIComponent(assignmentOwner), JSON.stringify(assignmentPlanner))
@@ -293,7 +294,8 @@ app.innerHTML = `
     <section class="panel" id="assignments" hidden>
       <h2>综合事项日程</h2>
       <p class="planner-intro">此工具用于拆分个人事项和导出日历。课程作业截止请在“课程作业”中管理，考试复习请在“考试复习”中管理。</p>
-      <form id="assignment-form" class="fields assignment-entry">
+      <div id="assignment-editor">
+        <form id="assignment-form" class="fields assignment-entry">
         <label>课程<input name="course" list="assignment-courses" maxlength="100" required placeholder="选择或输入课程"><datalist id="assignment-courses"></datalist></label>
         <label>事项<input name="title" maxlength="120" required placeholder="例如：实验报告"></label>
         <label>类型<select name="kind"><option value="assignment">作业</option><option value="exam">考试</option></select></label>
@@ -304,19 +306,39 @@ app.innerHTML = `
         <label class="wide">检查清单（每行一步，可选）<textarea name="steps" maxlength="1200" rows="3" placeholder="整理资料&#10;完成初稿&#10;检查并提交"></textarea></label>
         <button>添加到日程</button>
       </form>
-      <form id="assignment-import" class="planner-import">
-        <label>导入课程作业 CSV<input type="file" name="assignments" accept=".csv,text/csv" required></label>
-        <button class="secondary">导入 CSV（替换当前学号的清单）</button>
-      </form>
-      <div id="assignment-status" role="status" aria-live="polite"></div>
-      <div class="assignment-toolbar">
-        <label>显示<select id="assignment-filter"><option value="upcoming">即将到期</option><option value="overdue">已逾期</option><option value="completed">已完成</option></select></label>
-        <div class="assignment-actions">
-          <button type="button" class="secondary" id="export-assignment-calendar">导出已选择截止事项 (.ics)</button>
+        <form id="assignment-import" class="planner-import">
+          <label>导入课程作业 CSV<input type="file" name="assignments" accept=".csv,text/csv" required></label>
+          <button class="secondary">导入 CSV（替换当前学号的清单）</button>
+        </form>
+        <div id="assignment-status" role="status" aria-live="polite"></div>
+        <div class="assignment-toolbar">
+          <label>显示<select id="assignment-filter"><option value="upcoming">即将到期</option><option value="overdue">已逾期</option><option value="completed">已完成</option></select></label>
+          <div class="assignment-actions">
+            <button type="button" class="secondary" id="export-assignment-calendar">核对并导出已选择事项 (.ics)</button>
+          </div>
         </div>
+        <p class="agenda-hint">勾选要导出的截止事项。日程会包含对应的截止时间。</p>
+        <div id="assignment-list" class="results"></div>
       </div>
-      <p class="agenda-hint">勾选要导出的截止事项。日程会包含对应的截止时间。</p>
-      <div id="assignment-list" class="results"></div>
+      <section id="assignment-calendar-review" class="assignment-review" aria-labelledby="assignment-calendar-review-title" hidden>
+        <h3 id="assignment-calendar-review-title">导出前核对日历</h3>
+        <p id="assignment-calendar-review-summary" class="assignment-review-summary"></p>
+        <p class="assignment-review-timezone">浏览器时区：<strong id="assignment-calendar-timezone"></strong></p>
+        <div id="assignment-calendar-review-items" class="assignment-review-list"></div>
+        <div id="assignment-calendar-review-warning" class="assignment-review-warning" role="alert" hidden></div>
+        <div class="assignment-review-actions">
+          <button type="button" class="secondary" id="assignment-calendar-return">返回调整</button>
+          <button type="button" class="secondary" id="assignment-calendar-cancel">取消导出</button>
+          <button type="button" id="assignment-calendar-download">下载日历 (.ics)</button>
+        </div>
+        <div id="assignment-calendar-download-status" role="status" aria-live="polite"></div>
+        <div id="assignment-calendar-import-help" class="assignment-calendar-import-help" hidden>
+          <h4>导入日历</h4>
+          <p><strong>iPhone / iPad：</strong>下载后打开 .ics 文件，按系统提示添加日历事项；入口可能因系统版本而异。</p>
+          <p><strong>Google 日历：</strong>在网页端打开“设置”→“导入和导出”，选择此 .ics 文件和目标日历后导入。</p>
+          <p>导出前显示的时区是此浏览器的时区。导入后请核对目标日历时区和截止时间显示；此流程未在手机上验证。</p>
+        </div>
+      </section>
     </section>
     <section class="panel" id="class-calendar" hidden>
       <section class="calendar-review-link" aria-label="复习任务日历入口">
@@ -878,18 +900,20 @@ function renderAssignmentPlanner() {
   const assignments = filterAssignments(assignmentPlanner.assignments, filter)
   const list = find('assignment-list')
   list.innerHTML = assignments.length ? assignments.map((assignment) => {
-    const dueAt = assignment.dueAt ?? `${assignment.deadline}T23:59`
+    const dueText = assignment.dueAt && validDateTime(assignment.dueAt)
+      ? `${assignment.dueAt.replace('T', ' ')}（具体时刻）`
+      : validDate(assignment.deadline) ? `${assignment.deadline}（全天）` : '未填写截止日期'
     const steps = assignment.steps ?? []
     const overdue = assignmentOverdue(assignment)
-    const selected = !assignment.completed ? 'checked' : ''
+    const selected = selectedAssignmentIds.has(assignment.id) ? 'checked' : ''
     return `<article class="result assignment-card ${overdue ? 'is-overdue' : ''} ${assignment.completed ? 'is-completed' : ''}" data-assignment="${text(assignment.id)}" data-course-id="${text(assignment.courseId ?? '')}">
       <div class="assignment-card-head">
         <label class="assignment-export"><input type="checkbox" data-export-assignment="${text(assignment.id)}" ${selected} aria-label="导出${text(assignment.title)}截止事项"></label>
-        <div class="assignment-card-title"><span class="assignment-kind">${assignment.kind === 'exam' ? '考试' : '作业'}</span><h3>${text(assignment.title)}</h3><p>${text(assignment.course || '未关联课程')} · <time>${text(dueAt.replace('T', ' '))}</time> · 预计 ${text(assignment.estimatedMinutes)} 分钟</p></div>
+        <div class="assignment-card-title"><span class="assignment-kind">${assignment.kind === 'exam' ? '考试' : '作业'}</span><h3>${text(assignment.title)}</h3><p>${text(assignment.course || '未关联课程')} · <time>${text(dueText)}</time> · 预计 ${text(assignment.estimatedMinutes)} 分钟</p></div>
         ${overdue ? '<strong class="assignment-status overdue-label">已逾期</strong>' : assignment.completed ? '<strong class="assignment-status done-label">已完成</strong>' : ''}
       </div>
       <div class="assignment-card-controls"><label>优先级<select data-assignment-field="priority" aria-label="${text(assignment.title)}优先级">${[1, 2, 3, 4, 5].map((value) => `<option value="${value}" ${value === (assignment.priority ?? 3) ? 'selected' : ''}>${value}${value === 5 ? ' · 最高' : value === 1 ? ' · 较低' : ''}</option>`).join('')}</select></label>
-        <button type="button" class="secondary" data-assignment-complete="${text(assignment.id)}">${assignment.completed ? '恢复为未完成' : '标记完成'}</button></div>
+        <div class="assignment-card-actions"><button type="button" class="secondary" data-assignment-calendar="${text(assignment.id)}">核对并导出此项日历</button><button type="button" class="secondary" data-assignment-complete="${text(assignment.id)}">${assignment.completed ? '恢复为未完成' : '标记完成'}</button></div></div>
       ${assignment.notes ? `<p class="assignment-notes">${text(assignment.notes)}</p>` : ''}
       <div class="assignment-steps"><strong>下一步 · ${steps.filter((step) => step.completed).length}/${steps.length}</strong>
         ${steps.length ? `<ul>${steps.map((step, index) => `<li><input type="checkbox" data-step-complete="${text(step.id)}" ${step.completed ? 'checked' : ''} aria-label="${text(assignment.title)}：完成步骤 ${text(step.text)}" ${assignment.completed ? 'disabled' : ''}><input type="text" data-step-text="${text(step.id)}" value="${text(step.text)}" maxlength="160" aria-label="${text(assignment.title)}：检查清单步骤 ${index + 1}" ${assignment.completed ? 'disabled' : ''}><button type="button" class="step-remove" data-step-remove="${text(step.id)}" aria-label="${text(assignment.title)}：删除步骤 ${index + 1}" ${assignment.completed ? 'disabled' : ''}>删除</button></li>`).join('')}</ul>` : '<p class="assignment-empty-steps">还没有步骤，可以添加一个具体的下一步。</p>'}
@@ -922,6 +946,7 @@ form('assignment-form', 'assignment-status', async (element) => {
     notes: String(fields.notes ?? '').trim(), priority, completed: false,
     steps: steps.map((step) => ({ id: newAssignmentStepId(), text: step, completed: false })),
   })
+  selectedAssignmentIds.add(assignmentPlanner.assignments.at(-1)!.id)
   saveAssignmentPlanner()
   renderAssignmentPlanner()
   status('assignment-status', '已添加到课程日程。')
@@ -936,6 +961,7 @@ form('assignment-import', 'assignment-status', async (element) => {
   const assignments = parseAssignmentCsv(await file.text())
   if (owner !== assignmentOwner) throw Error('学号已切换，请为当前学号重新导入。')
   assignmentPlanner.assignments = assignments
+  selectedAssignmentIds = new Set(assignments.filter((item) => !item.completed).map((item) => item.id))
   await refreshAssignmentCourses()
   saveAssignmentPlanner()
   renderAssignmentPlanner()
@@ -950,7 +976,11 @@ find('assignment-list').addEventListener('change', (event) => {
   const assignment = assignmentPlanner.assignments.find((item) => item.id === row?.dataset.assignment)
   if (!assignment) return
   if (target.matches('[data-assignment-field="priority"]')) assignment.priority = Number(target.value)
-  else if (target.matches('[data-export-assignment]')) return
+  else if (target.matches('[data-export-assignment]')) {
+    if ((target as HTMLInputElement).checked) selectedAssignmentIds.add(assignment.id)
+    else selectedAssignmentIds.delete(assignment.id)
+    return
+  }
   else {
     const stepId = target.dataset.stepComplete ?? target.dataset.stepText
     const step = assignment.steps?.find((item) => item.id === stepId)
@@ -967,8 +997,12 @@ find('assignment-list').addEventListener('change', (event) => {
 })
 
 find('assignment-list').addEventListener('click', (event) => {
-  const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-assignment-complete], [data-step-add], [data-step-remove]')
+  const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-assignment-calendar], [data-assignment-complete], [data-step-add], [data-step-remove]')
   if (!target) return
+  if (target.dataset.assignmentCalendar) {
+    openAssignmentCalendarReview([target.dataset.assignmentCalendar])
+    return
+  }
   const row = target.closest<HTMLElement>('[data-assignment]')
   const assignment = assignmentPlanner.assignments.find((item) => item.id === row?.dataset.assignment)
   if (!assignment) return
@@ -979,22 +1013,76 @@ find('assignment-list').addEventListener('click', (event) => {
   renderAssignmentPlanner()
 })
 
-find('export-assignment-calendar').addEventListener('click', () => {
-  const selectedIds = Array.from(find('assignment-list').querySelectorAll<HTMLInputElement>('[data-export-assignment]:checked'))
-    .map((input) => input.dataset.exportAssignment!).filter(Boolean)
-  if (!selectedIds.length) {
-    status('assignment-status', '请先选择要导出的截止事项。', true)
+function openAssignmentCalendarReview(ids: Iterable<string>) {
+  selectedAssignmentIds = new Set(ids)
+  const selectedAssignments = assignmentPlanner.assignments.filter((item) => selectedAssignmentIds.has(item.id))
+  if (!selectedAssignments.length) {
+    status('assignment-status', '请先选择要核对的截止事项。', true)
     return
   }
-  const selectedAssignments = assignmentPlanner.assignments.filter((item) => selectedIds.includes(item.id))
-  const calendar = exportDeadlinesCalendar(selectedAssignments, selectedIds)
-  const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'coursework-deadlines.ics'
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  status('assignment-status', `已导出 ${selectedIds.length} 个截止事项。`)
+  renderAssignmentPlanner()
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '未知'
+  const reviewItems = find('assignment-calendar-review-items')
+  const validAssignments = selectedAssignments.filter((item) => validDate(item.deadline) && (!item.dueAt || validDateTime(item.dueAt)))
+  const invalidAssignments = selectedAssignments.filter((item) => !validDate(item.deadline) || Boolean(item.dueAt && !validDateTime(item.dueAt)))
+  find('assignment-calendar-review-summary').textContent = `已选择 ${selectedAssignments.length} 项，其中 ${validAssignments.length} 项可导出。`
+  find('assignment-calendar-timezone').textContent = timezone
+  reviewItems.innerHTML = `<ul>${selectedAssignments.map((item) => {
+    const isValid = validDate(item.deadline) && (!item.dueAt || validDateTime(item.dueAt))
+    const due = item.dueAt && validDateTime(item.dueAt)
+      ? `${item.dueAt.replace('T', ' ')}（浏览器本地时间）`
+      : validDate(item.deadline) ? `${item.deadline}（全天）` : item.deadline || '未填写截止日期'
+    return `<li class="${isValid ? '' : 'is-invalid'}"><strong>${text(item.title)}</strong><span>${text(item.course || '未关联课程')}</span><time>${text(due)}</time>${isValid ? '' : '<em>无法导出：请检查截止日期或时间</em>'}</li>`
+  }).join('')}</ul>`
+  const warning = find('assignment-calendar-review-warning')
+  warning.hidden = invalidAssignments.length === 0
+  warning.textContent = invalidAssignments.length
+    ? `以下 ${invalidAssignments.length} 项缺少有效截止日期或时间，已列出并阻止下载。请返回取消勾选这些事项，或调整截止日期后重新核对。`
+    : ''
+  find<HTMLButtonElement>('assignment-calendar-download').disabled = invalidAssignments.length > 0 || validAssignments.length === 0
+  find('assignment-calendar-download-status').replaceChildren()
+  find('assignment-calendar-import-help').hidden = true
+  find('assignment-editor').hidden = true
+  find('assignment-calendar-review').hidden = false
+  find<HTMLButtonElement>('assignment-calendar-return').focus()
+}
+
+function closeAssignmentCalendarReview(message?: string) {
+  find('assignment-calendar-review').hidden = true
+  find('assignment-editor').hidden = false
+  if (message) status('assignment-status', message)
+  const selected = find('assignment-list').querySelector<HTMLInputElement>('[data-export-assignment]:checked')
+  ;(selected ?? find<HTMLButtonElement>('export-assignment-calendar')).focus()
+}
+
+find('export-assignment-calendar').addEventListener('click', () => {
+  openAssignmentCalendarReview(selectedAssignmentIds)
+})
+
+find('assignment-calendar-return').addEventListener('click', () => closeAssignmentCalendarReview())
+find('assignment-calendar-cancel').addEventListener('click', () => closeAssignmentCalendarReview('已取消导出，已保留当前选择。'))
+find('assignment-calendar-download').addEventListener('click', () => {
+  const selectedIds = [...selectedAssignmentIds]
+  const selectedAssignments = assignmentPlanner.assignments.filter((item) => selectedAssignmentIds.has(item.id))
+  if (!selectedIds.length) {
+    find<HTMLButtonElement>('assignment-calendar-download').disabled = true
+    return
+  }
+  try {
+    const calendar = exportDeadlinesCalendar(selectedAssignments, selectedIds)
+    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'coursework-deadlines.ics'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    find('assignment-calendar-download-status').textContent = `已下载 ${selectedIds.length} 个截止事项。请按下方说明导入并核对日历时区。`
+    find('assignment-calendar-import-help').hidden = false
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '日历生成失败，请返回检查事项。'
+    find('assignment-calendar-download-status').textContent = message
+    find<HTMLButtonElement>('assignment-calendar-download').disabled = true
+  }
 })
 
 function cards(name: string, rows: Row[] = [], actions = false) {
@@ -1204,6 +1292,7 @@ async function show(section: string, course?: string) {
   if (section === 'assignments') {
     assignmentOwner = student()
     assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
+    selectedAssignmentIds = new Set(assignmentPlanner.assignments.filter((item) => !item.completed).map((item) => item.id))
     renderAssignmentPlanner()
     await refreshAssignmentCourses()
   }
@@ -1237,6 +1326,7 @@ find('student').addEventListener('change', () => {
   find('schedule-results').replaceChildren()
   assignmentOwner = student()
   assignmentPlanner.assignments = loadAssignmentPlanner(assignmentOwner).assignments
+  selectedAssignmentIds = new Set(assignmentPlanner.assignments.filter((item) => !item.completed).map((item) => item.id))
   renderAssignmentPlanner()
   const active = document.querySelector<HTMLButtonElement>('[data-tab][aria-pressed="true"]')
   if (active?.dataset.tab) void show(active.dataset.tab, new URLSearchParams(location.search).get('course') ?? undefined)

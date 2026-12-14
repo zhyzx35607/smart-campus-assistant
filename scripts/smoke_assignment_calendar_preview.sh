@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB="$ROOT/web-h5"
+TMP_ROOT="${TMPDIR:-/tmp}"
+OUTPUT_DIR="${ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT:-$(mktemp -d "$TMP_ROOT/assignment-calendar-preview-output.XXXXXX")}"
+WORK_DIR="$(mktemp -d "$TMP_ROOT/assignment-calendar-preview-work.XXXXXX")"
+
+mkdir -p "$OUTPUT_DIR"
+export ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT="$OUTPUT_DIR"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+
+cleanup() {
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+echo "事项日历预览冒烟产物：$OUTPUT_DIR"
+echo "安装 Web H5 依赖……"
+npm --prefix "$WEB" ci 2>&1 | tee "$OUTPUT_DIR/npm-install.log"
+
+PYTHON="$WORK_DIR/venv/bin/python"
+python3 -m venv "$WORK_DIR/venv"
+"$PYTHON" -m pip install --disable-pip-version-check -r "$ROOT/server/requirements.txt" 2>&1 | tee "$OUTPUT_DIR/python-install.log"
+export SMOKE_PYTHON="$PYTHON"
+
+cd "$WEB"
+node --input-type=module <<'NODE' 2>&1 | tee "$ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT/run.log"
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { resolve, basename } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { chromium } from '@playwright/test'
+
+const root = resolve(process.cwd(), '..')
+const outputDirectory = process.env.ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT
+const browserTimezone = 'Pacific/Kiritimati'
+const timedTitle = 'SMOKE: 跨 UTC 日期截止'
+const allDayTitle = 'SMOKE: 全天阅读'
+const missingTitle = 'SMOKE: 缺少截止日期'
+const courseName = '计算思维'
+const databasePath = resolve(outputDirectory, 'campus.sqlite3')
+const previewSelectors = [
+  '#assignment-calendar-review',
+  '[data-assignment-calendar-preview]',
+  '[data-calendar-deadline-preview]',
+  '[data-deadline-preview]',
+  '[data-assignment-preview]',
+  '#assignment-calendar-preview',
+  '[role="region"][aria-label*="日历预览"]',
+]
+let api
+let vite
+let browser
+let context
+let page
+let apiLog = ''
+let viteLog = ''
+const httpErrors = []
+
+async function freePort() {
+  const listener = createServer()
+  await new Promise((resolveListen, reject) => {
+    listener.once('error', reject)
+    listener.listen(0, '127.0.0.1', resolveListen)
+  })
+  const { port } = listener.address()
+  await new Promise((resolveClose, reject) => listener.close(error => error ? reject(error) : resolveClose()))
+  return port
+}
+
+function start(command, args, cwd, environment, onOutput) {
+  const child = spawn(command, args, { cwd, env: environment, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stdout.on('data', chunk => onOutput(chunk.toString()))
+  child.stderr.on('data', chunk => onOutput(chunk.toString()))
+  child.on('error', error => onOutput(`\nProcess error: ${error.message}\n`))
+  return child
+}
+
+async function waitForUrl(url, child, description, timeout = 90_000) {
+  const expires = Date.now() + timeout
+  while (Date.now() < expires) {
+    if (child.exitCode !== null) throw new Error(`${description} exited early (code ${child.exitCode}).`)
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) })
+      if (response.status >= 500) httpErrors.push(`${response.status} ${url}`)
+      if (response.ok) return
+    } catch {}
+    await delay(250)
+  }
+  throw new Error(`Timed out waiting for ${description}.`)
+}
+
+async function stop(child) {
+  if (!child || child.exitCode !== null) return
+  const exited = new Promise(resolveExit => child.once('exit', resolveExit))
+  child.kill('SIGTERM')
+  await Promise.race([exited, delay(5_000)])
+  if (child.exitCode === null) child.kill('SIGKILL')
+}
+
+function locatePreview() {
+  return page.locator(previewSelectors.join(', '))
+}
+
+async function visiblePreview() {
+  let preview = locatePreview().first()
+  if (await preview.count() && await preview.isVisible()) return preview
+
+  const trigger = page.locator('#export-assignment-calendar')
+  assert.ok(await trigger.count(), '页面应提供进入事项日历核对/预览的操作。')
+  await trigger.click()
+  preview = locatePreview().first()
+  await preview.waitFor({ state: 'visible', timeout: 15_000 })
+  return preview
+}
+
+function unfoldCalendar(content) {
+  assert.match(content, /\r\n/, 'download must use CRLF iCalendar line endings')
+  assert.match(content, /BEGIN:VCALENDAR\r\n/, 'download must be a VCALENDAR')
+  return content.replace(/\r\n[ \t]/g, '')
+}
+
+function eventsFromCalendar(content) {
+  return [...unfoldCalendar(content).matchAll(/BEGIN:VEVENT\r\n(.*?)END:VEVENT/gs)]
+    .map(match => match[1].split('\r\n').filter(Boolean))
+}
+
+function property(lines, name) {
+  return lines.find(line => line.startsWith(`${name}:`) || line.startsWith(`${name};`)) ?? ''
+}
+
+async function textWithinPreview(preview) {
+  return (await preview.innerText()).replace(/\s+/g, ' ').trim()
+}
+
+async function assertCount(preview, expected) {
+  const countLocator = preview.locator('[data-selected-count], [data-calendar-event-count], [data-preview-count]')
+  if (await countLocator.count()) {
+    assert.match(await countLocator.first().innerText(), new RegExp(`\\b${expected}\\b`), `preview should show ${expected} selected events`)
+    return
+  }
+  const text = await textWithinPreview(preview)
+  assert.match(
+    text,
+    new RegExp(`(?:共|已选择|选择|选中|事件数|事项数)?\\s*${expected}\\s*(?:项|个|条|件|个事件|项事项|events?)`, 'i'),
+    `preview should show ${expected} selected events`,
+  )
+}
+
+async function assertRowStatus(preview, title, statusPattern, description) {
+  const rowSelectors = '[data-preview-item], [data-calendar-preview-item], [data-assignment-preview-item], [data-deadline-item], li, tr, article'
+  const rows = await preview.locator(rowSelectors).allInnerTexts()
+  const matchingRow = rows.map(text => text.replace(/\s+/g, ' ').trim()).find(text => text.includes(title))
+  if (matchingRow) {
+    assert.match(matchingRow, statusPattern, `${description} status should be visible in its preview row`)
+    return
+  }
+  const text = await textWithinPreview(preview)
+  const titleIndex = text.indexOf(title)
+  assert.notEqual(titleIndex, -1, `preview should include ${title}`)
+  const neighborhood = text.slice(Math.max(0, titleIndex - 80), titleIndex + title.length + 180)
+  assert.match(neighborhood, statusPattern, `${description} status should be visible near its title`)
+}
+
+async function assertTimezone(preview) {
+  const browserZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  assert.equal(browserZone, browserTimezone, 'browser context should use the intended UTC+14 timezone')
+  const text = await textWithinPreview(preview)
+  assert.match(text, /Pacific\/Kiritimati|UTC\s*\+\s*14(?::00)?|GMT\s*\+\s*14(?::00)?/i, 'preview should identify the active timezone')
+  assert.match(text, /00:30|12:30\s*AM/i, 'timed deadline should be shown in the selected local timezone')
+  return browserZone
+}
+
+function maskSensitive(page, preview) {
+  return [
+    page.locator('#student'),
+    page.locator('#student-id'),
+    page.locator('#assignment-list [data-assignment] .assignment-card-title'),
+    preview.locator('[data-preview-title], [data-assignment-title], h3, h4'),
+  ]
+}
+
+async function findCalendarAction(preview) {
+  const inPreview = preview.getByRole('button', { name: /下载|导出|生成.*(?:日历|ICS)|ICS/i }).first()
+  if (await inPreview.count()) return inPreview
+  return page.locator('#export-assignment-calendar')
+}
+
+async function assertBlockedDownload(action, preview) {
+  if (await action.isDisabled()) {
+    const text = `${await textWithinPreview(preview)} ${await page.locator('#assignment-status').innerText().catch(() => '')}`
+    assert.match(text, /缺少.{0,8}(?:截止)?日期|无.{0,6}(?:截止)?日期|未设置.{0,6}(?:截止)?日期|补充.{0,6}日期/i, 'missing-date selection should explain why download is blocked')
+    return 'disabled'
+  }
+
+  const downloadResult = page.waitForEvent('download', { timeout: 1_500 })
+    .then(download => ({ download }), () => null)
+  await action.click()
+  assert.equal(await downloadResult, null, 'selected item without a deadline must not download a calendar')
+  const text = `${await textWithinPreview(preview).catch(() => '')} ${await page.locator('#assignment-status').innerText().catch(() => '')} ${await page.locator('#assignments').innerText()}`
+  assert.match(text, /缺少.{0,8}(?:截止)?日期|无.{0,6}(?:截止)?日期|未设置.{0,6}(?:截止)?日期|补充.{0,6}日期/i, 'missing-date selection should explain why download is blocked')
+  return 'rejected'
+}
+
+async function downloadCalendar(action) {
+  const downloadPromise = page.waitForEvent('download', { timeout: 15_000 })
+  await action.click()
+  const download = await downloadPromise
+  assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics')
+  const fileName = basename(download.suggestedFilename())
+  const calendarPath = resolve(outputDirectory, fileName)
+  await download.saveAs(calendarPath)
+  return { download, calendarPath }
+}
+
+try {
+  await mkdir(outputDirectory, { recursive: true })
+  await access(chromium.executablePath())
+  const apiPort = await freePort()
+  const webPort = await freePort()
+  const apiUrl = `http://127.0.0.1:${apiPort}`
+  const webUrl = `http://127.0.0.1:${webPort}`
+  const apiEnvironment = {
+    ...process.env,
+    CAMPUS_DB_PATH: databasePath,
+    CAMPUS_CORS_ORIGINS: webUrl,
+  }
+  api = start(
+    process.env.SMOKE_PYTHON,
+    ['-m', 'uvicorn', 'server.main:app', '--host', '127.0.0.1', '--port', String(apiPort)],
+    root,
+    apiEnvironment,
+    chunk => { apiLog += chunk },
+  )
+  await waitForUrl(`${apiUrl}/api/health`, api, 'Campus API')
+
+  vite = start(
+    process.execPath,
+    ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+    process.cwd(),
+    { ...process.env, VITE_API_BASE_URL: apiUrl },
+    chunk => { viteLog += chunk },
+  )
+  await waitForUrl(webUrl, vite, 'Vite application')
+
+  browser = await chromium.launch({ headless: true })
+  context = await browser.newContext({ acceptDownloads: true, timezoneId: browserTimezone })
+  page = await context.newPage()
+  page.setDefaultTimeout(15_000)
+  page.setDefaultNavigationTimeout(30_000)
+  const pageErrors = []
+  const consoleErrors = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
+  page.on('response', response => {
+    if (response.status() >= 500) httpErrors.push(`${response.status()} ${response.url()}`)
+  })
+
+  await page.goto(`${webUrl}/#student_id=demo-001`)
+  await page.locator('nav [data-tab="assignments"]').click()
+  await page.locator('#assignments').waitFor({ state: 'visible' })
+
+  const csv = [
+    'title,deadline,estimated_minutes,course,due_at,notes',
+    `${timedTitle},2030-06-02,75,${courseName},2030-06-02T00:30,Timed deadline crosses the UTC date boundary`,
+    `${allDayTitle},2030-06-03,30,${courseName},,Legacy date-only deadline`,
+    `${missingTitle},,20,${courseName},,No deadline supplied`,
+  ].join('\n')
+  await page.locator('#assignment-import [name="assignments"]').setInputFiles({
+    name: 'assignment-calendar-preview-smoke.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv, 'utf8'),
+  })
+  await page.locator('#assignment-import button').click()
+
+  const timedCard = page.locator('#assignment-list [data-assignment]').filter({ hasText: timedTitle })
+  const allDayCard = page.locator('#assignment-list [data-assignment]').filter({ hasText: allDayTitle })
+  const missingCard = page.locator('#assignment-list [data-assignment]').filter({ hasText: missingTitle })
+  await timedCard.waitFor({ state: 'visible' })
+  await allDayCard.waitFor({ state: 'visible' })
+  await missingCard.waitFor({ state: 'visible' })
+  assert.equal(await page.locator('#assignment-list [data-assignment]').count(), 3, 'all fixture assignments should be imported')
+  assert.equal(await page.locator('[data-export-assignment]:checked').count(), 3, 'all three imported assignments should initially be selected')
+  assert.equal(await timedCard.getAttribute('data-assignment').then(Boolean), true, 'timed assignment should have a stable export identifier')
+  assert.equal(await allDayCard.getAttribute('data-assignment').then(Boolean), true, 'all-day assignment should have a stable export identifier')
+
+  const timedId = await timedCard.getAttribute('data-assignment')
+  const allDayId = await allDayCard.getAttribute('data-assignment')
+  const preview = await visiblePreview()
+  let previewText = await textWithinPreview(preview)
+  for (const title of [timedTitle, allDayTitle, missingTitle]) {
+    assert.ok(previewText.includes(title), `preview should show ${title}`)
+  }
+  assert.ok(previewText.includes(courseName), 'preview should show the course')
+  await assertCount(preview, 3)
+  const timezone = await assertTimezone(preview)
+  await assertRowStatus(preview, timedTitle, /本地时间|定时|具体时间|指定时间|timed/i, 'timed deadline')
+  await assertRowStatus(preview, allDayTitle, /全天|纯日期|日期事项|all.day|date.only/i, 'date-only deadline')
+  await assertRowStatus(preview, missingTitle, /无法导出|未填写.{0,8}(?:截止)?日期|缺少.{0,8}(?:截止)?日期|无.{0,6}(?:截止)?日期|未设置.{0,6}(?:截止)?日期|补充.{0,6}日期|missing.{0,8}date/i, 'missing deadline')
+
+  const screenshotPath = resolve(outputDirectory, 'assignment-calendar-preview.redacted.png')
+  await page.screenshot({
+    path: screenshotPath,
+    fullPage: true,
+    animations: 'disabled',
+    mask: maskSensitive(page, preview),
+  })
+
+  const exportAction = await findCalendarAction(preview)
+  const blockedMode = await assertBlockedDownload(exportAction, preview)
+
+  await page.locator('#assignment-calendar-return').click()
+  const missingCheckbox = missingCard.locator('[data-export-assignment]')
+  await missingCheckbox.uncheck()
+  assert.equal(await page.locator('[data-export-assignment]:checked').count(), 2, 'deselecting the missing-date item should leave two selected deadlines')
+  await page.locator('#export-assignment-calendar').click()
+  await preview.waitFor({ state: 'visible' })
+  await assertCount(preview, 2)
+  const validExportAction = await findCalendarAction(preview)
+  const { calendarPath } = await downloadCalendar(validExportAction)
+
+  const downloaded = await readFile(calendarPath, 'utf8')
+  const events = eventsFromCalendar(downloaded)
+  assert.equal(events.length, 2, 'ICS should contain exactly the two selected valid deadline events')
+  const timedEvent = events.find(lines => property(lines, 'SUMMARY').includes(timedTitle))
+  const allDayEvent = events.find(lines => property(lines, 'SUMMARY').includes(allDayTitle))
+  assert.ok(timedEvent, 'ICS should include the timed deadline')
+  assert.ok(allDayEvent, 'ICS should include the date-only deadline')
+  assert.ok(!events.some(lines => property(lines, 'SUMMARY').includes(missingTitle)), 'ICS must exclude the missing-date assignment')
+  assert.equal(property(timedEvent, 'UID'), `UID:${encodeURIComponent(timedId)}@nebula-campus`, 'timed event UID should preserve its assignment ID')
+  assert.equal(property(allDayEvent, 'UID'), `UID:${encodeURIComponent(allDayId)}@nebula-campus`, 'date-only event UID should preserve its assignment ID')
+  assert.ok(property(timedEvent, 'DESCRIPTION').includes(`课程：${courseName}`), 'timed event should include its course')
+  assert.ok(property(allDayEvent, 'DESCRIPTION').includes(`课程：${courseName}`), 'all-day event should include its course')
+  assert.equal(property(timedEvent, 'DTSTART'), 'DTSTART:20300601T103000Z', '2030-06-02 00:30 in UTC+14 should export as June 1 10:30 UTC')
+  assert.equal(property(allDayEvent, 'DTSTART'), 'DTSTART;VALUE=DATE:20300603')
+  assert.equal(property(allDayEvent, 'DTEND'), 'DTEND;VALUE=DATE:20300604')
+  assert.deepEqual(httpErrors, [], 'API and frontend should not return HTTP 5xx responses')
+  assert.deepEqual(pageErrors, [], 'browser should not emit uncaught page errors')
+  assert.deepEqual(consoleErrors, [], 'browser should not emit console errors')
+
+  await writeFile(resolve(outputDirectory, 'result.json'), JSON.stringify({
+    timezone,
+    fixtureCount: 3,
+    selectedExportCount: events.length,
+    missingDeadlineDownloadBlocked: blockedMode,
+    timedAssignmentId: timedId,
+    timedStartUtc: property(timedEvent, 'DTSTART'),
+    allDayAssignmentId: allDayId,
+    allDayStart: property(allDayEvent, 'DTSTART'),
+    download: calendarPath,
+    screenshot: screenshotPath,
+  }, null, 2), 'utf8')
+  console.log('事项导入、日历核对、时区/状态检查、缺少日期阻止下载及真实 ICS 验证均通过。')
+} catch (error) {
+  if (page && !page.isClosed()) {
+    try {
+      const preview = locatePreview().first()
+      await page.screenshot({
+        path: resolve(outputDirectory, 'assignment-calendar-preview.failure.redacted.png'),
+        fullPage: true,
+        animations: 'disabled',
+        mask: maskSensitive(page, preview),
+      })
+    } catch {}
+  }
+  throw error
+} finally {
+  await context?.close().catch(() => {})
+  await browser?.close().catch(() => {})
+  await stop(vite)
+  await stop(api)
+  await writeFile(resolve(outputDirectory, 'api.log'), apiLog, 'utf8')
+  await writeFile(resolve(outputDirectory, 'vite.log'), viteLog, 'utf8')
+}
+NODE
