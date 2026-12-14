@@ -8,8 +8,11 @@ OUTPUT_DIR="${ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT:-$(mktemp -d "$TMP_ROOT/assignm
 WORK_DIR="$(mktemp -d "$TMP_ROOT/assignment-calendar-preview-work.XXXXXX")"
 
 mkdir -p "$OUTPUT_DIR"
+: > "$OUTPUT_DIR/commands.log"
+rm -f "$OUTPUT_DIR/campus.sqlite3"
 export ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT="$OUTPUT_DIR"
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$WEB/.playwright-cache}"
+unset VITE_API_BASE_URL
 
 cleanup() {
   rm -rf "$WORK_DIR"
@@ -17,20 +20,54 @@ cleanup() {
 trap cleanup EXIT
 
 echo "事项日历预览冒烟产物：$OUTPUT_DIR"
-echo "安装 Web H5 依赖……"
-npm --prefix "$WEB" ci 2>&1 | tee "$OUTPUT_DIR/npm-install.log"
+run_logged() {
+  local command_label="$1"
+  local log_file="$2"
+  shift 2
+  printf 'COMMAND=%s\n' "$command_label" | tee -a "$OUTPUT_DIR/commands.log"
+  set +e
+  "$@" 2>&1 | tee "$log_file"
+  local command_status=${PIPESTATUS[0]}
+  set -e
+  printf 'EXIT_CODE=%s\n' "$command_status" | tee -a "$OUTPUT_DIR/commands.log"
+  return "$command_status"
+}
 
-PYTHON="$WORK_DIR/venv/bin/python"
-python3 -m venv "$WORK_DIR/venv"
-"$PYTHON" -m pip install --disable-pip-version-check -r "$ROOT/server/requirements.txt" 2>&1 | tee "$OUTPUT_DIR/python-install.log"
+check_prepared_environment() {
+  set -e
+  test -d "$WEB/node_modules/@playwright/test"
+  test -x "$WEB/node_modules/.bin/vite"
+  test -s "$WEB/dist/index.html"
+  "$PYTHON" -c 'import fastapi, uvicorn'
+  (
+    cd "$WEB"
+    node --input-type=module -e 'import { access } from "node:fs/promises"; import { chromium } from "@playwright/test"; await access(chromium.executablePath())'
+  )
+}
+
+if [[ "${ASSIGNMENT_CALENDAR_PREVIEW_REUSE_PREPARED:-0}" == "1" ]]; then
+  PYTHON="${SMOKE_PYTHON:-python3}"
+  echo "复用 CI 已安装依赖与正式构建，执行完整性预检……"
+  run_logged "preflight installed dependencies, Chromium, and web-h5/dist/index.html" "$OUTPUT_DIR/prepared-check.log" check_prepared_environment
+else
+  echo "干净安装 Web H5 依赖……"
+  run_logged "npm --prefix web-h5 ci" "$OUTPUT_DIR/npm-install.log" npm --prefix "$WEB" ci
+  echo "执行 Web H5 正式构建……"
+  run_logged "npm --prefix web-h5 run build" "$OUTPUT_DIR/npm-build.log" npm --prefix "$WEB" run build
+
+  PYTHON="$WORK_DIR/venv/bin/python"
+  run_logged "python3 -m venv <temporary-venv>" "$OUTPUT_DIR/python-venv.log" python3 -m venv "$WORK_DIR/venv"
+  run_logged "<temporary-venv>/python -m pip install -r server/requirements.txt" "$OUTPUT_DIR/python-install.log" "$PYTHON" -m pip install --disable-pip-version-check -r "$ROOT/server/requirements.txt"
+fi
 export SMOKE_PYTHON="$PYTHON"
 
 cd "$WEB"
+set +e
 node --input-type=module <<'NODE' 2>&1 | tee "$ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT/run.log"
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve, basename } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
@@ -60,6 +97,7 @@ let page
 let apiLog = ''
 let viteLog = ''
 const httpErrors = []
+const commandLog = resolve(outputDirectory, 'commands.log')
 
 async function freePort() {
   const listener = createServer()
@@ -237,6 +275,8 @@ try {
   const webPort = await freePort()
   const apiUrl = `http://127.0.0.1:${apiPort}`
   const webUrl = `http://127.0.0.1:${webPort}`
+  await access(resolve(process.cwd(), 'dist/index.html'))
+  await appendFile(commandLog, `COMMAND=${process.env.SMOKE_PYTHON} -m uvicorn server.main:app --host 127.0.0.1 --port ${apiPort}\n`)
   const apiEnvironment = {
     ...process.env,
     CAMPUS_DB_PATH: databasePath,
@@ -250,15 +290,18 @@ try {
     chunk => { apiLog += chunk },
   )
   await waitForUrl(`${apiUrl}/api/health`, api, 'Campus API')
+  await appendFile(commandLog, 'API_READY_EXIT_CODE=0\n')
 
+  await appendFile(commandLog, `COMMAND=${process.execPath} node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${webPort} --strictPort\n`)
   vite = start(
     process.execPath,
-    ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+    ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
     process.cwd(),
-    { ...process.env, VITE_API_BASE_URL: apiUrl },
+    process.env,
     chunk => { viteLog += chunk },
   )
   await waitForUrl(webUrl, vite, 'Vite application')
+  await appendFile(commandLog, 'PRODUCTION_PREVIEW_READY_EXIT_CODE=0\n')
 
   browser = await chromium.launch({ headless: true })
   const browserVersion = browser.version()
@@ -276,7 +319,7 @@ try {
     if (response.status() >= 500) httpErrors.push(`${response.status()} ${response.url()}`)
   })
 
-  await page.goto(`${webUrl}/#student_id=demo-001`)
+  await page.goto(`${webUrl}/#student_id=demo-001&api_base=${encodeURIComponent(apiUrl)}`)
   await page.locator('nav [data-tab="assignments"]').click()
   await page.locator('#assignments').waitFor({ state: 'visible' })
 
@@ -398,6 +441,7 @@ try {
   await writeFile(resolve(outputDirectory, 'result.json'), JSON.stringify({
     timezone,
     browser: `Chromium ${browserVersion}`,
+    servedBuildArtifact: 'web-h5/dist/index.html via vite preview',
     fixtureCount: 3,
     selectedExportCount: events.length,
     missingDeadlineDownloadBlocked: blockedMode,
@@ -439,3 +483,7 @@ try {
   await writeFile(resolve(outputDirectory, 'vite.log'), viteLog, 'utf8')
 }
 NODE
+smoke_status=${PIPESTATUS[0]}
+set -e
+printf 'COMMAND=bash scripts/smoke_assignment_calendar_preview.sh\nEXIT_CODE=%s\n' "$smoke_status" | tee -a "$ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT/commands.log"
+exit "$smoke_status"
