@@ -319,15 +319,32 @@ export function mountCourseworkDeadlines(
       for (const course of courses) select.add(new Option(course, course))
       if (courses.includes(selected)) select.value = selected
     }
-    const courseSelect = managerRoot.querySelector<HTMLSelectElement>('#coursework-course-select')!
-    const selected = courseSelect.value
-    courseSelect.replaceChildren(new Option('选择个人课程', ''))
-    for (const course of courses) courseSelect.add(new Option(course, course))
-    if (courses.includes(selected)) courseSelect.value = selected
-    courseSelect.disabled = courses.length === 0
+    let courseField = managerRoot.querySelector<HTMLInputElement | HTMLSelectElement>('#coursework-course-select')!
+    if (courses.length === 0 && courseField instanceof HTMLSelectElement) {
+      const input = document.createElement('input')
+      input.id = 'coursework-course-select'
+      input.name = 'course'
+      input.required = true
+      input.placeholder = '例如：自学课程'
+      courseField.replaceWith(input)
+      courseField = input
+    } else if (courses.length > 0 && courseField instanceof HTMLInputElement) {
+      const select = document.createElement('select')
+      select.id = 'coursework-course-select'
+      select.name = 'course'
+      select.required = true
+      courseField.replaceWith(select)
+      courseField = select
+    }
+    if (courseField instanceof HTMLSelectElement) {
+      const selected = courseField.value
+      courseField.replaceChildren(new Option('选择个人课程', ''))
+      for (const course of courses) courseField.add(new Option(course, course))
+      if (courses.includes(selected)) courseField.value = selected
+    }
     const form = managerRoot.querySelector<HTMLFormElement>('#coursework-form')!
     const save = form.querySelector<HTMLButtonElement>('#coursework-save')!
-    save.disabled = courses.length === 0
+    save.disabled = false
   }
 
   const loadCourses = async (studentId: string): Promise<string[]> => {
@@ -432,7 +449,7 @@ export function mountCourseworkDeadlines(
 
   const edit = (item: CourseworkItem) => {
     editingId = item.id
-    ;(form.elements.namedItem('course') as HTMLSelectElement).value = item.course
+    ;(form.elements.namedItem('course') as HTMLInputElement | HTMLSelectElement).value = item.course
     ;(form.elements.namedItem('title') as HTMLInputElement).value = item.title
     ;(form.elements.namedItem('due_at') as HTMLInputElement).value = localDateTime(item.due_at)
     ;(form.elements.namedItem('notes') as HTMLTextAreaElement).value = item.notes ?? ''
@@ -525,7 +542,7 @@ export function mountCourseworkDeadlines(
       feedback(managerRoot, error instanceof Error ? error.message : '作业无法保存。', true)
     } finally {
       busy = false
-      button.disabled = courses.length === 0
+      button.disabled = false
     }
   })
 

@@ -172,7 +172,7 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5
 在仓库根目录运行：
 
 ```bash
-python scripts/smoke_calendar_first_use.py
+python3 scripts/smoke_calendar_first_use.py
 ```
 
 如果 Chromium 缓存不在默认位置，运行前将 `PLAYWRIGHT_BROWSERS_PATH` 设置为已有缓存目录。脚本结束时会打印日志、截图和 `.ics` 文件的临时路径。该流程不使用或修改冷启动步骤中的 SQLite 文件。

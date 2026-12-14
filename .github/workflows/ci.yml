@@ -71,6 +71,10 @@ jobs:
         working-directory: .
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+      - run: python3 scripts/smoke_calendar_first_use.py
+        working-directory: .
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions

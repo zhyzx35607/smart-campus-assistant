@@ -26,7 +26,7 @@ def free_port() -> int:
 
 NODE_SMOKE = r"""
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from '@playwright/test'
@@ -111,28 +111,11 @@ async function startServices() {
   await waitForUrl(webUrl, vite, 'Vite')
 }
 
-function clearDemoStudentCourseSchedule() {
-  const fixture = spawnSync(process.env.SMOKE_PYTHON || 'python3', [
-    '-c', [
-      'import sqlite3, sys',
-      'connection = sqlite3.connect(sys.argv[1])',
-      'connection.execute("PRAGMA foreign_keys = ON")',
-      'cursor = connection.execute("DELETE FROM schedule WHERE student_id = ? AND kind = ?", ("demo-001", "course"))',
-      'connection.commit()',
-      'print(cursor.rowcount)',
-      'connection.close()',
-    ].join('; '),
-    databasePath,
-  ], { encoding: 'utf8' })
-  assert.equal(fixture.status, 0, `could not prepare a no-course schedule fixture: ${fixture.stderr}`)
-  process.stdout.write(`Removed ${fixture.stdout.trim()} seeded course meeting(s) from demo-001's temporary schedule.\n`)
-}
-
 async function scheduledCourses() {
   const response = await fetch(`${apiUrl}/api/tools/query_course_schedule`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ student_id: 'demo-001', kind: 'course' }),
+    body: JSON.stringify({ student_id: 'first-use-001', kind: 'course' }),
   })
   assert.equal(response.status, 200, `course schedule should return HTTP 200, received ${response.status}`)
   const payload = await response.json()
@@ -153,7 +136,7 @@ async function openFreshPage() {
     if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`)
   })
   page.on('dialog', dialog => void dialog.accept())
-  await page.goto(webUrl)
+  await page.goto(`${webUrl}#student_id=first-use-001`)
   await page.locator('#home-coursework-list').waitFor({ state: 'visible' })
 }
 
@@ -165,7 +148,7 @@ async function closePageContext() {
 }
 
 async function courseworkFromApi() {
-  const response = await fetch(`${apiUrl}/api/coursework?student_id=demo-001&time_zone=Asia%2FShanghai`)
+  const response = await fetch(`${apiUrl}/api/coursework?student_id=first-use-001&time_zone=Asia%2FShanghai`)
   assert.equal(response.status, 200, `coursework list should return HTTP 200, received ${response.status}`)
   const payload = await response.json()
   assert.ok(Array.isArray(payload.items), 'coursework API should return an items array')
@@ -227,9 +210,8 @@ async function assertSampleDeadlines(samples) {
 
 try {
   await startServices()
-  clearDemoStudentCourseSchedule()
-  assert.deepEqual(await scheduledCourses(), [], 'demo-001 should have no scheduled courses for the no-course first-use flow')
-  process.stdout.write('Verified demo-001 has no scheduled courses in the temporary SQLite database.\n')
+  assert.deepEqual(await scheduledCourses(), [], 'first-use-001 should have no scheduled courses in the fresh database')
+  process.stdout.write('Verified first-use-001 has no scheduled courses in the fresh SQLite database.\n')
   const browserOptions = { headless: true }
   if (process.env.SMOKE_CHROMIUM_EXECUTABLE) browserOptions.executablePath = process.env.SMOKE_CHROMIUM_EXECUTABLE
   browser = await chromium.launch(browserOptions)
@@ -294,7 +276,7 @@ try {
   assert.ok(realItem, 'API should contain the newly created real coursework item')
   assert.equal(realItem.course, course, 'real coursework should use the entered free-text personal course name')
   await page.locator(`#coursework-app [data-coursework-title="${title}"]`).waitFor({ state: 'visible' })
-  assert.equal(await page.locator('#coursework-app [data-coursework]').count(), 4, 'UI should show three samples and one real item')
+  await page.waitForFunction(() => document.querySelectorAll('#coursework-app [data-coursework]').length === 4)
   await takeScreenshot('03-real-coursework-added')
   process.stdout.write('Stage 3/6 passed: real coursework was saved through the UI with a free-text personal course name despite an empty schedule.\n')
 
@@ -328,7 +310,8 @@ try {
   assert.ok(removeResponse.ok(), `removing samples should succeed, received HTTP ${removeResponse.status()}`)
   const afterRemoval = await courseworkFromApi()
   assert.deepEqual(afterRemoval.map(item => item.title), [title], 'removing samples should preserve only the real coursework item')
-  assert.equal(await page.locator('#coursework-app [data-coursework]').count(), 1, 'UI should show only the real coursework item after removal')
+  await page.waitForFunction(() => document.querySelectorAll('#coursework-app [data-coursework]').length === 1)
+  assert.equal(await page.locator('#coursework-app [data-coursework][data-coursework-title]').getAttribute('data-coursework-title'), title, 'UI should retain the real coursework item after removing examples')
   await takeScreenshot('04-samples-removed')
   process.stdout.write('Stage 5/6 passed: all sample items were removed while the real item remained.\n')
 
