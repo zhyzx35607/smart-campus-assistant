@@ -36,6 +36,50 @@ def list_plans(db, student_id):
     return {"items": [_plan(db, row["id"]) for row in rows]}
 
 
+def export_plan_ics(db, plan_id, student_id):
+    """Serialize one owned exam plan and its scheduled review tasks as ICS."""
+    plan = _owned_plan(db, plan_id, student_id)
+    tasks = db.execute(
+        "SELECT id, chapter, part, parts, estimated_minutes, scheduled_date, completed "
+        "FROM exam_study_tasks WHERE plan_id = ? AND scheduled_date IS NOT NULL "
+        "ORDER BY scheduled_date, sequence, part, id",
+        (plan_id,),
+    ).fetchall()
+    stamped = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    exam_date = date.fromisoformat(plan["exam_date"])
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Nebula University//Exam Study Plan//ZH",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        f"X-WR-CALNAME:{_escape_ics_text(plan['course'] + ' 考试复习计划')}",
+    ]
+    lines.extend(_ics_all_day_event(
+        uid=f"exam-plan-{plan_id}-exam@nebula-campus",
+        stamped=stamped,
+        start=exam_date,
+        summary=f"{plan['course']} 考试",
+    ))
+    for task in tasks:
+        task_date = date.fromisoformat(task["scheduled_date"])
+        title = task["chapter"]
+        if task["parts"] > 1:
+            title += f"（第 {task['part']}/{task['parts']} 次）"
+        description = f"预计用时：{task['estimated_minutes']} 分钟"
+        if task["completed"]:
+            description += "\n已完成"
+        lines.extend(_ics_all_day_event(
+            uid=f"exam-plan-{plan_id}-task-{task['id']}@nebula-campus",
+            stamped=stamped,
+            start=task_date,
+            summary=f"复习：{title}",
+            description=description,
+        ))
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold_ics_line(line) for line in lines) + "\r\n"
+
+
 def update_availability(db, plan_id, args):
     plan = _owned_plan(db, plan_id, args.student_id)
     weekly = args.weekly_availability
@@ -215,3 +259,42 @@ def _plan(db, plan_id):
         "created_at": plan["created_at"], "tasks": tasks, "days": days,
         "shortfall_minutes": sum(task["estimated_minutes"] for task in tasks if task["scheduled_date"] is None),
     }
+
+
+def _ics_all_day_event(uid, stamped, start, summary, description=None):
+    following_day = start + timedelta(days=1)
+    lines = [
+        "BEGIN:VEVENT",
+        f"UID:{uid}",
+        f"DTSTAMP:{stamped}",
+        f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
+        f"DTEND;VALUE=DATE:{following_day:%Y%m%d}",
+        f"SUMMARY:{_escape_ics_text(summary)}",
+    ]
+    if description is not None:
+        lines.append(f"DESCRIPTION:{_escape_ics_text(description)}")
+    lines.append("END:VEVENT")
+    return lines
+
+
+def _escape_ics_text(value):
+    value = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    value = "".join(char for char in value if char in "\n\t" or ord(char) >= 32 and ord(char) != 127)
+    return value.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
+
+
+def _fold_ics_line(line):
+    """Fold an ICS content line at the RFC 5545 75-octet limit."""
+    parts = []
+    current = ""
+    byte_count = 0
+    for char in line:
+        size = len(char.encode("utf-8"))
+        if byte_count + size > 75:
+            parts.append(current)
+            current = " "
+            byte_count = 1
+        current += char
+        byte_count += size
+    parts.append(current)
+    return "\r\n".join(parts)

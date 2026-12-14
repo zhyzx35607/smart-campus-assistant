@@ -1,5 +1,5 @@
 import {
-  createExamStudyPlan, isOffline, listExamStudyPlans, moveExamStudyTask, removeExamStudyTask,
+  createExamStudyPlan, downloadExamStudyPlan, isOffline, listExamStudyPlans, moveExamStudyTask, removeExamStudyTask,
   rescheduleExamStudyPlan, setExamStudyTaskCompletion, tool, updateExamStudyPlanAvailability,
 } from './api'
 import type { ExamStudyPlan, ExamStudyPlanInput, ExamStudyTask } from './api'
@@ -49,6 +49,7 @@ export function mountExamStudyPlanner(
   root: HTMLElement,
   todayList: HTMLElement,
   student: () => string,
+  updateHomeExamPlans: (plans: ExamStudyPlan[]) => void,
 ): { refresh: () => Promise<void> } {
   let plans: ExamStudyPlan[] = []
   let courses: string[] = []
@@ -88,7 +89,7 @@ export function mountExamStudyPlanner(
     const tasks = plan.tasks.map((task) => renderTask(plan, task)).join('')
     return `<article class="review-plan" data-review-plan-card="${plan.id}">
       <header class="review-plan-header"><div><h3>${escapeHtml(plan.course)}</h3><p>考试日期 ${escapeHtml(plan.exam_date)} · ${plan.tasks.filter((task) => task.completed).length}/${plan.tasks.length} 项已完成</p></div>
-        <button type="button" data-review-reschedule="${plan.id}">重新安排未完成任务</button></header>
+        <div class="review-plan-actions"><button type="button" class="secondary" data-review-export="${plan.id}">导出日历 (.ics)</button><button type="button" data-review-reschedule="${plan.id}">重新安排未完成任务</button></div></header>
       ${plan.shortfall_minutes > 0 ? `<p class="notice error review-shortfall">还有 ${escapeHtml(plan.shortfall_minutes)} 分钟无法安排。请移除章节或增加每周可用时间。</p>` : ''}
       <div class="review-days" aria-label="每日复习总时长">${plannedDays.length ? plannedDays.map((day) => `<span><strong>${escapeHtml(day.date)}</strong> ${escapeHtml(day.planned_minutes)} 分钟 / 可用 ${escapeHtml(day.available_minutes)} 分钟</span>`).join('') : '<p class="notice">还没有已安排的复习时段。</p>'}</div>
       <div class="review-tasks">${tasks || '<p class="notice">没有待复习章节。</p>'}</div>
@@ -133,6 +134,7 @@ export function mountExamStudyPlanner(
     feedback = message
     render()
     renderHomeReview()
+    updateHomeExamPlans(plans)
   }
 
   const refresh = async () => {
@@ -143,6 +145,7 @@ export function mountExamStudyPlanner(
       feedback = '请连接校园助手后端后创建和保存复习计划。'
       render()
       renderHomeReview()
+      updateHomeExamPlans(plans)
       return
     }
     const [planResult, courseResult] = await Promise.allSettled([
@@ -160,6 +163,7 @@ export function mountExamStudyPlanner(
     }
     render()
     renderHomeReview()
+    updateHomeExamPlans(plans)
   }
 
   root.addEventListener('submit', async (event) => {
@@ -232,24 +236,29 @@ export function mountExamStudyPlanner(
   })
 
   root.addEventListener('click', async (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-review-reschedule], [data-review-remove]')
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-review-reschedule], [data-review-remove], [data-review-export]')
     if (!button) return
     button.disabled = true
     try {
       const task = button.closest<HTMLElement>('[data-review-task]')
-      const planId = Number(button.dataset.reviewReschedule ?? task?.dataset.reviewPlan)
-      const result = button.dataset.reviewReschedule
-        ? await rescheduleExamStudyPlan(planId, student())
-        : await removeExamStudyTask(planId, Number(button.dataset.reviewRemove), student())
-      updatePlan(result.item, button.dataset.reviewReschedule ? '未完成任务已重新安排，已完成记录保留。' : '未完成章节已移除。')
+      const planId = Number(button.dataset.reviewReschedule ?? button.dataset.reviewExport ?? task?.dataset.reviewPlan)
+      if (button.dataset.reviewExport) {
+        await downloadExamStudyPlan(planId, student())
+        setFeedback('考试复习计划日历已导出。')
+      } else {
+        const result = button.dataset.reviewReschedule
+          ? await rescheduleExamStudyPlan(planId, student())
+          : await removeExamStudyTask(planId, Number(button.dataset.reviewRemove), student())
+        updatePlan(result.item, button.dataset.reviewReschedule ? '未完成任务已重新安排，已完成记录保留。' : '未完成章节已移除。')
+      }
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : '操作未完成。', true)
-      button.disabled = false
+    } finally {
+      if (button.isConnected) button.disabled = false
     }
   })
 
   render()
   renderHomeReview()
-  void refresh()
   return { refresh }
 }

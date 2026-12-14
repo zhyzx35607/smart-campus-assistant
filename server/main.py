@@ -183,6 +183,19 @@ def create_app(db_path=None, provider=None):
         with store.connection() as db:
             return exam_study_plans.list_plans(db, student_id)
 
+    @application.get("/api/exam-study-plans/{plan_id}/export")
+    def exam_study_plan_export(
+        plan_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection() as db:
+            content = exam_study_plans.export_plan_ics(db, plan_id, student_id)
+        return Response(
+            content=content,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="exam-study-plan-{plan_id}.ics"'},
+        )
+
     @application.post("/api/exam-study-plans", status_code=201)
     def exam_study_plan_create(args: ExamStudyPlanCreate):
         with store.connection(write=True) as db:

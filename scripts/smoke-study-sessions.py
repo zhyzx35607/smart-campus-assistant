@@ -66,7 +66,7 @@ def run_phase(phase: str, environment: dict[str, str]) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix=".smoke-study-sessions-", dir=ROOT) as temporary:
+    with tempfile.TemporaryDirectory(prefix="campus-study-sessions-") as temporary:
         temporary_path = Path(temporary)
         api_port, web_port = free_port(), free_port()
         api_url = f"http://127.0.0.1:{api_port}"
