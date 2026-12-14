@@ -36,6 +36,28 @@ describe('coursework deadlines', () => {
     ])
   })
 
+  it('keeps missing-deadline CSV items visible without inventing a date', () => {
+    const [item] = parseAssignmentCsv('title,deadline,estimated_minutes\nDraft outline,,45')
+    expect(item.deadline).toBe('')
+    expect(item.dueAt).toBeUndefined()
+    expect(filterAssignments([item], 'upcoming', new Date(2030, 5, 1, 12))).toEqual([item])
+    expect(filterAssignments([item], 'overdue', new Date(2030, 5, 1, 12))).toEqual([])
+    expect(() => exportDeadlinesCalendar([item])).toThrow('截止日期无效')
+  })
+
+  it('rejects missing or invalid deadlines during calendar export, including timed entries', () => {
+    const missingDeadline: Assignment = {
+      id: 'missing', title: 'Unscheduled work', deadline: '', dueAt: '2030-06-01T13:00',
+      estimatedMinutes: 60, completedMinutes: 0,
+    }
+    const invalidDeadline: Assignment = {
+      id: 'invalid', title: 'Invalid work', deadline: '2030-02-30', dueAt: '2030-06-01T13:00',
+      estimatedMinutes: 60, completedMinutes: 0,
+    }
+    expect(() => exportDeadlinesCalendar([missingDeadline])).toThrow('截止日期无效')
+    expect(() => exportDeadlinesCalendar([invalidDeadline])).toThrow('截止日期无效')
+  })
+
   it('filters upcoming, overdue, and completed work by its local due time', () => {
     const make = (id: string, dueAt: string, completed = false, priority = 3): Assignment => ({
       id, title: `Work ${id}`, deadline: dueAt.slice(0, 10), dueAt,
