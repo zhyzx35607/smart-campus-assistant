@@ -31,7 +31,7 @@ from .course_calendar import (
     get_snapshot_calendar,
 )
 from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
-from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
+from .coursework_deadlines import CourseworkCompletion, CourseworkDemoSamples, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
 from .models import (
     Chat,
@@ -447,6 +447,18 @@ def create_app(db_path=None, provider=None):
             return coursework_deadlines.list_coursework(
                 db, student_id, course, time_zone, due_from, due_to
             )
+
+    @application.post("/api/coursework/demo-samples")
+    def coursework_demo_samples(args: CourseworkDemoSamples):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.load_demo_samples(db, args.student_id)
+
+    @application.delete("/api/coursework/demo-samples")
+    def coursework_demo_samples_delete(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return coursework_deadlines.remove_demo_samples(db, student_id)
 
     @application.get("/api/assignment-focus")
     def assignment_focus_list(

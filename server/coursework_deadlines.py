@@ -1,9 +1,10 @@
 """课程作业截止时间的 SQLite 读写。"""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -84,6 +85,14 @@ class CourseworkWrite(Request):
 class CourseworkCompletion(Request):
     student_id: Actor
     completed: bool
+
+
+class CourseworkDemoSamples(Request):
+    student_id: Actor
+
+
+DEMO_SAMPLE_TITLES = ("示例作业 1", "示例作业 2", "示例作业 3")
+DEMO_SAMPLE_OFFSETS = (2, 4, 7)
 
 
 def list_coursework(
@@ -197,9 +206,51 @@ def create_coursework(db, args):
     return {"item": get_coursework(db, cursor.lastrowid, args.student_id)}
 
 
+def load_demo_samples(db, student_id):
+    """Create or return the student's stable, editable first-use coursework samples."""
+    time_zone = ZoneInfo("Asia/Shanghai")
+    today = datetime.now(time_zone).date()
+    now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+    scheduled_course = db.execute(
+        "SELECT title FROM schedule WHERE student_id = ? AND kind = 'course' "
+        "ORDER BY title, id LIMIT 1",
+        (student_id,),
+    ).fetchone()
+    course = scheduled_course["title"] if scheduled_course else "示例课程"
+    for index, (title, day_offset) in enumerate(zip(DEMO_SAMPLE_TITLES, DEMO_SAMPLE_OFFSETS), start=1):
+        due_at = datetime.combine(today + timedelta(days=day_offset), time(23, 59), time_zone)
+        db.execute(
+            "INSERT OR IGNORE INTO coursework_deadlines "
+            "(student_id, title, course, due_at, notes, submit_url, priority, steps, created_at, updated_at, demo_sample_key) "
+            "VALUES (?, ?, ?, ?, '', NULL, 'medium', '[]', ?, ?, ?)",
+            (student_id, title, course, normalize_due_at(due_at), now, now, f"first-use-{index}"),
+        )
+    rows = db.execute(
+        "SELECT * FROM coursework_deadlines WHERE student_id = ? "
+        "AND demo_sample_key IN ('first-use-1', 'first-use-2', 'first-use-3') "
+        "ORDER BY demo_sample_key",
+        (student_id,),
+    ).fetchall()
+    current_time = datetime.now(UTC)
+    return {"items": [_item(row, current_time, time_zone) for row in rows]}
+
+
+def remove_demo_samples(db, student_id):
+    cursor = db.execute(
+        "DELETE FROM coursework_deadlines WHERE student_id = ? "
+        "AND demo_sample_key IN ('first-use-1', 'first-use-2', 'first-use-3')",
+        (student_id,),
+    )
+    return {"deleted": cursor.rowcount}
+
+
 def update_coursework(db, item_id, args):
     current = _owned_coursework(db, item_id, args.student_id)
-    _validate_course(db, args.student_id, args.course)
+    retaining_demo_sample_course = (
+        current["demo_sample_key"] is not None and args.course == current["course"]
+    )
+    if not retaining_demo_sample_course:
+        _validate_course(db, args.student_id, args.course)
     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     priority = args.priority or current["priority"]
     steps = json.dumps(
@@ -248,6 +299,12 @@ def _owned_coursework(db, item_id, student_id):
 
 
 def _validate_course(db, student_id, course):
+    has_scheduled_courses = db.execute(
+        "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' LIMIT 1",
+        (student_id,),
+    ).fetchone()
+    if has_scheduled_courses is None:
+        return
     row = db.execute(
         "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' AND title = ? LIMIT 1",
         (student_id, course),
@@ -270,6 +327,7 @@ def _item(row, now, time_zone):
         "priority": row["priority"],
         "steps": steps,
         "progress": assignment_progress(steps),
+        "demo_sample": bool(row["demo_sample_key"]),
         "completed_at": row["completed_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],

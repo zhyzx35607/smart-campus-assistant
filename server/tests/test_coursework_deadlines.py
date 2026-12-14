@@ -202,3 +202,91 @@ def test_coursework_calendar_export_filters_course_and_adds_reminders(client):
         "/api/coursework/export",
         params={"student_id": "demo-001", "course": "数据素养"},
     ).text.count("BEGIN:VEVENT") == 1
+
+
+def test_coursework_demo_samples_are_idempotent_editable_persistent_and_selectively_removable(tmp_path):
+    database = tmp_path / "coursework-samples.sqlite3"
+    student_id = "first-use-001"
+    zone = ZoneInfo("Asia/Shanghai")
+    today_before_load = datetime.now(zone).date()
+
+    with TestClient(create_app(database)) as client:
+        seeded_response = client.post("/api/coursework/demo-samples", json={"student_id": student_id})
+        assert seeded_response.status_code == 200
+        samples = seeded_response.json()["items"]
+        assert len(samples) == 3
+
+        deadlines = {
+            item["id"]: datetime.fromisoformat(item["due_at"].replace("Z", "+00:00")).astimezone(zone)
+            for item in samples
+        }
+        offsets = {(deadline.date() - today_before_load).days for deadline in deadlines.values()}
+        today_after_load = datetime.now(zone).date()
+        assert offsets == {2, 4, 7} or {
+            (deadline.date() - today_after_load).days for deadline in deadlines.values()
+        } == {2, 4, 7}
+        assert {deadline.strftime("%H:%M") for deadline in deadlines.values()} == {"23:59"}
+
+        original_ids = {item["id"] for item in samples}
+        sample_to_edit = samples[0]
+        edited_due_at = (datetime.now(zone) + timedelta(days=10)).replace(
+            hour=9, minute=30, second=0, microsecond=0
+        )
+        edited = client.patch(
+            f"/api/coursework/{sample_to_edit['id']}",
+            json=coursework(
+                student_id,
+                "自定义作业标题",
+                sample_to_edit["course"],
+                edited_due_at.isoformat(),
+                notes="保留这条修改",
+            ),
+        )
+        assert edited.status_code == 200
+
+        same_title_sample = next(item for item in samples if item["id"] != sample_to_edit["id"])
+        manual = client.post(
+            "/api/coursework",
+            json=coursework(
+                student_id,
+                same_title_sample["title"],
+                same_title_sample["course"],
+                same_title_sample["due_at"],
+                notes="这是手动添加的同名作业",
+            ),
+        )
+        assert manual.status_code == 201
+        manual_id = manual.json()["item"]["id"]
+
+    with TestClient(create_app(database)) as restarted:
+        repeated_response = restarted.post(
+            "/api/coursework/demo-samples", json={"student_id": student_id}
+        )
+        assert repeated_response.status_code == 200
+        repeated_samples = repeated_response.json()["items"]
+        assert {item["id"] for item in repeated_samples} == original_ids
+        edited_after_restart = next(item for item in repeated_samples if item["id"] == sample_to_edit["id"])
+        assert edited_after_restart["title"] == "自定义作业标题"
+        assert edited_after_restart["notes"] == "保留这条修改"
+        assert edited_after_restart["due_at"] == edited.json()["item"]["due_at"]
+
+        exported = restarted.get("/api/coursework/export", params={"student_id": student_id})
+        assert exported.status_code == 200
+        for item in repeated_samples:
+            event = next(
+                block for block in exported.text.split("BEGIN:VEVENT\r\n")[1:]
+                if f"UID:coursework-{item['id']}@nebula-campus\r\n" in block
+            )
+            due_at = datetime.fromisoformat(item["due_at"].replace("Z", "+00:00"))
+            expected_ics_time = due_at.astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT%H%M%SZ")
+            assert f"DTSTART:{expected_ics_time}\r\n" in event
+
+        removed = restarted.delete(
+            "/api/coursework/demo-samples", params={"student_id": student_id}
+        )
+        assert removed.status_code == 200
+        assert removed.json() == {"deleted": 3}
+        remaining = restarted.get("/api/coursework", params={"student_id": student_id}).json()["items"]
+        assert [item["id"] for item in remaining] == [manual_id]
+        assert remaining[0]["title"] == same_title_sample["title"]
+        assert remaining[0]["notes"] == "这是手动添加的同名作业"

@@ -366,6 +366,12 @@ def migrate_coursework_deadlines(db):
         )
     if "steps" not in columns:
         db.execute("ALTER TABLE coursework_deadlines ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+    if "demo_sample_key" not in columns:
+        db.execute("ALTER TABLE coursework_deadlines ADD COLUMN demo_sample_key TEXT")
+    db.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS coursework_student_demo_sample "
+        "ON coursework_deadlines(student_id, demo_sample_key) WHERE demo_sample_key IS NOT NULL"
+    )
 
 
 def migrate_lost_items(db):

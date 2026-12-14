@@ -1,7 +1,7 @@
 import {
   addAssignmentFocus, createCoursework, deleteCoursework, exportCourseworkCalendar, removeAssignmentFocus,
-  isOffline, listAssignmentFocus, listCoursework, setAssignmentFocusCompletion, setCourseworkCompletion,
-  tool, updateCoursework,
+  isOffline, listAssignmentFocus, listCoursework, loadCourseworkDemoSamples, removeCourseworkDemoSamples,
+  setAssignmentFocusCompletion, setCourseworkCompletion, tool, updateCoursework,
 } from './api'
 import type { AssignmentFocus, AssignmentFocusItem, CourseworkInput, CourseworkItem } from './api'
 import { linkedCourseFiles, linkCourseFiles, listCourseFiles, openCourseFile } from './course_file_store'
@@ -123,6 +123,7 @@ function itemCard(
   const completionLabel = item.completed ? '重新打开' : '标记完成'
   const completedNote = item.completed ? '<small class="coursework-completed-note">仅记录为本人已完成</small>' : ''
   const priority = `<span class="coursework-priority priority-${item.priority}">${priorityLabels[item.priority] ?? '中优先级'}</span>`
+  const sampleBadge = item.demo_sample ? '<span class="coursework-sample-badge">示例</span>' : ''
   const progress = courseworkProgressMarkup(item, editable)
   const notes = item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''
   const submitLink = submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''
@@ -148,7 +149,7 @@ function itemCard(
       <label class="coursework-completion"><input type="checkbox" data-coursework-complete="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} aria-label="${completionLabel}：${escapeHtml(item.title)}"><span data-coursework-title>${escapeHtml(item.title)}</span></label>
       <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
     </div>
-    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${priority}</span></p>
+    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${sampleBadge}${priority}</span></p>
     ${progress}${details}
     ${completedNote}
     ${editable ? `<div class="coursework-actions"><button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button></div>` : ''}
@@ -223,6 +224,7 @@ export function mountCourseworkDeadlines(
   let requestTimeZone = browserTimeZone()
   let editingId: number | string | null = null
   let busy = false
+  let sampleBusy = false
   let refreshSequence = 0
   const focusBusy = new Set<string>()
   const stepBusy = new Set<string>()
@@ -258,6 +260,7 @@ export function mountCourseworkDeadlines(
         <div class="coursework-form-actions"><button type="submit" id="coursework-save">添加作业</button><button type="button" class="secondary" id="coursework-cancel-edit" hidden>取消编辑</button></div>
       </form>
       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
+      <div class="coursework-sample-actions"><div><strong>首次使用示例</strong><p>生成三条可编辑的近期作业。移除操作只删除这些示例，保留你添加的作业。</p></div><div><button type="button" class="secondary" data-coursework-demo-action="load">生成示例作业</button><button type="button" class="secondary" data-coursework-demo-action="remove">仅移除示例作业</button></div></div>
       <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
       <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
     </div>`
@@ -282,7 +285,10 @@ export function mountCourseworkDeadlines(
       today_items: focus.today_items.filter((item) => !selected || item.course === selected),
     }, linkedFiles)
     const board = homeRoot.querySelector<HTMLElement>('#home-coursework-list')!
-    board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(
+    const firstUsePrompt = items.length === 0
+      ? '<section class="coursework-first-use"><div><strong>还没有课程作业</strong><p>生成三条近期示例，体验截止提醒和日历导出。</p></div><button type="button" class="secondary" data-coursework-demo-action="load">生成示例作业</button></section>'
+      : ''
+    board.innerHTML = firstUsePrompt + ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(
       visible, group as DueGroup, false, linkedFiles, courseFiles,
     )).join('')
   }
@@ -291,6 +297,17 @@ export function mountCourseworkDeadlines(
     const board = managerRoot.querySelector<HTMLElement>('#coursework-groups')!
     const visible = filtered('coursework-course-filter')
     board.innerHTML = groups.map(({ id }) => createGroupMarkup(visible, id, true, linkedFiles, courseFiles)).join('')
+    updateSampleControls()
+  }
+
+  const updateSampleControls = () => {
+    const sampleCount = items.filter((item) => item.demo_sample).length
+    for (const root of [homeRoot, managerRoot]) {
+      root.querySelectorAll<HTMLButtonElement>('[data-coursework-demo-action]').forEach((button) => {
+        const removing = button.dataset.courseworkDemoAction === 'remove'
+        button.disabled = sampleBusy || (removing && sampleCount === 0)
+      })
+    }
   }
 
   const populateCourses = () => {
@@ -370,6 +387,36 @@ export function mountCourseworkDeadlines(
     populateCourses()
     renderHome()
     renderManager()
+    updateSampleControls()
+  }
+
+  const manageDemoSamples = async (action: 'load' | 'remove') => {
+    if (sampleBusy || (action === 'remove' && !items.some((item) => item.demo_sample))) return
+    sampleBusy = true
+    updateSampleControls()
+    const currentOwner = student()
+    try {
+      if (action === 'load') {
+        await loadCourseworkDemoSamples(currentOwner)
+        if (student() !== currentOwner) return
+        feedback(managerRoot, '三条示例作业已准备好，可编辑或导出到日历。')
+        feedback(homeRoot, '三条示例作业已准备好，可编辑或导出到日历。')
+      } else {
+        const result = await removeCourseworkDemoSamples(currentOwner)
+        if (student() !== currentOwner) return
+        const message = `已移除 ${result.deleted} 条示例作业，其他作业已保留。`
+        feedback(managerRoot, message)
+        feedback(homeRoot, message)
+      }
+      await refresh()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '示例作业操作失败。'
+      feedback(managerRoot, message, true)
+      feedback(homeRoot, message, true)
+    } finally {
+      sampleBusy = false
+      updateSampleControls()
+    }
   }
 
   const form = managerRoot.querySelector<HTMLFormElement>('#coursework-form')!
@@ -560,6 +607,11 @@ export function mountCourseworkDeadlines(
   homeRoot.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-open-coursework]')) openManager()
+    const demoButton = target.closest<HTMLButtonElement>('[data-coursework-demo-action]')
+    if (demoButton) {
+      void manageDemoSamples(demoButton.dataset.courseworkDemoAction as 'load' | 'remove')
+      return
+    }
     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
     if (openFileButton) {
       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
@@ -598,6 +650,11 @@ export function mountCourseworkDeadlines(
 
   managerRoot.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement
+    const demoButton = target.closest<HTMLButtonElement>('[data-coursework-demo-action]')
+    if (demoButton) {
+      void manageDemoSamples(demoButton.dataset.courseworkDemoAction as 'load' | 'remove')
+      return
+    }
     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
     if (openFileButton) {
       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)

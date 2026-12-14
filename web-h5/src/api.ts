@@ -148,6 +148,7 @@ export interface CourseworkItem {
   priority: 'low' | 'medium' | 'high'
   steps: CourseworkStep[]
   progress: number
+  demo_sample?: boolean
 }
 
 export interface CourseworkStep {
@@ -618,6 +619,61 @@ export async function exportCourseworkCalendar(student_id: string, course = ''):
     throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
   }
   return response.blob()
+}
+
+function demoSampleDueAt(daysFromToday: number): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  const date = new Date(Date.UTC(
+    Number(values.year), Number(values.month) - 1, Number(values.day) + daysFromToday, 15, 59,
+  ))
+  return date.toISOString()
+}
+
+export async function loadCourseworkDemoSamples(student_id: string): Promise<{ items: CourseworkItem[] }> {
+  if (isOffline) {
+    const existing = localCoursework(student_id)
+    const samples = existing.filter((item) => item.demo_sample)
+    const titles = ['示例作业 1', '示例作业 2', '示例作业 3']
+    const offsets = [2, 4, 7]
+    for (let index = 0; index < titles.length; index += 1) {
+      if (samples.some((item) => item.title === titles[index])) continue
+      samples.push({
+        id: `local-demo-sample-${index + 1}`,
+        student_id,
+        title: titles[index],
+        course: '示例课程',
+        due_at: demoSampleDueAt(offsets[index]),
+        notes: '',
+        submit_url: null,
+        completed: false,
+        completed_at: null,
+        due_group: 'upcoming',
+        priority: 'medium',
+        steps: [],
+        progress: 0,
+        demo_sample: true,
+      })
+    }
+    const updated = refreshLocalCoursework(student_id, [
+      ...existing.filter((item) => !item.demo_sample), ...samples,
+    ])
+    return { items: updated.filter((item) => item.demo_sample) }
+  }
+  return request('/api/coursework/demo-samples', { student_id })
+}
+
+export async function removeCourseworkDemoSamples(student_id: string): Promise<{ deleted: number }> {
+  if (isOffline) {
+    const items = localCoursework(student_id)
+    const samples = items.filter((item) => item.demo_sample)
+    saveLocalCoursework(student_id, items.filter((item) => !item.demo_sample))
+    return { deleted: samples.length }
+  }
+  const params = new URLSearchParams({ student_id })
+  return remove(`/api/coursework/demo-samples?${params}`)
 }
 
 export async function createCoursework(fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
