@@ -9,7 +9,7 @@ WORK_DIR="$(mktemp -d "$TMP_ROOT/assignment-calendar-preview-work.XXXXXX")"
 
 mkdir -p "$OUTPUT_DIR"
 export ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT="$OUTPUT_DIR"
-export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$WEB/.playwright-cache}"
 
 cleanup() {
   rm -rf "$WORK_DIR"
@@ -179,13 +179,13 @@ function maskSensitive(page, preview) {
   return [
     page.locator('#student'),
     page.locator('#student-id'),
-    page.locator('#assignment-list [data-assignment] .assignment-card-title'),
-    preview.locator('[data-preview-title], [data-assignment-title], h3, h4'),
   ]
 }
 
 async function findCalendarAction(preview) {
-  const inPreview = preview.getByRole('button', { name: /下载|导出|生成.*(?:日历|ICS)|ICS/i }).first()
+  const download = preview.locator('#assignment-calendar-download')
+  if (await download.count()) return download
+  const inPreview = preview.getByRole('button', { name: /下载.*(?:日历|ICS)|生成.*(?:日历|ICS)/i }).first()
   if (await inPreview.count()) return inPreview
   return page.locator('#export-assignment-calendar')
 }
@@ -206,15 +206,28 @@ async function assertBlockedDownload(action, preview) {
   return 'rejected'
 }
 
-async function downloadCalendar(action) {
+async function downloadCalendar(action, artifactName) {
   const downloadPromise = page.waitForEvent('download', { timeout: 15_000 })
   await action.click()
   const download = await downloadPromise
   assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics')
-  const fileName = basename(download.suggestedFilename())
+  const fileName = `${artifactName}-${basename(download.suggestedFilename())}`
   const calendarPath = resolve(outputDirectory, fileName)
   await download.saveAs(calendarPath)
   return { download, calendarPath }
+}
+
+async function assertNoDownloadOnClick(action, description) {
+  const downloadResult = page.waitForEvent('download', { timeout: 1_000 })
+    .then(download => ({ download }), () => null)
+  await action.click()
+  assert.equal(await downloadResult, null, `${description} must not download a calendar`)
+}
+
+async function savePreviewScreenshot(preview, fileName) {
+  const screenshotPath = resolve(outputDirectory, fileName)
+  await preview.screenshot({ path: screenshotPath, animations: 'disabled' })
+  return screenshotPath
 }
 
 try {
@@ -248,6 +261,7 @@ try {
   await waitForUrl(webUrl, vite, 'Vite application')
 
   browser = await chromium.launch({ headless: true })
+  const browserVersion = browser.version()
   context = await browser.newContext({ acceptDownloads: true, timezoneId: browserTimezone })
   page = await context.newPage()
   page.setDefaultTimeout(15_000)
@@ -298,32 +312,43 @@ try {
     assert.ok(previewText.includes(title), `preview should show ${title}`)
   }
   assert.ok(previewText.includes(courseName), 'preview should show the course')
+  assert.ok(previewText.includes('2030-06-02'), 'preview should show the timed deadline date in browser-local time')
+  assert.ok(previewText.includes('2030-06-03'), 'preview should show the all-day deadline date')
   await assertCount(preview, 3)
   const timezone = await assertTimezone(preview)
   await assertRowStatus(preview, timedTitle, /本地时间|定时|具体时间|指定时间|timed/i, 'timed deadline')
   await assertRowStatus(preview, allDayTitle, /全天|纯日期|日期事项|all.day|date.only/i, 'date-only deadline')
   await assertRowStatus(preview, missingTitle, /无法导出|未填写.{0,8}(?:截止)?日期|缺少.{0,8}(?:截止)?日期|无.{0,6}(?:截止)?日期|未设置.{0,6}(?:截止)?日期|补充.{0,6}日期|missing.{0,8}date/i, 'missing deadline')
 
-  const screenshotPath = resolve(outputDirectory, 'assignment-calendar-preview.redacted.png')
-  await page.screenshot({
-    path: screenshotPath,
-    fullPage: true,
-    animations: 'disabled',
-    mask: maskSensitive(page, preview),
-  })
+  const previewScreenshot = await savePreviewScreenshot(preview, 'assignment-calendar-preview.redacted.png')
 
   const exportAction = await findCalendarAction(preview)
   const blockedMode = await assertBlockedDownload(exportAction, preview)
+  await assertNoDownloadOnClick(page.locator('#assignment-calendar-cancel'), 'canceling the review')
+  assert.match(await page.locator('#assignment-status').innerText(), /已取消导出/, 'canceling should report that no export was made')
 
-  await page.locator('#assignment-calendar-return').click()
+  const allDayCheckbox = allDayCard.locator('[data-export-assignment]')
   const missingCheckbox = missingCard.locator('[data-export-assignment]')
   await missingCheckbox.uncheck()
-  assert.equal(await page.locator('[data-export-assignment]:checked').count(), 2, 'deselecting the missing-date item should leave two selected deadlines')
+  await allDayCheckbox.uncheck()
+  assert.equal(await page.locator('[data-export-assignment]:checked').count(), 1, 'deselecting two items should leave one selected deadline')
+  await allDayCheckbox.check()
+  assert.equal(await page.locator('[data-export-assignment]:checked').count(), 2, 'reselecting one item should leave two selected deadlines')
   await page.locator('#export-assignment-calendar').click()
   await preview.waitFor({ state: 'visible' })
   await assertCount(preview, 2)
+  previewText = await textWithinPreview(preview)
+  assert.ok(previewText.includes(courseName), 'adjusted batch preview should retain the course')
+  assert.ok(previewText.includes('2030-06-02'), 'adjusted batch preview should retain the timed local date')
+  assert.ok(previewText.includes('2030-06-03'), 'adjusted batch preview should retain the all-day date')
+  await assertTimezone(preview)
   const validExportAction = await findCalendarAction(preview)
-  const { calendarPath } = await downloadCalendar(validExportAction)
+  const { calendarPath } = await downloadCalendar(validExportAction, 'batch')
+  const downloadStatus = page.locator('#assignment-calendar-download-status')
+  await downloadStatus.waitFor({ state: 'visible' })
+  assert.match(await downloadStatus.innerText(), /已下载\s*2\s*个截止事项/, 'successful download should be shown in the review')
+  assert.equal(await page.locator('#assignment-calendar-import-help').isVisible(), true, 'download result should show calendar import guidance')
+  const downloadScreenshot = await savePreviewScreenshot(preview, 'assignment-calendar-download.redacted.png')
 
   const downloaded = await readFile(calendarPath, 'utf8')
   const events = eventsFromCalendar(downloaded)
@@ -340,33 +365,68 @@ try {
   assert.equal(property(timedEvent, 'DTSTART'), 'DTSTART:20300601T103000Z', '2030-06-02 00:30 in UTC+14 should export as June 1 10:30 UTC')
   assert.equal(property(allDayEvent, 'DTSTART'), 'DTSTART;VALUE=DATE:20300603')
   assert.equal(property(allDayEvent, 'DTEND'), 'DTEND;VALUE=DATE:20300604')
+
+  await page.locator('#assignment-calendar-return').click()
+  await timedCard.locator('[data-assignment-calendar]').click()
+  await preview.waitFor({ state: 'visible' })
+  await assertCount(preview, 1)
+  previewText = await textWithinPreview(preview)
+  assert.ok(previewText.includes(timedTitle), 'the assignment-card export entry should open that assignment')
+  assert.ok(previewText.includes(courseName), 'the assignment-card preview should show the course')
+  assert.ok(previewText.includes('2030-06-02'), 'the assignment-card preview should show the local deadline date')
+  await assertTimezone(preview)
+  const singleItemAction = await findCalendarAction(preview)
+  const { calendarPath: singleItemCalendarPath } = await downloadCalendar(singleItemAction, 'detail')
+  const singleItemEvents = eventsFromCalendar(await readFile(singleItemCalendarPath, 'utf8'))
+  assert.equal(singleItemEvents.length, 1, 'the assignment-card entry should download exactly one event')
+  assert.ok(property(singleItemEvents[0], 'SUMMARY').includes(timedTitle), 'single-item ICS should include the selected assignment')
+  assert.ok(property(singleItemEvents[0], 'DESCRIPTION').includes(`课程：${courseName}`), 'single-item ICS should include its course')
+  assert.equal(property(singleItemEvents[0], 'DTSTART'), 'DTSTART:20300601T103000Z', 'single-item ICS should preserve UTC conversion')
+
+  await page.locator('#assignment-calendar-return').click()
+  await missingCard.locator('[data-assignment-calendar]').click()
+  await preview.waitFor({ state: 'visible' })
+  await assertCount(preview, 1)
+  const missingItemAction = await findCalendarAction(preview)
+  assert.equal(await missingItemAction.isDisabled(), true, 'the assignment-card entry must also block a missing-date item')
+  assert.match(await textWithinPreview(preview), /缺少截止日期|未填写截止日期/, 'single-item preview should explain the missing deadline')
+
   assert.deepEqual(httpErrors, [], 'API and frontend should not return HTTP 5xx responses')
   assert.deepEqual(pageErrors, [], 'browser should not emit uncaught page errors')
   assert.deepEqual(consoleErrors, [], 'browser should not emit console errors')
 
   await writeFile(resolve(outputDirectory, 'result.json'), JSON.stringify({
     timezone,
+    browser: `Chromium ${browserVersion}`,
     fixtureCount: 3,
     selectedExportCount: events.length,
     missingDeadlineDownloadBlocked: blockedMode,
-    timedAssignmentId: timedId,
+    batchExportEntry: 'passed',
+    assignmentCardExportEntry: 'passed',
+    cancellation: 'passed',
     timedStartUtc: property(timedEvent, 'DTSTART'),
-    allDayAssignmentId: allDayId,
     allDayStart: property(allDayEvent, 'DTSTART'),
-    download: calendarPath,
-    screenshot: screenshotPath,
+    downloads: [
+      { entry: 'assignment-list batch export', events: events.length, file: basename(calendarPath) },
+      { entry: 'assignment-card detail export', events: singleItemEvents.length, file: basename(singleItemCalendarPath) },
+    ],
+    screenshots: [previewScreenshot, downloadScreenshot],
   }, null, 2), 'utf8')
-  console.log('事项导入、日历核对、时区/状态检查、缺少日期阻止下载及真实 ICS 验证均通过。')
+  console.log(`真实 Chromium ${browserVersion} 验证通过：导入、列表批量入口、单项入口、选择调整、取消/缺日期阻断、时区核对、下载和 ICS 解析。`)
 } catch (error) {
   if (page && !page.isClosed()) {
     try {
       const preview = locatePreview().first()
-      await page.screenshot({
-        path: resolve(outputDirectory, 'assignment-calendar-preview.failure.redacted.png'),
-        fullPage: true,
-        animations: 'disabled',
-        mask: maskSensitive(page, preview),
-      })
+      if (await preview.isVisible()) {
+        await preview.screenshot({ path: resolve(outputDirectory, 'assignment-calendar-preview.failure.redacted.png'), animations: 'disabled' })
+      } else {
+        await page.screenshot({
+          path: resolve(outputDirectory, 'assignment-calendar-preview.failure.redacted.png'),
+          fullPage: true,
+          animations: 'disabled',
+          mask: maskSensitive(page, preview),
+        })
+      }
     } catch {}
   }
   throw error
