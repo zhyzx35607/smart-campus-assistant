@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS coursework_deadlines (
     student_id TEXT NOT NULL,
     title TEXT NOT NULL,
     course TEXT NOT NULL,
-    due_at TEXT NOT NULL,
+    due_at TEXT,
     notes TEXT NOT NULL DEFAULT '',
     submit_url TEXT,
     completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
@@ -283,10 +283,10 @@ class Store:
         self.path = Path(path)
 
     @contextmanager
-    def connection(self, *, write=False):
+    def connection(self, *, write=False, foreign_keys=True):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
+        db.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
         try:
             with db:
                 if write:
@@ -300,7 +300,7 @@ class Store:
         with self.connection() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA + POLICY_SCHEMA)
-        with self.connection(write=True) as db:
+        with self.connection(write=True, foreign_keys=False) as db:
             migrate_lost_items(db)
             migrate_classrooms(db)
             migrate_coursework_deadlines(db)
@@ -346,6 +346,8 @@ class Store:
                 "(1,'demo-002','欢迎来到星云大学广场','一起分享学习计划与校园活动。')"
             )
             db.execute("INSERT OR IGNORE INTO post_tags VALUES (1,'校园生活')")
+            if db.execute("PRAGMA foreign_key_check").fetchone():
+                raise sqlite3.IntegrityError("Database initialization left foreign key violations.")
 
 
 def migrate_classrooms(db):
@@ -357,7 +359,7 @@ def migrate_classrooms(db):
 
 
 def migrate_coursework_deadlines(db):
-    """Add assignment-board fields to databases created by older app versions."""
+    """Add assignment-board fields and nullable deadlines to older databases."""
     columns = {row[1] for row in db.execute("PRAGMA table_info(coursework_deadlines)")}
     if "priority" not in columns:
         db.execute(
@@ -366,6 +368,40 @@ def migrate_coursework_deadlines(db):
         )
     if "steps" not in columns:
         db.execute("ALTER TABLE coursework_deadlines ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+    due_at = next(row for row in db.execute("PRAGMA table_info(coursework_deadlines)")
+                  if row[1] == "due_at")
+    if due_at[3]:
+        db.execute(
+            """CREATE TABLE coursework_deadlines_nullable (
+                id INTEGER PRIMARY KEY,
+                student_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                course TEXT NOT NULL,
+                due_at TEXT,
+                notes TEXT NOT NULL DEFAULT '',
+                submit_url TEXT,
+                completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),
+                priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low','medium','high')),
+                steps TEXT NOT NULL DEFAULT '[]',
+                completed_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        columns = (
+            "id, student_id, title, course, due_at, notes, submit_url, completed, priority, "
+            "steps, completed_at, created_at, updated_at"
+        )
+        db.execute(
+            f"INSERT INTO coursework_deadlines_nullable ({columns}) "
+            f"SELECT {columns} FROM coursework_deadlines"
+        )
+        db.execute("DROP TABLE coursework_deadlines")
+        db.execute("ALTER TABLE coursework_deadlines_nullable RENAME TO coursework_deadlines")
+        db.execute(
+            "CREATE INDEX coursework_student_due "
+            "ON coursework_deadlines(student_id, completed, due_at, id)"
+        )
 
 
 def migrate_lost_items(db):

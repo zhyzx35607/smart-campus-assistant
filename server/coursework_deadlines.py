@@ -42,7 +42,7 @@ class CourseworkWrite(Request):
     student_id: Actor
     title: Title
     course: Course
-    due_at: datetime
+    due_at: datetime | None = None
     notes: Annotated[str, StringConstraints(max_length=2000)] = ""
     submit_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
     priority: Priority | None = None
@@ -51,6 +51,8 @@ class CourseworkWrite(Request):
     @field_validator("due_at")
     @classmethod
     def timezone_required(cls, value):
+        if value is None:
+            return None
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("截止时间必须包含时区偏移。")
         return value
@@ -98,11 +100,14 @@ def list_coursework(
     query += " ORDER BY due_at, id"
     rows = db.execute(query, parameters).fetchall()
     now = datetime.now(UTC)
-    items = [_item(row, now, time_zone) for row in rows]
+    all_items = [_item(row, now, time_zone) for row in rows]
     try:
+        dated_items = [item for item in all_items if item["due_at"] is not None]
         items = filter_assignments(
-            items, due_from=due_from, due_to=due_to, time_zone=time_zone
+            dated_items, due_from=due_from, due_to=due_to, time_zone=time_zone
         )
+        if due_from is None and due_to is None:
+            items.extend(item for item in all_items if item["due_at"] is None)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     return {"items": items}
@@ -113,6 +118,7 @@ def export_coursework_calendar(
 ):
     """Serialize a student's saved coursework deadlines as an importable ICS calendar."""
     query = "SELECT * FROM coursework_deadlines WHERE student_id = ?"
+    query += " AND due_at IS NOT NULL"
     parameters = [student_id]
     if not include_completed:
         query += " AND completed = 0"
@@ -190,7 +196,8 @@ def create_coursework(db, args):
         "INSERT INTO coursework_deadlines "
         "(student_id, title, course, due_at, notes, submit_url, priority, steps, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (args.student_id, args.title, args.course, normalize_due_at(args.due_at),
+        (args.student_id, args.title, args.course,
+         normalize_due_at(args.due_at) if args.due_at is not None else None,
          args.notes, args.submit_url, args.priority or "medium",
          json.dumps(normalize_steps(args.steps), ensure_ascii=False), now, now),
     )
@@ -209,7 +216,9 @@ def update_coursework(db, item_id, args):
     db.execute(
         "UPDATE coursework_deadlines SET title = ?, course = ?, due_at = ?, notes = ?, "
         "submit_url = ?, priority = ?, steps = ?, updated_at = ? WHERE id = ? AND student_id = ?",
-        (args.title, args.course, normalize_due_at(args.due_at), args.notes, args.submit_url,
+        (args.title, args.course,
+         normalize_due_at(args.due_at) if args.due_at is not None else None,
+         args.notes, args.submit_url,
          priority, steps, now, item_id, args.student_id),
     )
     return {"item": get_coursework(db, item_id, args.student_id)}
@@ -258,6 +267,7 @@ def _validate_course(db, student_id, course):
 
 def _item(row, now, time_zone):
     steps = json.loads(row["steps"] or "[]")
+    completed = bool(row["completed"])
     return {
         "id": row["id"],
         "student_id": row["student_id"],
@@ -266,15 +276,17 @@ def _item(row, now, time_zone):
         "due_at": row["due_at"],
         "notes": row["notes"],
         "submit_url": row["submit_url"],
-        "completed": bool(row["completed"]),
+        "completed": completed,
         "priority": row["priority"],
         "steps": steps,
         "progress": assignment_progress(steps),
         "completed_at": row["completed_at"],
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
-        "due_group": classify_deadline(row["due_at"], now=now, time_zone=time_zone,
-                                        completed=bool(row["completed"])),
+        "due_group": (
+            classify_deadline(row["due_at"], now=now, time_zone=time_zone, completed=completed)
+            if row["due_at"] is not None else "completed" if completed else "unscheduled"
+        ),
     }
 
 

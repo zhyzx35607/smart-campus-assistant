@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -202,3 +203,76 @@ def test_coursework_calendar_export_filters_course_and_adds_reminders(client):
         "/api/coursework/export",
         params={"student_id": "demo-001", "course": "数据素养"},
     ).text.count("BEGIN:VEVENT") == 1
+
+
+def test_coursework_without_deadline_and_legacy_migration(tmp_path):
+    database = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute(
+            """CREATE TABLE coursework_deadlines (
+                id INTEGER PRIMARY KEY, student_id TEXT NOT NULL, title TEXT NOT NULL,
+                course TEXT NOT NULL, due_at TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+                submit_url TEXT, completed INTEGER NOT NULL DEFAULT 0, completed_at TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            "INSERT INTO coursework_deadlines VALUES "
+            "(1, 'demo-001', '旧作业', '数据素养', '2099-06-01T12:00:00Z', '', NULL, "
+            "0, NULL, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        )
+        db.execute(
+            """CREATE TABLE assignment_focus (
+                student_id TEXT NOT NULL,
+                coursework_id INTEGER NOT NULL REFERENCES coursework_deadlines(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (student_id, coursework_id)
+            )"""
+        )
+        db.execute(
+            "INSERT INTO assignment_focus VALUES ('demo-001', 1, '2026-01-01T00:00:00Z')"
+        )
+
+    with TestClient(create_app(database)) as migrated:
+        existing = migrated.get(
+            "/api/coursework", params={"student_id": "demo-001"}
+        ).json()["items"]
+        assert [item["title"] for item in existing] == ["旧作业"]
+        assert migrated.get(
+            "/api/assignment-focus", params={"student_id": "demo-001"}
+        ).json()["today_items"][0]["title"] == "旧作业"
+
+        created = migrated.post(
+            "/api/coursework",
+            json=coursework("demo-001", "无截止作业", "数据素养", None),
+        )
+        assert created.status_code == 201
+        unscheduled = created.json()["item"]
+        assert unscheduled["due_at"] is None
+        assert unscheduled["due_group"] == "unscheduled"
+        assert [item["title"] for item in migrated.get(
+            "/api/coursework", params={"student_id": "demo-001"}
+        ).json()["items"]] == ["旧作业", "无截止作业"]
+
+        edited = migrated.patch(
+            f"/api/coursework/{existing[0]['id']}",
+            json=coursework("demo-001", "旧作业", "数据素养", None),
+        )
+        assert edited.json()["item"]["due_at"] is None
+        dated = migrated.get(
+            "/api/coursework",
+            params={"student_id": "demo-001", "due_from": "2099-06-01"},
+        ).json()["items"]
+        assert dated == []
+
+        calendar = migrated.get(
+            "/api/coursework/export", params={"student_id": "demo-001", "include_completed": True}
+        )
+        assert calendar.text.count("BEGIN:VEVENT") == 0
+
+    with sqlite3.connect(database) as db:
+        due_column = next(row for row in db.execute(
+            "PRAGMA table_info(coursework_deadlines)"
+        ) if row[1] == "due_at")
+        assert due_column[3] == 0
+        assert db.execute("SELECT COUNT(*) FROM assignment_focus").fetchone()[0] == 1

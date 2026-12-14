@@ -139,12 +139,12 @@ export interface CourseworkItem {
   student_id: string
   title: string
   course: string
-  due_at: string
+  due_at: string | null
   notes: string | null
   submit_url: string | null
   completed: boolean
   completed_at: string | null
-  due_group: 'today' | 'upcoming' | 'overdue' | 'later' | 'completed'
+  due_group: 'today' | 'upcoming' | 'overdue' | 'later' | 'completed' | 'unscheduled'
   priority: 'low' | 'medium' | 'high'
   steps: CourseworkStep[]
   progress: number
@@ -160,7 +160,7 @@ export interface CourseworkInput {
   student_id: string
   title: string
   course: string
-  due_at: string
+  due_at: string | null
   notes?: string
   submit_url?: string
   priority?: CourseworkItem['priority']
@@ -502,14 +502,14 @@ export async function listAssignmentFocus(
       const item = courseworkById.get(String(entry.id))
       return item ? [{ ...item, focus_added_at: entry.focus_added_at }] : []
     })
-    .sort((a, b) => a.due_at.localeCompare(b.due_at))
+    .sort((a, b) => compareCourseworkDeadlines(a.due_at, b.due_at))
   saveLocalAssignmentFocus(student_id, focus)
   const selectedIds = new Set(focus.map((item) => String(item.id)))
   const lastRecentDeadline = Date.now() + 14 * 24 * 60 * 60 * 1000
-  const recent_items = coursework.filter((item) => !item.completed
+  const recent_items = coursework.filter((item) => !item.completed && item.due_at
     && new Date(item.due_at).getTime() <= lastRecentDeadline
     && !selectedIds.has(String(item.id)))
-    .sort((a, b) => a.due_at.localeCompare(b.due_at))
+    .sort((a, b) => compareCourseworkDeadlines(a.due_at, b.due_at))
   return { recent_items, today_items: focus }
 }
 
@@ -547,6 +547,7 @@ export async function setAssignmentFocusCompletion(
 
 function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {
   if (item.completed) return 'completed'
+  if (!item.due_at) return 'unscheduled'
   const now = new Date()
   const today = new Date()
   today.setHours(0, 0, 0, 0)
@@ -555,10 +556,17 @@ function localDueGroup(item: CourseworkItem): CourseworkItem['due_group'] {
   const weekAfter = new Date(today)
   weekAfter.setDate(weekAfter.getDate() + 8)
   const deadline = new Date(item.due_at)
+  if (Number.isNaN(deadline.getTime())) return 'unscheduled'
   if (deadline <= now) return 'overdue'
   if (deadline < tomorrow) return 'today'
   if (deadline < weekAfter) return 'upcoming'
   return 'later'
+}
+
+function compareCourseworkDeadlines(first: string | null, second: string | null): number {
+  if (!first) return second ? 1 : 0
+  if (!second) return -1
+  return first.localeCompare(second)
 }
 
 function refreshLocalCoursework(student_id: string, items: CourseworkItem[]): CourseworkItem[] {
@@ -596,9 +604,9 @@ export async function listCoursework(
   if (isOffline) {
     const items = refreshLocalCoursework(student_id, localCoursework(student_id))
       .filter((item) => !course || item.course === course)
-      .filter((item) => !due_from || courseworkDateKey(item.due_at, time_zone) >= due_from)
-      .filter((item) => !due_to || courseworkDateKey(item.due_at, time_zone) <= due_to)
-      .sort((a, b) => a.due_at.localeCompare(b.due_at))
+      .filter((item) => !due_from || Boolean(item.due_at && courseworkDateKey(item.due_at, time_zone) >= due_from))
+      .filter((item) => !due_to || Boolean(item.due_at && courseworkDateKey(item.due_at, time_zone) <= due_to))
+      .sort((a, b) => compareCourseworkDeadlines(a.due_at, b.due_at))
     return { items }
   }
   const params = new URLSearchParams({ student_id, time_zone })
