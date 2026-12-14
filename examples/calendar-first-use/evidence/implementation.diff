@@ -1,0 +1,1103 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 29055f6312e77706f17090d519a975254911f013..ee58f4664f69babfaa6ec92734b7bcfa3187ba45 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -71,6 +71,10 @@ jobs:
+         working-directory: .
+         env:
+           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
++      - run: python3 scripts/smoke_calendar_first_use.py
++        working-directory: .
++        env:
++          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+       - run: npm run smoke:exam-itinerary
+       - run: npm run smoke:coursework-deadlines
+       - run: npm run smoke:study-sessions
+diff --git a/README.md b/README.md
+index 47699698894d0b536c89c02f5b1f9268f024e4e8..20008e61f62f782dada9cbdeaeb69a7d1ac5ee1e 100644
+--- a/README.md
++++ b/README.md
+@@ -134,6 +134,49 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
+ 
+ 截止时间按运行 Web H5 的浏览器本地时区解释；事项日程没有独立时区设置。导出前核对设备的日期与时间设置中的时区，并确认目标日历所用时区。带具体时间的事件在 `.ics` 中以 UTC 保存，导入后日历会按其时区显示，因此文件中的 UTC 日期可能与列表日期不同；这是时区换算，不一定是日期错误。没有 `due_at` 的旧式日期截止项会导出为全天事件。导入后请以目标日历中显示的本地时间为准核对。
+ 
++## 首次体验示例作业日历
++
++这条流程从新建的 SQLite 数据库开始，使用没有课表的学号，通过真实 API 生成三条可编辑的示例作业，再创建自己的第一项作业并导出日历文件。数据库会载入项目内置的演示课表，但课表只属于 `demo-001`；本流程使用 `first-use-001`，因此没有预设课程，也没有作业。无课表时可以直接填写个人课程名称，例如“自学课程”。示例作业的课程显示为“示例课程”，截止时间按 Asia/Shanghai 当天计算为第 2、4、7 天的 23:59。样例数据会写入你指定的数据库，适合在新环境中验证前后端连接、作业管理和日历导出。已有的“事项日程”CSV 导入流程请参阅上一节。
++
++### 冷启动
++
++在仓库根目录准备 Python 3.12、Node.js 22、npm 和 Bash。第一个终端安装 API 依赖并启动一个专用数据库：
++
++```bash
++python -m pip install -r server/requirements-dev.txt
++CAMPUS_DB_PATH=.campus-data/calendar-first-use.sqlite3 CAMPUS_CORS_ORIGINS=http://127.0.0.1:5173 python -m uvicorn server.main:app --host 127.0.0.1 --port 8000
++```
++
++第二个终端安装前端依赖并启动 Web H5：
++
++```bash
++cd web-h5
++npm ci
++VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
++```
++
++打开 `http://127.0.0.1:5173`，在学号栏填写 `first-use-001`，进入“我的课表”确认没有排课，再进入“课程作业”确认列表为空。点击“生成示例作业”，页面会载入三条示例截止事项。核对它们分别落在当前日期之后第 2、4、7 天的 23:59。截止时间按浏览器时区显示，Asia/Shanghai 是样例生成时使用的计算时区；三条示例均归在“示例课程”下。
++
++### 新增作业并导出
++
++1. 在“课程作业”页面的表单中，将个人课程填写为 `自学课程`，再填写标题、截止日期和时间，保存作业。刷新列表后应同时看到三条示例和这条自己的作业。
++2. 点击“导出日历 (.ics)”。浏览器会下载 `coursework-deadlines.ics`，文件应包含三条示例和自己的作业。导入手机或桌面日历后，按目标日历显示的本地时间核对日期；带具体时间的 `.ics` 事件以 UTC 保存。
++3. 点击“仅移除示例作业”，确认只删除三条首次体验生成的示例，自己的作业仍保留。停止并重新启动两个服务，再打开页面确认作业仍来自 `.campus-data/calendar-first-use.sqlite3`。
++
++删除该 SQLite 文件并重新启动 API 可恢复空数据库。删除数据库会清除这次体验中保存的所有作业，请先确认其中没有需要保留的记录。
++
++### 自动验收
++
++冒烟脚本会自行启动临时 SQLite、FastAPI 和 Vite，使用新的浏览器上下文验证空列表、生成三条样例、创建真实作业、下载并解析 `.ics`、移除样例以及服务重启后的持久化。先在 `web-h5` 中完成 `npm ci`，并准备与锁定版 Playwright 匹配的 Chromium 缓存。脚本复用已有缓存，不会替你下载浏览器。
++
++在仓库根目录运行：
++
++```bash
++python3 scripts/smoke_calendar_first_use.py
++```
++
++如果 Chromium 缓存不在默认位置，运行前将 `PLAYWRIGHT_BROWSERS_PATH` 设置为已有缓存目录。脚本结束时会打印日志、截图和 `.ics` 文件的临时路径。该流程不使用或修改冷启动步骤中的 SQLite 文件。
++
+ ## 将课表导入手机日历
+ 
+ 在 Web H5 的“我的课表”中核对学期起止日期、时区和课程安排。连接 API 后，可在“个人课表日历导出”中选择上课提醒，点击“导出日历 (.ics)”。如果要导出在浏览器中手动添加或导入的课程，点击“下载本地课表 (.ics)”。
+diff --git a/examples/calendar-first-use/README.md b/examples/calendar-first-use/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb09ad30e9caf6565d8d555bb613fc37237cd3ca
+--- /dev/null
++++ b/examples/calendar-first-use/README.md
+@@ -0,0 +1,25 @@
++# 首次体验示例作业日历
++
++这里记录从无课表、无作业状态开始的首次体验流程。新 SQLite 数据库会载入 `demo-001` 的演示课表；使用 `first-use-001` 可获得没有预设课程的个人课表。按仓库根目录 [README.md](../../README.md) 中的说明启动 API 和 Web H5，并在学号栏填写 `first-use-001`。课程作业表单允许填写自己的课程名称，例如“自学课程”。
++
++在“课程作业”页面点击“生成示例作业”，应用会通过 `POST /api/coursework/demo-samples` 载入三条示例。它们使用“示例课程”，截止日期相对于首次生成当天计算为第 2、4、7 天的 23:59（Asia/Shanghai）。页面的“仅移除示例作业”操作只清理这些示例，不会删除自己创建的作业。也可以用下面的请求检查同一流程，`8000` 替换为实际 API 地址：
++
++```bash
++curl -X POST http://127.0.0.1:8000/api/coursework/demo-samples \
++  -H 'Content-Type: application/json' \
++  -d '{"student_id":"first-use-001"}'
++
++DUE_AT="$(python -c 'from datetime import datetime, timedelta; from zoneinfo import ZoneInfo; due = datetime.now(ZoneInfo("Asia/Shanghai")) + timedelta(days=1); print(due.replace(hour=23, minute=59, second=0, microsecond=0).isoformat())')"
++curl -X POST http://127.0.0.1:8000/api/coursework \
++  -H 'Content-Type: application/json' \
++  -d "{\"student_id\":\"first-use-001\",\"course\":\"自学课程\",\"title\":\"我的第一项作业\",\"due_at\":\"${DUE_AT}\"}"
++
++curl 'http://127.0.0.1:8000/api/coursework?student_id=first-use-001&time_zone=Asia%2FShanghai'
++curl -OJ 'http://127.0.0.1:8000/api/coursework/export?student_id=first-use-001'
++
++curl -X DELETE \
++  'http://127.0.0.1:8000/api/coursework/demo-samples?student_id=first-use-001'
++curl 'http://127.0.0.1:8000/api/coursework?student_id=first-use-001&time_zone=Asia%2FShanghai'
++```
++
++生成请求可重复发送，不会复制示例，也不会恢复已编辑的示例字段。导出返回 `coursework-deadlines.ics`，其中包含三条示例和刚创建的作业。删除请求只删除示例，最后一次列表请求应仍显示“我的第一项作业”。日期和标题由当前 API 的示例逻辑生成，不应把固定值复制到生产数据中。
+diff --git a/scripts/smoke_calendar_first_use.py b/scripts/smoke_calendar_first_use.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0dd3a896d618c700d07ede4c97c366c68fc4be31
+--- /dev/null
++++ b/scripts/smoke_calendar_first_use.py
+@@ -0,0 +1,477 @@
++#!/usr/bin/env python3
++"""真实浏览器验收首次使用课程作业示例及日历导出流程。"""
++
++from __future__ import annotations
++
++import os
++import selectors
++import shutil
++import signal
++import socket
++import subprocess
++import sys
++import tempfile
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++WEB = ROOT / "web-h5"
++
++
++def free_port() -> int:
++    with socket.socket() as listener:
++        listener.bind(("127.0.0.1", 0))
++        return int(listener.getsockname()[1])
++
++
++NODE_SMOKE = r"""
++import assert from 'node:assert/strict'
++import { spawn } from 'node:child_process'
++import { readFile } from 'node:fs/promises'
++import { setTimeout as delay } from 'node:timers/promises'
++import { chromium } from '@playwright/test'
++
++const [apiUrl, webUrl, databasePath, artifactDirectory] = process.argv.slice(1)
++const root = process.env.SMOKE_ROOT
++const webDirectory = process.env.SMOKE_WEB
++const apiPort = new URL(apiUrl).port
++const apiEnvironment = {
++  ...process.env,
++  CAMPUS_DB_PATH: databasePath,
++  CAMPUS_CORS_ORIGINS: new URL(webUrl).origin,
++}
++let api
++let vite
++let browser
++let context
++let page
++const pageErrors = []
++const consoleErrors = []
++const serverErrors = []
++
++function forwardOutput(name, child) {
++  for (const stream of [child.stdout, child.stderr]) {
++    stream.on('data', chunk => {
++      process.stdout.write(`[${name}] ${chunk.toString()}`)
++    })
++  }
++  child.on('error', error => process.stdout.write(`[${name}] process error: ${error.message}\n`))
++}
++
++function startApi() {
++  api = spawn(process.env.SMOKE_PYTHON || 'python3', [
++    '-m', 'uvicorn', 'server.main:app', '--host', '127.0.0.1', '--port', apiPort,
++  ], { cwd: root, env: apiEnvironment, stdio: ['ignore', 'pipe', 'pipe'] })
++  forwardOutput('api', api)
++}
++
++function startVite() {
++  vite = spawn(process.execPath, [
++    'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(webUrl).port, '--strictPort',
++  ], {
++    cwd: webDirectory,
++    env: { ...process.env, VITE_API_BASE_URL: apiUrl },
++    stdio: ['ignore', 'pipe', 'pipe'],
++  })
++  forwardOutput('vite', vite)
++}
++
++async function waitForUrl(url, child, description, timeout = 90_000) {
++  const startedAt = Date.now()
++  while (Date.now() - startedAt < timeout) {
++    if (child.exitCode !== null) {
++      throw new Error(`${description} exited early with code ${child.exitCode}.`)
++    }
++    try {
++      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) })
++      if (response.ok) return
++    } catch {}
++    await delay(250)
++  }
++  throw new Error(`Timed out waiting for ${description} at ${url}.`)
++}
++
++async function stop(child) {
++  if (!child || child.exitCode !== null) return
++  const exited = new Promise(resolveExit => child.once('exit', resolveExit))
++  child.kill('SIGTERM')
++  await Promise.race([exited, delay(5_000)])
++  if (child.exitCode === null) child.kill('SIGKILL')
++}
++
++async function stopServices() {
++  await stop(vite)
++  await stop(api)
++}
++
++async function startServices() {
++  startApi()
++  await waitForUrl(`${apiUrl}/api/health`, api, 'FastAPI', 120_000)
++  startVite()
++  await waitForUrl(webUrl, vite, 'Vite')
++}
++
++async function scheduledCourses() {
++  const response = await fetch(`${apiUrl}/api/tools/query_course_schedule`, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ student_id: 'first-use-001', kind: 'course' }),
++  })
++  assert.equal(response.status, 200, `course schedule should return HTTP 200, received ${response.status}`)
++  const payload = await response.json()
++  assert.ok(Array.isArray(payload.items), 'course schedule tool should return an items array')
++  return payload.items
++}
++
++async function openFreshPage() {
++  context = await browser.newContext({ timezoneId: 'Asia/Shanghai', acceptDownloads: true })
++  page = await context.newPage()
++  page.setDefaultTimeout(30_000)
++  page.setDefaultNavigationTimeout(30_000)
++  page.on('pageerror', error => pageErrors.push(error.message))
++  page.on('console', message => {
++    if (message.type() === 'error') consoleErrors.push(message.text())
++  })
++  page.on('response', response => {
++    if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`)
++  })
++  page.on('dialog', dialog => void dialog.accept())
++  await page.goto(`${webUrl}#student_id=first-use-001`)
++  await page.locator('#home-coursework-list').waitFor({ state: 'visible' })
++}
++
++async function closePageContext() {
++  if (!context) return
++  await context.close()
++  context = undefined
++  page = undefined
++}
++
++async function courseworkFromApi() {
++  const response = await fetch(`${apiUrl}/api/coursework?student_id=first-use-001&time_zone=Asia%2FShanghai`)
++  assert.equal(response.status, 200, `coursework list should return HTTP 200, received ${response.status}`)
++  const payload = await response.json()
++  assert.ok(Array.isArray(payload.items), 'coursework API should return an items array')
++  return payload.items
++}
++
++async function takeScreenshot(name) {
++  const filePath = `${artifactDirectory}/${name}.png`
++  await page.screenshot({ path: filePath, fullPage: true })
++  process.stdout.write(`Screenshot: ${filePath}\n`)
++}
++
++function findButtonByText(expression) {
++  return page.getByRole('button', { name: expression }).first()
++}
++
++function parseCalendar(content) {
++  assert.match(content, /\r\n/, 'calendar should use CRLF iCalendar line endings')
++  const unfolded = content.replace(/\r\n[ \t]/g, '')
++  assert.match(unfolded, /BEGIN:VCALENDAR\r\n/, 'download should contain a VCALENDAR')
++  const events = [...unfolded.matchAll(/BEGIN:VEVENT\r\n(.*?)END:VEVENT/gs)].map(match =>
++    match[1].split('\r\n').filter(Boolean),
++  )
++  return events.map(lines => {
++    const summary = lines.find(line => line.startsWith('SUMMARY:'))?.slice('SUMMARY:'.length) ?? ''
++    const start = lines.find(line => line.startsWith('DTSTART:'))?.slice('DTSTART:'.length) ?? ''
++    const title = summary.replace(/^作业截止：/, '').replace(/\\([\\,;])/g, '$1').replace(/\\n/g, '\n')
++    assert.ok(title, 'calendar event should include a summary')
++    assert.match(start, /^\d{8}T\d{6}Z$/, `calendar event ${title} should have a UTC DTSTART`)
++    return { title, start }
++  })
++}
++
++function toCalendarUtc(value) {
++  return new Date(value).toISOString().replace(/[-:]/g, '').replace('.000Z', 'Z')
++}
++
++async function assertSampleDeadlines(samples) {
++  assert.equal(samples.length, 3, 'first use should create three sample coursework items')
++  const localTimes = samples.map(item => {
++    const parts = new Intl.DateTimeFormat('en-CA', {
++      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
++      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
++    }).formatToParts(new Date(item.due_at))
++    const values = Object.fromEntries(parts.map(part => [part.type, part.value]))
++    assert.equal(values.hour, '23', `${item.title} should be due at 23:59 Asia/Shanghai time`)
++    assert.equal(values.minute, '59', `${item.title} should be due at 23:59 Asia/Shanghai time`)
++    return `${values.year}-${values.month}-${values.day}`
++  })
++  const dayNumbers = [...new Set(localTimes)].map(date => Date.parse(`${date}T00:00:00Z`) / 86_400_000).sort((a, b) => a - b)
++  const todayParts = new Intl.DateTimeFormat('en-CA', {
++    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
++  }).formatToParts(new Date())
++  const todayValues = Object.fromEntries(todayParts.map(part => [part.type, part.value]))
++  const todayNumber = Date.parse(`${todayValues.year}-${todayValues.month}-${todayValues.day}T00:00:00Z`) / 86_400_000
++  const offsets = dayNumbers.map(day => day - todayNumber)
++  assert.deepEqual(offsets, [2, 4, 7], 'sample deadlines should be on +2, +4 and +7 Asia/Shanghai calendar days')
++}
++
++try {
++  await startServices()
++  assert.deepEqual(await scheduledCourses(), [], 'first-use-001 should have no scheduled courses in the fresh database')
++  process.stdout.write('Verified first-use-001 has no scheduled courses in the fresh SQLite database.\n')
++  const browserOptions = { headless: true }
++  if (process.env.SMOKE_CHROMIUM_EXECUTABLE) browserOptions.executablePath = process.env.SMOKE_CHROMIUM_EXECUTABLE
++  browser = await chromium.launch(browserOptions)
++  await openFreshPage()
++
++  const coldState = await courseworkFromApi()
++  assert.deepEqual(coldState, [], 'fresh SQLite should start without coursework')
++  await page.locator('[data-tab="coursework"]').click()
++  await page.locator('#coursework-groups').waitFor({ state: 'visible' })
++  assert.equal(await page.locator('#coursework-app [data-coursework]').count(), 0, 'cold start should show no coursework cards')
++  await takeScreenshot('01-cold-start-empty')
++  process.stdout.write('Stage 1/6 passed: cold-start browser context and SQLite database contain no coursework.\n')
++
++  const loadButton = findButtonByText(/示例/)
++  assert.ok(await loadButton.count(), 'coursework manager should provide a load-samples button')
++  const loadResponsePromise = page.waitForResponse(response =>
++    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/coursework/demo-samples',
++  )
++  await loadButton.click()
++  const loadResponse = await loadResponsePromise
++  assert.ok(loadResponse.ok(), `loading samples should succeed, received HTTP ${loadResponse.status()}`)
++  const samples = await courseworkFromApi()
++  await assertSampleDeadlines(samples)
++  await page.locator('#coursework-app [data-coursework]').first().waitFor({ state: 'visible' })
++  assert.equal(await page.locator('#coursework-app [data-coursework]').count(), 3, 'UI should show all three sample items')
++  assert.equal(await page.locator('#coursework-app [data-coursework] .coursework-sample-badge').count(), 3, 'all sample coursework cards should show the visible sample label')
++  for (const item of samples) {
++    const card = page.locator(`#coursework-app [data-coursework-title="${item.title}"]`)
++    const displayedDeadline = (await card.locator('.coursework-deadline').textContent())?.trim()
++    const expectedDeadline = await page.evaluate(dueAt => new Intl.DateTimeFormat('zh-CN', {
++      year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit',
++    }).format(new Date(dueAt)), item.due_at)
++    assert.equal(displayedDeadline, expectedDeadline, `${item.title} should display its saved deadline in the browser timezone`)
++  }
++  await takeScreenshot('02-samples-loaded')
++  process.stdout.write('Stage 2/6 passed: the UI loaded three visibly labelled sample deadlines at +2, +4 and +7 days, displayed each saved deadline, and set all deadlines to 23:59 Asia/Shanghai time.\n')
++
++  const courseField = page.locator('#coursework-form [name="course"]')
++  assert.equal(await courseField.evaluate(field => field.tagName), 'INPUT', 'a student without scheduled courses should be able to enter a personal course name')
++  const course = '新生自定义课程'
++  const title = 'SMOKE First Use Real Coursework'
++  const dueAt = await page.evaluate(() => {
++    const due = new Date()
++    due.setDate(due.getDate() + 10)
++    due.setHours(20, 15, 0, 0)
++    const pad = number => String(number).padStart(2, '0')
++    return `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T${pad(due.getHours())}:${pad(due.getMinutes())}`
++  })
++  await courseField.fill(course)
++  await page.locator('#coursework-form [name="title"]').fill(title)
++  await page.locator('#coursework-form [name="due_at"]').fill(dueAt)
++  await page.locator('#coursework-form [name="notes"]').fill('真实新增作业，移除示例后仍应保留。')
++  const createResponsePromise = page.waitForResponse(response =>
++    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/coursework',
++  )
++  await page.locator('#coursework-form button[type="submit"]').click()
++  const createResponse = await createResponsePromise
++  assert.equal(createResponse.status(), 201, `real coursework should be created with HTTP 201, received ${createResponse.status()}`)
++  const afterCreate = await courseworkFromApi()
++  assert.equal(afterCreate.length, 4, 'three samples and one real item should be persisted before export')
++  const realItem = afterCreate.find(item => item.title === title)
++  assert.ok(realItem, 'API should contain the newly created real coursework item')
++  assert.equal(realItem.course, course, 'real coursework should use the entered free-text personal course name')
++  await page.locator(`#coursework-app [data-coursework-title="${title}"]`).waitFor({ state: 'visible' })
++  await page.waitForFunction(() => document.querySelectorAll('#coursework-app [data-coursework]').length === 4)
++  await takeScreenshot('03-real-coursework-added')
++  process.stdout.write('Stage 3/6 passed: real coursework was saved through the UI with a free-text personal course name despite an empty schedule.\n')
++
++  const exportButton = page.locator('#coursework-app [data-export-coursework]')
++  const exportResponsePromise = page.waitForResponse(response =>
++    response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/coursework/export',
++  )
++  const downloadPromise = page.waitForEvent('download')
++  await exportButton.click()
++  const [exportResponse, download] = await Promise.all([exportResponsePromise, downloadPromise])
++  assert.ok(exportResponse.ok(), `calendar export API should succeed, received HTTP ${exportResponse.status()}`)
++  assert.equal(download.suggestedFilename(), 'coursework-deadlines.ics', 'UI should download the coursework ICS file')
++  const calendarPath = `${artifactDirectory}/coursework-deadlines.ics`
++  await download.saveAs(calendarPath)
++  const calendar = parseCalendar(await readFile(calendarPath, 'utf8'))
++  assert.equal(calendar.length, 4, 'calendar download should contain all three samples and the real item')
++  const eventsByTitle = new Map(calendar.map(event => [event.title, event.start]))
++  for (const item of afterCreate) {
++    assert.equal(eventsByTitle.get(item.title), toCalendarUtc(item.due_at), `ICS DTSTART for “${item.title}” should match its saved deadline`)
++  }
++  process.stdout.write(`Calendar artifact: ${calendarPath}\n`)
++  process.stdout.write('Stage 4/6 passed: downloaded ICS contains all four items with DTSTART matching each API deadline in UTC.\n')
++
++  const removeButton = findButtonByText(/移除.*示例|删除.*示例|清除.*示例/)
++  assert.ok(await removeButton.count(), 'coursework manager should provide a remove-samples button')
++  const removeResponsePromise = page.waitForResponse(response =>
++    response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/api/coursework/demo-samples',
++  )
++  await removeButton.click()
++  const removeResponse = await removeResponsePromise
++  assert.ok(removeResponse.ok(), `removing samples should succeed, received HTTP ${removeResponse.status()}`)
++  const afterRemoval = await courseworkFromApi()
++  assert.deepEqual(afterRemoval.map(item => item.title), [title], 'removing samples should preserve only the real coursework item')
++  await page.waitForFunction(() => document.querySelectorAll('#coursework-app [data-coursework]').length === 1)
++  assert.equal(await page.locator('#coursework-app [data-coursework][data-coursework-title]').getAttribute('data-coursework-title'), title, 'UI should retain the real coursework item after removing examples')
++  await takeScreenshot('04-samples-removed')
++  process.stdout.write('Stage 5/6 passed: all sample items were removed while the real item remained.\n')
++
++  await closePageContext()
++  await stopServices()
++  await startServices()
++  await openFreshPage()
++  await page.locator('[data-tab="coursework"]').click()
++  await page.locator('#coursework-groups').waitFor({ state: 'visible' })
++  const afterRestart = await courseworkFromApi()
++  assert.deepEqual(afterRestart.map(item => item.title), [title], 'restarted API should retain the real coursework and no sample items')
++  await page.locator(`#coursework-app [data-coursework-title="${title}"]`).waitFor({ state: 'visible' })
++  assert.equal(await page.locator('#coursework-app [data-coursework]').count(), 1, 'fresh browser context after restart should show the persisted real item')
++  await takeScreenshot('05-restart-real-coursework-retained')
++  assert.deepEqual(pageErrors, [], 'student page should not report uncaught browser errors')
++  process.stdout.write(`Browser diagnostics: ${pageErrors.length} uncaught page errors, ${consoleErrors.length} console.error messages, ${serverErrors.length} HTTP responses with status 500 or higher.\n`)
++  assert.deepEqual(consoleErrors, [], 'student page should not report console.error messages')
++  assert.deepEqual(serverErrors, [], 'API and web servers should not return HTTP responses with status 500 or higher')
++  process.stdout.write('Stage 6/6 passed: after API and Vite restart, a fresh browser context still shows the real item and no examples.\n')
++  process.stdout.write('First-use coursework end-to-end smoke passed.\n')
++} catch (error) {
++  process.stderr.write(`${error?.stack ?? error}\n`)
++  process.stderr.write(`Browser diagnostics: ${pageErrors.length} uncaught page errors, ${consoleErrors.length} console.error messages, ${serverErrors.length} HTTP responses with status 500 or higher.\n`)
++  for (const message of consoleErrors) process.stderr.write(`console.error: ${message}\n`)
++  for (const response of serverErrors) process.stderr.write(`HTTP error response: ${response}\n`)
++  process.exitCode = 1
++} finally {
++  if (context) await context.close().catch(() => {})
++  if (browser) await browser.close().catch(() => {})
++  await stopServices()
++}
++"""
++
++
++def main() -> int:
++    if not (WEB / "node_modules" / "@playwright" / "test").is_dir():
++        print("web-h5/@playwright/test is not installed. Install the project dependencies before running this smoke.", file=sys.stderr)
++        return 2
++    if not shutil.which("python3"):
++        print("python3 was not found.", file=sys.stderr)
++        return 2
++    if not shutil.which("node"):
++        print("node was not found.", file=sys.stderr)
++        return 2
++
++    temp_root = os.environ.get("TMPDIR")
++    artifact_directory = Path(tempfile.mkdtemp(prefix="coursework-first-use-smoke-", dir=temp_root))
++    log_path = artifact_directory / "smoke.log"
++    database_path = artifact_directory / "campus.sqlite3"
++    api_port = free_port()
++    web_port = free_port()
++    environment = os.environ.copy()
++    browser_store = Path(environment.get("PLAYWRIGHT_BROWSERS_PATH", "/root/.cache/ms-playwright"))
++    command_environment = {
++        **environment,
++        "SMOKE_ROOT": str(ROOT),
++        "SMOKE_WEB": str(WEB),
++        "SMOKE_PYTHON": sys.executable,
++        "TMPDIR": "/tmp",
++        "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
++    }
++    command = [
++        "node", "--input-type=module", "-e", NODE_SMOKE,
++        f"http://127.0.0.1:{api_port}", f"http://127.0.0.1:{web_port}/",
++        str(database_path), str(artifact_directory),
++    ]
++    print(f"Smoke artifacts: {artifact_directory}")
++    print(f"Combined stdout/stderr log: {log_path}")
++    print("Playwright browser installation is disabled. Reusing the configured browser cache.")
++    if command_environment.get("SMOKE_CHROMIUM_EXECUTABLE"):
++        print(f"Using cached Chromium executable: {command_environment['SMOKE_CHROMIUM_EXECUTABLE']}")
++
++    with log_path.open("wb") as log_file:
++        try:
++            process = subprocess.Popen(
++                command, cwd=WEB, env=command_environment, start_new_session=True,
++                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0,
++            )
++            try:
++                assert process.stdout is not None
++                selector = selectors.DefaultSelector()
++                selector.register(process.stdout, selectors.EVENT_READ)
++                deadline = time.monotonic() + 360
++                timed_out = False
++
++                def forward_output(timeout: float) -> bool:
++                    for key, _ in selector.select(timeout):
++                        chunk = os.read(key.fd, 65_536)
++                        if not chunk:
++                            selector.unregister(key.fileobj)
++                            continue
++                        log_file.write(chunk)
++                        log_file.flush()
++                        sys.stdout.buffer.write(chunk)
++                        sys.stdout.buffer.flush()
++                    return bool(selector.get_map())
++
++                while selector.get_map():
++                    remaining = deadline - time.monotonic()
++                    if remaining <= 0:
++                        timed_out = True
++                        break
++                    forward_output(min(remaining, 0.25))
++                if timed_out:
++                    print("Smoke timed out after 360 seconds. Stopping services started by this run.", file=sys.stderr)
++                    try:
++                        os.killpg(process.pid, signal.SIGTERM)
++                    except ProcessLookupError:
++                        pass
++                    shutdown_deadline = time.monotonic() + 5
++                    while selector.get_map() and time.monotonic() < shutdown_deadline:
++                        forward_output(0.1)
++                    if process.poll() is None:
++                        try:
++                            os.killpg(process.pid, signal.SIGKILL)
++                        except ProcessLookupError:
++                            pass
++                    process.wait()
++                    while selector.get_map():
++                        forward_output(0.1)
++                    return_code = 1
++                else:
++                    return_code = process.wait()
++                selector.close()
++            except BaseException:
++                try:
++                    os.killpg(process.pid, signal.SIGTERM)
++                except ProcessLookupError:
++                    pass
++                try:
++                    process.wait(timeout=5)
++                except subprocess.TimeoutExpired:
++                    try:
++                        os.killpg(process.pid, signal.SIGKILL)
++                    except ProcessLookupError:
++                        pass
++                    process.wait()
++                raise
++        except OSError as error:
++            print(f"Could not start the smoke runner: {error}", file=sys.stderr)
++            return_code = 1
++
++    if return_code:
++        print(f"First-use coursework smoke failed with exit code {return_code}.", file=sys.stderr)
++        print(f"Full log: {log_path}", file=sys.stderr)
++        return return_code
++
++    print("First-use coursework smoke passed.")
++    print(f"Full log: {log_path}")
++    print("Screenshots:")
++    for image_name in (
++        "01-cold-start-empty.png",
++        "02-samples-loaded.png",
++        "03-real-coursework-added.png",
++        "04-samples-removed.png",
++        "05-restart-real-coursework-retained.png",
++    ):
++        print(f"  {artifact_directory / image_name}")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/server/coursework_deadlines.py b/server/coursework_deadlines.py
+index 1d88d38279716a9314908ee363ac509bff5f6d13..98848b70d27cce0cb6af34fe8ae29b2e981f03a4 100644
+--- a/server/coursework_deadlines.py
++++ b/server/coursework_deadlines.py
+@@ -1,9 +1,10 @@
+ """课程作业截止时间的 SQLite 读写。"""
+ 
+ import json
+-from datetime import UTC, datetime
++from datetime import UTC, datetime, time, timedelta
+ from typing import Annotated, Literal
+ from urllib.parse import urlsplit
++from zoneinfo import ZoneInfo
+ 
+ from fastapi import HTTPException
+ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+@@ -86,6 +87,14 @@ class CourseworkCompletion(Request):
+     completed: bool
+ 
+ 
++class CourseworkDemoSamples(Request):
++    student_id: Actor
++
++
++DEMO_SAMPLE_TITLES = ("示例作业 1", "示例作业 2", "示例作业 3")
++DEMO_SAMPLE_OFFSETS = (2, 4, 7)
++
++
+ def list_coursework(
+     db, student_id, course=None, time_zone_name="Asia/Shanghai", due_from=None, due_to=None
+ ):
+@@ -197,9 +206,51 @@ def create_coursework(db, args):
+     return {"item": get_coursework(db, cursor.lastrowid, args.student_id)}
+ 
+ 
++def load_demo_samples(db, student_id):
++    """Create or return the student's stable, editable first-use coursework samples."""
++    time_zone = ZoneInfo("Asia/Shanghai")
++    today = datetime.now(time_zone).date()
++    now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
++    scheduled_course = db.execute(
++        "SELECT title FROM schedule WHERE student_id = ? AND kind = 'course' "
++        "ORDER BY title, id LIMIT 1",
++        (student_id,),
++    ).fetchone()
++    course = scheduled_course["title"] if scheduled_course else "示例课程"
++    for index, (title, day_offset) in enumerate(zip(DEMO_SAMPLE_TITLES, DEMO_SAMPLE_OFFSETS), start=1):
++        due_at = datetime.combine(today + timedelta(days=day_offset), time(23, 59), time_zone)
++        db.execute(
++            "INSERT OR IGNORE INTO coursework_deadlines "
++            "(student_id, title, course, due_at, notes, submit_url, priority, steps, created_at, updated_at, demo_sample_key) "
++            "VALUES (?, ?, ?, ?, '', NULL, 'medium', '[]', ?, ?, ?)",
++            (student_id, title, course, normalize_due_at(due_at), now, now, f"first-use-{index}"),
++        )
++    rows = db.execute(
++        "SELECT * FROM coursework_deadlines WHERE student_id = ? "
++        "AND demo_sample_key IN ('first-use-1', 'first-use-2', 'first-use-3') "
++        "ORDER BY demo_sample_key",
++        (student_id,),
++    ).fetchall()
++    current_time = datetime.now(UTC)
++    return {"items": [_item(row, current_time, time_zone) for row in rows]}
++
++
++def remove_demo_samples(db, student_id):
++    cursor = db.execute(
++        "DELETE FROM coursework_deadlines WHERE student_id = ? "
++        "AND demo_sample_key IN ('first-use-1', 'first-use-2', 'first-use-3')",
++        (student_id,),
++    )
++    return {"deleted": cursor.rowcount}
++
++
+ def update_coursework(db, item_id, args):
+     current = _owned_coursework(db, item_id, args.student_id)
+-    _validate_course(db, args.student_id, args.course)
++    retaining_demo_sample_course = (
++        current["demo_sample_key"] is not None and args.course == current["course"]
++    )
++    if not retaining_demo_sample_course:
++        _validate_course(db, args.student_id, args.course)
+     now = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+     priority = args.priority or current["priority"]
+     steps = json.dumps(
+@@ -248,6 +299,12 @@ def _owned_coursework(db, item_id, student_id):
+ 
+ 
+ def _validate_course(db, student_id, course):
++    has_scheduled_courses = db.execute(
++        "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' LIMIT 1",
++        (student_id,),
++    ).fetchone()
++    if has_scheduled_courses is None:
++        return
+     row = db.execute(
+         "SELECT 1 FROM schedule WHERE student_id = ? AND kind = 'course' AND title = ? LIMIT 1",
+         (student_id, course),
+@@ -270,6 +327,7 @@ def _item(row, now, time_zone):
+         "priority": row["priority"],
+         "steps": steps,
+         "progress": assignment_progress(steps),
++        "demo_sample": bool(row["demo_sample_key"]),
+         "completed_at": row["completed_at"],
+         "created_at": row["created_at"],
+         "updated_at": row["updated_at"],
+diff --git a/server/main.py b/server/main.py
+index 9b4d43f8ac97426defe7cadd67b8cc36ff3d795d..adfd06e274e206adb5d2bded4a1c571c2aa4b1c9 100644
+--- a/server/main.py
++++ b/server/main.py
+@@ -31,7 +31,7 @@ from .course_calendar import (
+     get_snapshot_calendar,
+ )
+ from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
+-from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
++from .coursework_deadlines import CourseworkCompletion, CourseworkDemoSamples, CourseworkWrite
+ from .exam_itinerary import ExamItineraryWrite
+ from .models import (
+     Chat,
+@@ -448,6 +448,18 @@ def create_app(db_path=None, provider=None):
+                 db, student_id, course, time_zone, due_from, due_to
+             )
+ 
++    @application.post("/api/coursework/demo-samples")
++    def coursework_demo_samples(args: CourseworkDemoSamples):
++        with store.connection(write=True) as db:
++            return coursework_deadlines.load_demo_samples(db, args.student_id)
++
++    @application.delete("/api/coursework/demo-samples")
++    def coursework_demo_samples_delete(
++        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
++    ):
++        with store.connection(write=True) as db:
++            return coursework_deadlines.remove_demo_samples(db, student_id)
++
+     @application.get("/api/assignment-focus")
+     def assignment_focus_list(
+         student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+diff --git a/server/store.py b/server/store.py
+index ae6755a5b5b3c81c93d2114c2dd2af59d25719b3..e1ef2b870edfc8844ee4372e1f214a5dcd6615fc 100644
+--- a/server/store.py
++++ b/server/store.py
+@@ -366,6 +366,12 @@ def migrate_coursework_deadlines(db):
+         )
+     if "steps" not in columns:
+         db.execute("ALTER TABLE coursework_deadlines ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
++    if "demo_sample_key" not in columns:
++        db.execute("ALTER TABLE coursework_deadlines ADD COLUMN demo_sample_key TEXT")
++    db.execute(
++        "CREATE UNIQUE INDEX IF NOT EXISTS coursework_student_demo_sample "
++        "ON coursework_deadlines(student_id, demo_sample_key) WHERE demo_sample_key IS NOT NULL"
++    )
+ 
+ 
+ def migrate_lost_items(db):
+diff --git a/server/tests/test_coursework_deadlines.py b/server/tests/test_coursework_deadlines.py
+index fa6d413441285b61e67c5288ed6079adc150990a..ade4ea4170a92f1416bee9ef326b366001c15dba 100644
+--- a/server/tests/test_coursework_deadlines.py
++++ b/server/tests/test_coursework_deadlines.py
+@@ -202,3 +202,91 @@ def test_coursework_calendar_export_filters_course_and_adds_reminders(client):
+         "/api/coursework/export",
+         params={"student_id": "demo-001", "course": "数据素养"},
+     ).text.count("BEGIN:VEVENT") == 1
++
++
++def test_coursework_demo_samples_are_idempotent_editable_persistent_and_selectively_removable(tmp_path):
++    database = tmp_path / "coursework-samples.sqlite3"
++    student_id = "first-use-001"
++    zone = ZoneInfo("Asia/Shanghai")
++    today_before_load = datetime.now(zone).date()
++
++    with TestClient(create_app(database)) as client:
++        seeded_response = client.post("/api/coursework/demo-samples", json={"student_id": student_id})
++        assert seeded_response.status_code == 200
++        samples = seeded_response.json()["items"]
++        assert len(samples) == 3
++
++        deadlines = {
++            item["id"]: datetime.fromisoformat(item["due_at"].replace("Z", "+00:00")).astimezone(zone)
++            for item in samples
++        }
++        offsets = {(deadline.date() - today_before_load).days for deadline in deadlines.values()}
++        today_after_load = datetime.now(zone).date()
++        assert offsets == {2, 4, 7} or {
++            (deadline.date() - today_after_load).days for deadline in deadlines.values()
++        } == {2, 4, 7}
++        assert {deadline.strftime("%H:%M") for deadline in deadlines.values()} == {"23:59"}
++
++        original_ids = {item["id"] for item in samples}
++        sample_to_edit = samples[0]
++        edited_due_at = (datetime.now(zone) + timedelta(days=10)).replace(
++            hour=9, minute=30, second=0, microsecond=0
++        )
++        edited = client.patch(
++            f"/api/coursework/{sample_to_edit['id']}",
++            json=coursework(
++                student_id,
++                "自定义作业标题",
++                sample_to_edit["course"],
++                edited_due_at.isoformat(),
++                notes="保留这条修改",
++            ),
++        )
++        assert edited.status_code == 200
++
++        same_title_sample = next(item for item in samples if item["id"] != sample_to_edit["id"])
++        manual = client.post(
++            "/api/coursework",
++            json=coursework(
++                student_id,
++                same_title_sample["title"],
++                same_title_sample["course"],
++                same_title_sample["due_at"],
++                notes="这是手动添加的同名作业",
++            ),
++        )
++        assert manual.status_code == 201
++        manual_id = manual.json()["item"]["id"]
++
++    with TestClient(create_app(database)) as restarted:
++        repeated_response = restarted.post(
++            "/api/coursework/demo-samples", json={"student_id": student_id}
++        )
++        assert repeated_response.status_code == 200
++        repeated_samples = repeated_response.json()["items"]
++        assert {item["id"] for item in repeated_samples} == original_ids
++        edited_after_restart = next(item for item in repeated_samples if item["id"] == sample_to_edit["id"])
++        assert edited_after_restart["title"] == "自定义作业标题"
++        assert edited_after_restart["notes"] == "保留这条修改"
++        assert edited_after_restart["due_at"] == edited.json()["item"]["due_at"]
++
++        exported = restarted.get("/api/coursework/export", params={"student_id": student_id})
++        assert exported.status_code == 200
++        for item in repeated_samples:
++            event = next(
++                block for block in exported.text.split("BEGIN:VEVENT\r\n")[1:]
++                if f"UID:coursework-{item['id']}@nebula-campus\r\n" in block
++            )
++            due_at = datetime.fromisoformat(item["due_at"].replace("Z", "+00:00"))
++            expected_ics_time = due_at.astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT%H%M%SZ")
++            assert f"DTSTART:{expected_ics_time}\r\n" in event
++
++        removed = restarted.delete(
++            "/api/coursework/demo-samples", params={"student_id": student_id}
++        )
++        assert removed.status_code == 200
++        assert removed.json() == {"deleted": 3}
++        remaining = restarted.get("/api/coursework", params={"student_id": student_id}).json()["items"]
++        assert [item["id"] for item in remaining] == [manual_id]
++        assert remaining[0]["title"] == same_title_sample["title"]
++        assert remaining[0]["notes"] == "这是手动添加的同名作业"
+diff --git a/web-h5/src/api.ts b/web-h5/src/api.ts
+index efee57da1b5dab8951c4851c3b6e3718f3841779..ed031445fdcde09547ab2e63a08cad838893fbc4 100644
+--- a/web-h5/src/api.ts
++++ b/web-h5/src/api.ts
+@@ -148,6 +148,7 @@ export interface CourseworkItem {
+   priority: 'low' | 'medium' | 'high'
+   steps: CourseworkStep[]
+   progress: number
++  demo_sample?: boolean
+ }
+ 
+ export interface CourseworkStep {
+@@ -620,6 +621,61 @@ export async function exportCourseworkCalendar(student_id: string, course = ''):
+   return response.blob()
+ }
+ 
++function demoSampleDueAt(daysFromToday: number): string {
++  const parts = new Intl.DateTimeFormat('en-US', {
++    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
++  }).formatToParts(new Date())
++  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
++  const date = new Date(Date.UTC(
++    Number(values.year), Number(values.month) - 1, Number(values.day) + daysFromToday, 15, 59,
++  ))
++  return date.toISOString()
++}
++
++export async function loadCourseworkDemoSamples(student_id: string): Promise<{ items: CourseworkItem[] }> {
++  if (isOffline) {
++    const existing = localCoursework(student_id)
++    const samples = existing.filter((item) => item.demo_sample)
++    const titles = ['示例作业 1', '示例作业 2', '示例作业 3']
++    const offsets = [2, 4, 7]
++    for (let index = 0; index < titles.length; index += 1) {
++      if (samples.some((item) => item.title === titles[index])) continue
++      samples.push({
++        id: `local-demo-sample-${index + 1}`,
++        student_id,
++        title: titles[index],
++        course: '示例课程',
++        due_at: demoSampleDueAt(offsets[index]),
++        notes: '',
++        submit_url: null,
++        completed: false,
++        completed_at: null,
++        due_group: 'upcoming',
++        priority: 'medium',
++        steps: [],
++        progress: 0,
++        demo_sample: true,
++      })
++    }
++    const updated = refreshLocalCoursework(student_id, [
++      ...existing.filter((item) => !item.demo_sample), ...samples,
++    ])
++    return { items: updated.filter((item) => item.demo_sample) }
++  }
++  return request('/api/coursework/demo-samples', { student_id })
++}
++
++export async function removeCourseworkDemoSamples(student_id: string): Promise<{ deleted: number }> {
++  if (isOffline) {
++    const items = localCoursework(student_id)
++    const samples = items.filter((item) => item.demo_sample)
++    saveLocalCoursework(student_id, items.filter((item) => !item.demo_sample))
++    return { deleted: samples.length }
++  }
++  const params = new URLSearchParams({ student_id })
++  return remove(`/api/coursework/demo-samples?${params}`)
++}
++
+ export async function createCoursework(fields: CourseworkInput): Promise<{ item: CourseworkItem }> {
+   if (isOffline) {
+     const item: CourseworkItem = {
+diff --git a/web-h5/src/coursework_deadlines.ts b/web-h5/src/coursework_deadlines.ts
+index a55f9f26c5cc49ff50df346e018da3495d777831..054bb9ab48cf121001ac6ed727864a43afda520f 100644
+--- a/web-h5/src/coursework_deadlines.ts
++++ b/web-h5/src/coursework_deadlines.ts
+@@ -1,7 +1,7 @@
+ import {
+   addAssignmentFocus, createCoursework, deleteCoursework, exportCourseworkCalendar, removeAssignmentFocus,
+-  isOffline, listAssignmentFocus, listCoursework, setAssignmentFocusCompletion, setCourseworkCompletion,
+-  tool, updateCoursework,
++  isOffline, listAssignmentFocus, listCoursework, loadCourseworkDemoSamples, removeCourseworkDemoSamples,
++  setAssignmentFocusCompletion, setCourseworkCompletion, tool, updateCoursework,
+ } from './api'
+ import type { AssignmentFocus, AssignmentFocusItem, CourseworkInput, CourseworkItem } from './api'
+ import { linkedCourseFiles, linkCourseFiles, listCourseFiles, openCourseFile } from './course_file_store'
+@@ -123,6 +123,7 @@ function itemCard(
+   const completionLabel = item.completed ? '重新打开' : '标记完成'
+   const completedNote = item.completed ? '<small class="coursework-completed-note">仅记录为本人已完成</small>' : ''
+   const priority = `<span class="coursework-priority priority-${item.priority}">${priorityLabels[item.priority] ?? '中优先级'}</span>`
++  const sampleBadge = item.demo_sample ? '<span class="coursework-sample-badge">示例</span>' : ''
+   const progress = courseworkProgressMarkup(item, editable)
+   const notes = item.notes ? `<p class="coursework-notes">${escapeHtml(item.notes)}</p>` : ''
+   const submitLink = submitUrl ? `<a class="coursework-submit-link" data-coursework-link href="${escapeHtml(submitUrl)}" target="_blank" rel="noopener noreferrer">打开提交链接 ↗</a>` : ''
+@@ -148,7 +149,7 @@ function itemCard(
+       <label class="coursework-completion"><input type="checkbox" data-coursework-complete="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} aria-label="${completionLabel}：${escapeHtml(item.title)}"><span data-coursework-title>${escapeHtml(item.title)}</span></label>
+       <span class="coursework-deadline">${escapeHtml(formatCourseworkDeadline(item.due_at))}</span>
+     </div>
+-    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${priority}</span></p>
++    <p class="coursework-course">${escapeHtml(item.course)}${item.due_group === 'overdue' && !item.completed ? ' · 已逾期' : ''}${item.completed ? ' · 已完成' : ''}<span class="coursework-card-meta">${sampleBadge}${priority}</span></p>
+     ${progress}${details}
+     ${completedNote}
+     ${editable ? `<div class="coursework-actions"><button type="button" class="secondary" data-coursework-edit="${escapeHtml(item.id)}">编辑</button><button type="button" class="secondary" data-coursework-delete="${escapeHtml(item.id)}">删除</button></div>` : ''}
+@@ -223,6 +224,7 @@ export function mountCourseworkDeadlines(
+   let requestTimeZone = browserTimeZone()
+   let editingId: number | string | null = null
+   let busy = false
++  let sampleBusy = false
+   let refreshSequence = 0
+   const focusBusy = new Set<string>()
+   const stepBusy = new Set<string>()
+@@ -258,6 +260,7 @@ export function mountCourseworkDeadlines(
+         <div class="coursework-form-actions"><button type="submit" id="coursework-save">添加作业</button><button type="button" class="secondary" id="coursework-cancel-edit" hidden>取消编辑</button></div>
+       </form>
+       <p class="coursework-feedback" data-coursework-feedback role="status" aria-live="polite">${isOffline ? '当前使用浏览器本地保存。' : '作业数据保存在校园助手后端。'}</p>
++      <div class="coursework-sample-actions"><div><strong>首次使用示例</strong><p>生成三条可编辑的近期作业。移除操作只删除这些示例，保留你添加的作业。</p></div><div><button type="button" class="secondary" data-coursework-demo-action="load">生成示例作业</button><button type="button" class="secondary" data-coursework-demo-action="remove">仅移除示例作业</button></div></div>
+       <div class="coursework-toolbar"><label class="coursework-filter">按课程筛选<select id="coursework-course-filter"><option value="">所有课程</option></select></label><label class="coursework-filter">截止日期从<input id="coursework-due-from" type="date" aria-label="截止日期从"></label><label class="coursework-filter">截止日期至<input id="coursework-due-to" type="date" aria-label="截止日期至"></label><button type="button" class="secondary" data-export-coursework>导出日历 (.ics)</button></div>
+       <div id="coursework-groups" class="coursework-board">${groups.map(({ id }) => createGroupMarkup([], id, true, linkedFiles, courseFiles)).join('')}</div>
+     </div>`
+@@ -282,7 +285,10 @@ export function mountCourseworkDeadlines(
+       today_items: focus.today_items.filter((item) => !selected || item.course === selected),
+     }, linkedFiles)
+     const board = homeRoot.querySelector<HTMLElement>('#home-coursework-list')!
+-    board.innerHTML = ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(
++    const firstUsePrompt = items.length === 0
++      ? '<section class="coursework-first-use"><div><strong>还没有课程作业</strong><p>生成三条近期示例，体验截止提醒和日历导出。</p></div><button type="button" class="secondary" data-coursework-demo-action="load">生成示例作业</button></section>'
++      : ''
++    board.innerHTML = firstUsePrompt + ['today', 'upcoming', 'overdue', 'completed'].map((group) => createGroupMarkup(
+       visible, group as DueGroup, false, linkedFiles, courseFiles,
+     )).join('')
+   }
+@@ -291,6 +297,17 @@ export function mountCourseworkDeadlines(
+     const board = managerRoot.querySelector<HTMLElement>('#coursework-groups')!
+     const visible = filtered('coursework-course-filter')
+     board.innerHTML = groups.map(({ id }) => createGroupMarkup(visible, id, true, linkedFiles, courseFiles)).join('')
++    updateSampleControls()
++  }
++
++  const updateSampleControls = () => {
++    const sampleCount = items.filter((item) => item.demo_sample).length
++    for (const root of [homeRoot, managerRoot]) {
++      root.querySelectorAll<HTMLButtonElement>('[data-coursework-demo-action]').forEach((button) => {
++        const removing = button.dataset.courseworkDemoAction === 'remove'
++        button.disabled = sampleBusy || (removing && sampleCount === 0)
++      })
++    }
+   }
+ 
+   const populateCourses = () => {
+@@ -302,15 +319,32 @@ export function mountCourseworkDeadlines(
+       for (const course of courses) select.add(new Option(course, course))
+       if (courses.includes(selected)) select.value = selected
+     }
+-    const courseSelect = managerRoot.querySelector<HTMLSelectElement>('#coursework-course-select')!
+-    const selected = courseSelect.value
+-    courseSelect.replaceChildren(new Option('选择个人课程', ''))
+-    for (const course of courses) courseSelect.add(new Option(course, course))
+-    if (courses.includes(selected)) courseSelect.value = selected
+-    courseSelect.disabled = courses.length === 0
++    let courseField = managerRoot.querySelector<HTMLInputElement | HTMLSelectElement>('#coursework-course-select')!
++    if (courses.length === 0 && courseField instanceof HTMLSelectElement) {
++      const input = document.createElement('input')
++      input.id = 'coursework-course-select'
++      input.name = 'course'
++      input.required = true
++      input.placeholder = '例如：自学课程'
++      courseField.replaceWith(input)
++      courseField = input
++    } else if (courses.length > 0 && courseField instanceof HTMLInputElement) {
++      const select = document.createElement('select')
++      select.id = 'coursework-course-select'
++      select.name = 'course'
++      select.required = true
++      courseField.replaceWith(select)
++      courseField = select
++    }
++    if (courseField instanceof HTMLSelectElement) {
++      const selected = courseField.value
++      courseField.replaceChildren(new Option('选择个人课程', ''))
++      for (const course of courses) courseField.add(new Option(course, course))
++      if (courses.includes(selected)) courseField.value = selected
++    }
+     const form = managerRoot.querySelector<HTMLFormElement>('#coursework-form')!
+     const save = form.querySelector<HTMLButtonElement>('#coursework-save')!
+-    save.disabled = courses.length === 0
++    save.disabled = false
+   }
+ 
+   const loadCourses = async (studentId: string): Promise<string[]> => {
+@@ -370,6 +404,36 @@ export function mountCourseworkDeadlines(
+     populateCourses()
+     renderHome()
+     renderManager()
++    updateSampleControls()
++  }
++
++  const manageDemoSamples = async (action: 'load' | 'remove') => {
++    if (sampleBusy || (action === 'remove' && !items.some((item) => item.demo_sample))) return
++    sampleBusy = true
++    updateSampleControls()
++    const currentOwner = student()
++    try {
++      if (action === 'load') {
++        await loadCourseworkDemoSamples(currentOwner)
++        if (student() !== currentOwner) return
++        feedback(managerRoot, '三条示例作业已准备好，可编辑或导出到日历。')
++        feedback(homeRoot, '三条示例作业已准备好，可编辑或导出到日历。')
++      } else {
++        const result = await removeCourseworkDemoSamples(currentOwner)
++        if (student() !== currentOwner) return
++        const message = `已移除 ${result.deleted} 条示例作业，其他作业已保留。`
++        feedback(managerRoot, message)
++        feedback(homeRoot, message)
++      }
++      await refresh()
++    } catch (error) {
++      const message = error instanceof Error ? error.message : '示例作业操作失败。'
++      feedback(managerRoot, message, true)
++      feedback(homeRoot, message, true)
++    } finally {
++      sampleBusy = false
++      updateSampleControls()
++    }
+   }
+ 
+   const form = managerRoot.querySelector<HTMLFormElement>('#coursework-form')!
+@@ -385,7 +449,7 @@ export function mountCourseworkDeadlines(
+ 
+   const edit = (item: CourseworkItem) => {
+     editingId = item.id
+-    ;(form.elements.namedItem('course') as HTMLSelectElement).value = item.course
++    ;(form.elements.namedItem('course') as HTMLInputElement | HTMLSelectElement).value = item.course
+     ;(form.elements.namedItem('title') as HTMLInputElement).value = item.title
+     ;(form.elements.namedItem('due_at') as HTMLInputElement).value = localDateTime(item.due_at)
+     ;(form.elements.namedItem('notes') as HTMLTextAreaElement).value = item.notes ?? ''
+@@ -478,7 +542,7 @@ export function mountCourseworkDeadlines(
+       feedback(managerRoot, error instanceof Error ? error.message : '作业无法保存。', true)
+     } finally {
+       busy = false
+-      button.disabled = courses.length === 0
++      button.disabled = false
+     }
+   })
+ 
+@@ -560,6 +624,11 @@ export function mountCourseworkDeadlines(
+   homeRoot.addEventListener('click', (event) => {
+     const target = event.target as HTMLElement
+     if (target.closest('[data-open-coursework]')) openManager()
++    const demoButton = target.closest<HTMLButtonElement>('[data-coursework-demo-action]')
++    if (demoButton) {
++      void manageDemoSamples(demoButton.dataset.courseworkDemoAction as 'load' | 'remove')
++      return
++    }
+     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
+     if (openFileButton) {
+       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
+@@ -598,6 +667,11 @@ export function mountCourseworkDeadlines(
+ 
+   managerRoot.addEventListener('click', async (event) => {
+     const target = event.target as HTMLElement
++    const demoButton = target.closest<HTMLButtonElement>('[data-coursework-demo-action]')
++    if (demoButton) {
++      void manageDemoSamples(demoButton.dataset.courseworkDemoAction as 'load' | 'remove')
++      return
++    }
+     const openFileButton = target.closest<HTMLButtonElement>('[data-course-file-open]')
+     if (openFileButton) {
+       const file = courseFiles.find((candidate) => candidate.id === openFileButton.dataset.courseFileOpen)
