@@ -15,6 +15,7 @@ import { mountCourseFiles } from './course_files'
 import { mountCourseNotes } from './course_notes'
 import { mountStudySessions } from './study_sessions'
 import { mountGradePlanner } from './grade_planner_ui'
+import { mountCampusEvents } from './campus_events'
 import {
   assignmentOverdue, exportDeadlinesCalendar, filterAssignments, newAssignmentId, newAssignmentStepId,
   parseAssignmentCsv, validDate, validDateTime,
@@ -43,6 +44,7 @@ const tabs = [
   ['classrooms', '空教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['study-groups', '学习小组', '◎'],
+  ['campus-events', '校园活动', '✦'],
   ['lost', '失物广场', '⌕'],
   ['textbooks', '二手教材', '📚'],
 ]
@@ -388,6 +390,9 @@ app.innerHTML = `
         <button>发布自习小组</button>
       </form>
     </section>
+    <section class="panel" id="campus-events" hidden>
+      <div id="campus-events-app"></div>
+    </section>
     <section class="panel" id="lost" hidden>
       <h2>失物广场</h2>
       <div id="lost-app"></div>
@@ -466,6 +471,7 @@ const examReview = mountExamStudyPlanner(
   find('exam-review-app'), find('today-review-list'), student, examItinerary.setReviewPlans,
 )
 const lostFound = mountLostFound(find('lost-app'), student)
+const campusEvents = mountCampusEvents(find('campus-events-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
     const input = String(value).trim()
@@ -1266,7 +1272,8 @@ async function show(section: string, course?: string) {
   else if (section === 'course-notes') url.searchParams.set('route', 'course-notes')
   else if (section === 'grade-planner') url.searchParams.set('route', 'grade-planner')
   else if (section === 'exam-itinerary') url.searchParams.set('route', 'exam-itinerary')
-  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary', 'grade-planner'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
+  else if (section === 'campus-events') url.searchParams.set('route', 'campus-events')
+  else if (['lost-found', 'class-timetable', 'coursework', 'course-files', 'course-notes', 'exam-itinerary', 'grade-planner', 'campus-events'].includes(url.searchParams.get('route') ?? '')) url.searchParams.delete('route')
   if (section === 'grade-planner' && course?.trim()) url.searchParams.set('course', course.trim())
   else url.searchParams.delete('course')
   history.replaceState(null, '', url)
@@ -1282,6 +1289,7 @@ async function show(section: string, course?: string) {
   if (section === 'course-notes') await courseNotes.refresh(course)
   if (section === 'chat' || section === 'exam-itinerary') await examItinerary.refresh()
   if (section === 'study-groups') await studyGroups()
+  if (section === 'campus-events') await campusEvents.refresh()
   if (section === 'chat' || section === 'exam-review' || section === 'exam-itinerary') await examReview.refresh()
   if (section === 'exam-review') {
     if (course) {
@@ -1349,6 +1357,7 @@ void show(
         : initialRoute === 'course-files' ? 'course-files'
         : initialRoute === 'course-notes' ? 'course-notes'
         : initialRoute === 'exam-itinerary' ? 'exam-itinerary'
+          : initialRoute === 'campus-events' ? 'campus-events'
           : 'chat',
   initialRoute === 'grade-planner' ? initialParams.get('course') ?? undefined : undefined,
 )

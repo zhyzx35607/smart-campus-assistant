@@ -1,0 +1,22 @@
+.campus-events { display: grid; gap: .85rem; }
+.campus-events-heading, .campus-event-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.campus-events-heading h2, .campus-events-heading p { margin: 0; }
+.campus-events-heading p { margin-top: .2rem; color: var(--muted); font-size: .9rem; }
+.campus-events-filter { display: flex; align-items: end; flex-wrap: wrap; gap: .7rem; padding: .8rem; border: 1px solid var(--border); border-radius: .75rem; background: #f8faff; }
+.campus-events-filter label { display: grid; gap: .2rem; color: var(--muted); font-size: .82rem; }
+.campus-events-filter input { min-width: 10rem; }
+.campus-events-filter button { min-height: 2.5rem; }
+.campus-events-feedback { min-height: 1.25rem; margin: 0; color: #266b4e; font-size: .86rem; }
+.campus-events-feedback.error { color: #a52c2c; }
+.campus-events-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .7rem; }
+.campus-event-card { min-width: 0; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: #fff; }
+.campus-event-card-heading h3 { margin: 0; overflow-wrap: anywhere; font-size: 1.05rem; }
+.campus-event-card-heading p { margin: .25rem 0 0; color: #465875; font-size: .84rem; }
+.campus-event-favorite { flex: 0 0 auto; min-height: 2.2rem; padding: .2rem .55rem; }
+.campus-event-description, .campus-event-location, .campus-event-registration { margin: .55rem 0 0; color: #34425c; font-size: .9rem; white-space: pre-line; overflow-wrap: anywhere; }
+.campus-event-location strong, .campus-event-registration strong { color: #253653; }
+.campus-events-empty { grid-column: 1 / -1; margin: .2rem 0; color: var(--muted); }
+@media (max-width: 520px) {
+  .campus-events-heading { align-items: flex-start; }
+  .campus-event-card-heading { flex-direction: column; }
+}

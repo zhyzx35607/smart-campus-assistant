@@ -82,6 +82,107 @@ export interface StudySession {
   status: 'open' | 'full'
 }
 
+export interface CampusEvent {
+  id: number
+  title: string
+  description: string
+  date: string
+  start_time: string
+  end_time: string
+  location: string
+  registration_info: string | null
+  is_favorite: boolean
+}
+
+const campusEventFavoritesKey = (student_id: string) =>
+  `nebula-campus-event-favorites-v1:${encodeURIComponent(student_id)}`
+
+function localCampusEventFavorites(student_id: string): string[] {
+  try {
+    const favorites = localStorage.getItem(campusEventFavoritesKey(student_id))
+    if (favorites) return JSON.parse(favorites) as string[]
+  } catch {
+    // Keep event favorites usable in memory when browser storage is unavailable.
+  }
+  return []
+}
+
+function saveLocalCampusEventFavorites(student_id: string, favorites: string[]): void {
+  try {
+    localStorage.setItem(campusEventFavoritesKey(student_id), JSON.stringify(favorites))
+  } catch {
+    // The current browser session still holds the updated favorites.
+  }
+}
+
+function localCampusEventDate(daysAhead: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + daysAhead)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function localCampusEvents(student_id: string): CampusEvent[] {
+  const favorites = new Set(localCampusEventFavorites(student_id))
+  return [
+    {
+      id: 1, title: '星图社团体验市集', description: '认识校园社团，体验手作、桌游与公益活动。',
+      date: localCampusEventDate(1), start_time: '16:00', end_time: '19:00', location: '星图广场',
+      registration_info: '无需报名，现场参与。',
+    },
+    {
+      id: 2, title: '校园夜空观测会', description: '跟随天文社认识当晚星座，并体验望远镜观测。',
+      date: localCampusEventDate(3), start_time: '19:00', end_time: '21:00', location: '星轨天文台',
+      registration_info: '请通过校园活动中心提前报名。',
+    },
+    {
+      id: 3, title: '旧物创意工作坊', description: '带一件闲置小物，和同学一起改造再利用。',
+      date: localCampusEventDate(6), start_time: '14:00', end_time: '16:00', location: '晨光教学楼 204',
+      registration_info: null,
+    },
+  ].map((event) => ({ ...event, is_favorite: favorites.has(String(event.id)) }))
+}
+
+export async function listCampusEvents(
+  student_id: string, from_date?: string, to_date?: string,
+): Promise<{ items: CampusEvent[] }> {
+  if (isOffline) {
+    const items = localCampusEvents(student_id).filter((event) =>
+      (!from_date || event.date >= from_date) && (!to_date || event.date <= to_date),
+    )
+    return { items }
+  }
+  const params = new URLSearchParams({ student_id })
+  if (from_date) params.set('from_date', from_date)
+  if (to_date) params.set('to_date', to_date)
+  return read(`/api/campus-events?${params}`)
+}
+
+export async function favoriteCampusEvent(event_id: number, student_id: string): Promise<{ item: CampusEvent }> {
+  if (!isOffline) return request(`/api/campus-events/${event_id}/favorite`, { student_id })
+  const item = localCampusEvents(student_id).find((event) => event.id === event_id)
+  if (!item) throw Error('没有找到这个校园活动。')
+  const favorites = new Set(localCampusEventFavorites(student_id))
+  favorites.add(String(event_id))
+  saveLocalCampusEventFavorites(student_id, [...favorites])
+  return { item: { ...item, is_favorite: true } }
+}
+
+export async function unfavoriteCampusEvent(event_id: number, student_id: string): Promise<{ item: CampusEvent }> {
+  if (!isOffline) {
+    const params = new URLSearchParams({ student_id })
+    return remove(`/api/campus-events/${event_id}/favorite?${params}`)
+  }
+  const item = localCampusEvents(student_id).find((event) => event.id === event_id)
+  if (!item) throw Error('没有找到这个校园活动。')
+  const favorites = new Set(localCampusEventFavorites(student_id))
+  favorites.delete(String(event_id))
+  saveLocalCampusEventFavorites(student_id, [...favorites])
+  return { item: { ...item, is_favorite: false } }
+}
+
 export interface ExamStudyTask {
   id: number
   instructor_id: string
