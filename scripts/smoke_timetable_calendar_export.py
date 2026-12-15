@@ -7,10 +7,16 @@ import argparse
 import json
 import os
 import socket
+import sqlite3
 import subprocess
+import sys
 import tempfile
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from icalendar import Calendar
 
@@ -81,6 +87,41 @@ def available_port() -> int:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return listener.getsockname()[1]
+
+
+def request_json(base_url: str, path: str, *, method: str = "GET", payload=None):
+    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = Request(
+        f"{base_url}{path}",
+        data=body,
+        method=method,
+        headers={"Content-Type": "application/json"} if body is not None else {},
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status, json.load(response)
+    except HTTPError as error:
+        raw = error.read().decode("utf-8")
+        try:
+            detail = json.loads(raw)
+        except json.JSONDecodeError:
+            detail = raw
+        return error.code, detail
+
+
+def wait_for_api(process: subprocess.Popen, base_url: str, log_path: Path) -> None:
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"FastAPI 服务提前退出：\n{log_path.read_text(encoding='utf-8')}")
+        try:
+            status, payload = request_json(base_url, "/api/health")
+            if status == 200 and payload.get("status") == "ok":
+                return
+        except (OSError, URLError, TimeoutError, json.JSONDecodeError):
+            pass
+        time.sleep(0.2)
+    raise RuntimeError(f"等待 FastAPI 服务超时：\n{log_path.read_text(encoding='utf-8')}")
 
 
 def event_start(event) -> datetime:
