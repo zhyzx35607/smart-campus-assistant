@@ -26,6 +26,9 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${webPort}`,
     browserName: 'chromium',
     headless: true,
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : {},
     timezoneId,
     acceptDownloads: true,
   },

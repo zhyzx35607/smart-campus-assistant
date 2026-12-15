@@ -92,6 +92,7 @@ export interface CampusEvent {
   location: string
   registration_info: string | null
   is_favorite: boolean
+  time_undetermined?: boolean
 }
 
 const campusEventFavoritesKey = (student_id: string) =>
@@ -181,6 +182,27 @@ export async function unfavoriteCampusEvent(event_id: number, student_id: string
   favorites.delete(String(event_id))
   saveLocalCampusEventFavorites(student_id, [...favorites])
   return { item: { ...item, is_favorite: false } }
+}
+
+export async function exportCampusEventFavorites(
+  event_ids: number[], student_id: string,
+): Promise<{ calendar: Blob; count: number }> {
+  if (isOffline) throw Error('连接校园服务后才能下载校园活动日历。')
+
+  const params = new URLSearchParams({ student_id, time_zone: 'Asia/Shanghai' })
+  event_ids.forEach((event_id) => params.append('event_ids', String(event_id)))
+  const response = await fetch(`${baseUrl}/api/campus-events/favorites/export?${params}`)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历导出失败（${response.status}）。`)
+  }
+
+  const countText = response.headers.get('X-Exported-Count')
+  const count = countText === null ? Number.NaN : Number(countText)
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw Error('无法确认本次日历文件中的活动数量，请稍后重试。')
+  }
+  return { calendar: await response.blob(), count }
 }
 
 export interface ExamStudyTask {

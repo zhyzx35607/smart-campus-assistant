@@ -35,6 +35,11 @@ class CalendarEvent:
     end: str
     course: str
     room: str = ""
+    uid: str | None = None
+    description: str = ""
+    url: str = ""
+    all_day: bool = False
+    end_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -157,12 +162,14 @@ def _date(value: date | str, label: str) -> date:
         raise ValueError(f"{label} must use YYYY-MM-DD.") from error
 
 
-def _validate_meeting(meeting: ClassMeeting) -> None:
+def _validate_meeting(meeting: ClassMeeting, allow_overnight: bool = False) -> None:
     if not meeting.course.strip():
         raise ValueError("course is required.")
     if not 1 <= meeting.weekday <= 7:
         raise ValueError("weekday must be 1 to 7, with Monday as 1.")
-    if not _TIME.fullmatch(meeting.start) or not _TIME.fullmatch(meeting.end) or meeting.start >= meeting.end:
+    if not _TIME.fullmatch(meeting.start) or not _TIME.fullmatch(meeting.end):
+        raise ValueError("start and end must be valid 24-hour HH:MM times, with end later.")
+    if meeting.start == meeting.end or (meeting.start > meeting.end and not allow_overnight):
         raise ValueError("start and end must be valid 24-hour HH:MM times, with end later.")
     if meeting.week_parity not in {None, "odd", "even"}:
         raise ValueError("week_parity must be odd or even.")
@@ -216,7 +223,8 @@ def find_overlaps(events: Iterable[CalendarEvent]) -> list[Overlap]:
 
 
 def _escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("\r\n", "\\n").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
+    normalized = value.replace("\\", "\\\\").replace("\r\n", "\n").replace("\r", "\n")
+    return normalized.replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
 
 
 def _fold(line: str) -> list[str]:
@@ -286,6 +294,7 @@ def build_ics(
     zone = ZoneInfo(time_zone)
     items = list(events)
     years = [event.date.year for event in items]
+    years.extend(event.end_date.year for event in items if event.end_date is not None)
     year_start, year_end = (min(years), max(years)) if years else (datetime.now().year, datetime.now().year)
     changes = _transitions(zone, year_start - 1, year_end + 1)
     now = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -313,20 +322,33 @@ def build_ics(
         ])
     lines.append("END:VTIMEZONE")
     for event in items:
-        meeting = ClassMeeting(event.course, event.date.isoweekday(), event.start, event.end, event.room)
-        _validate_meeting(meeting)
-        start = datetime.combine(event.date, time.fromisoformat(event.start), tzinfo=zone)
-        end = datetime.combine(event.date, time.fromisoformat(event.end), tzinfo=zone)
+        if event.all_day:
+            start_line = f"DTSTART;VALUE=DATE:{event.date:%Y%m%d}"
+            end_line = f"DTEND;VALUE=DATE:{event.date + timedelta(days=1):%Y%m%d}"
+        else:
+            meeting = ClassMeeting(event.course, event.date.isoweekday(), event.start, event.end, event.room)
+            end_date = event.end_date or event.date
+            if end_date < event.date:
+                raise ValueError("end_date must be on or after date.")
+            _validate_meeting(meeting, allow_overnight=end_date > event.date)
+            start = datetime.combine(event.date, time.fromisoformat(event.start), tzinfo=zone)
+            end = datetime.combine(end_date, time.fromisoformat(event.end), tzinfo=zone)
+            start_line = f"DTSTART;TZID={time_zone}:{start.strftime('%Y%m%dT%H%M%S')}"
+            end_line = f"DTEND;TZID={time_zone}:{end.strftime('%Y%m%dT%H%M%S')}"
         key = f"{event.date.isoformat()}\0{event.start}\0{event.end}\0{event.course}\0{event.room}"
-        uid = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        uid = event.uid or f"{hashlib.sha256(key.encode('utf-8')).hexdigest()}@smart-campus-assistant"
         lines.extend([
-            "BEGIN:VEVENT", f"UID:{uid}@smart-campus-assistant", f"DTSTAMP:{now}",
-            f"DTSTART;TZID={time_zone}:{start.strftime('%Y%m%dT%H%M%S')}",
-            f"DTEND;TZID={time_zone}:{end.strftime('%Y%m%dT%H%M%S')}",
+            "BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{now}",
+            start_line,
+            end_line,
             f"SUMMARY:{_escape(event.course)}",
         ])
         if event.room:
             lines.append(f"LOCATION:{_escape(event.room)}")
+        if event.description:
+            lines.append(f"DESCRIPTION:{_escape(event.description)}")
+        if event.url:
+            lines.append(f"URL:{event.url}")
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(line for item in lines for line in _fold(item)) + "\r\n"

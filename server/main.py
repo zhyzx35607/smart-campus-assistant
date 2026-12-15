@@ -93,6 +93,7 @@ def create_app(db_path=None, provider=None):
     application.add_middleware(
         CORSMiddleware, allow_origins=[value.strip() for value in origins.split(",") if value.strip()],
         allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"],
+        expose_headers=["X-Exported-Count"],
     )
 
     @application.exception_handler(ToolError)
@@ -121,6 +122,25 @@ def create_app(db_path=None, provider=None):
             raise HTTPException(422, detail=exc.errors(include_context=False, include_input=False)) from exc
         with store.connection() as db:
             return campus_events.list_events(db, args)
+
+    @application.get("/api/campus-events/favorites/export")
+    def campus_event_favorites_export(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        time_zone: str = Query(default="Asia/Shanghai", min_length=1, max_length=100),
+        event_ids: Annotated[list[int] | None, Query()] = None,
+    ):
+        with store.connection() as db:
+            content, exported_count = campus_events.export_favorites_ics(
+                db, student_id, time_zone, event_ids
+            )
+        return Response(
+            content=content,
+            media_type="text/calendar; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="campus-event-favorites.ics"',
+                "X-Exported-Count": str(exported_count),
+            },
+        )
 
     @application.post("/api/campus-events/{event_id}/favorite")
     def campus_event_favorite(event_id: int, args: CampusEventFavorite):

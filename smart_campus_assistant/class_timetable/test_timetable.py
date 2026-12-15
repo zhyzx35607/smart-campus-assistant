@@ -70,6 +70,27 @@ class TimetableTests(unittest.TestCase):
         self.assertIn("TZOFFSETTO:-0400", ics)
         self.assertIn("LOCATION:West Hall", ics)
 
+    def test_ics_supports_overnight_events_and_end_date_timezone_year(self):
+        event = CalendarEvent(
+            date(2026, 12, 31), "23:30", "01:00", "New Year's Eve", end_date=date(2027, 1, 1)
+        )
+        ics = build_ics([event], "America/New_York")
+        self.assertIn("DTSTART;TZID=America/New_York:20261231T233000", ics)
+        self.assertIn("DTEND;TZID=America/New_York:20270101T010000", ics)
+
+    def test_ics_normalizes_crlf_bare_cr_and_lf_in_text(self):
+        event = CalendarEvent(
+            date(2026, 9, 7),
+            "09:00",
+            "10:00",
+            "Seminar",
+            description="CRLF line\r\nBare CR line\rBare LF line\n",
+        )
+
+        ics = build_ics([event], "Asia/Shanghai")
+
+        self.assertIn(r"DESCRIPTION:CRLF line\nBare CR line\nBare LF line\n", ics)
+
     def test_overlap_detects_intersections_but_not_adjacent_classes(self):
         day = date(2026, 9, 7)
         events = [
