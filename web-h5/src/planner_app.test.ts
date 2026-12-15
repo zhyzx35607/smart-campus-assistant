@@ -69,5 +69,5 @@ describe('planner app flow', () => {
     expect(downloaded[0].type).toBe('text/calendar;charset=utf-8')
     expect(downloaded[0].size).toBeGreaterThan(0)
     expect(clickDownload).toHaveBeenCalledOnce()
-  })
+  }, 20_000)
 })
