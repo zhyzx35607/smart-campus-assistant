@@ -257,6 +257,22 @@ class LostFoundSearch(Request):
         return self
 
 
+class CampusEventSearch(Request):
+    student_id: Actor
+    from_date: Date | None = None
+    to_date: Date | None = None
+
+    @model_validator(mode="after")
+    def date_range(self):
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("开始日期不能晚于结束日期。")
+        return self
+
+
+class CampusEventFavorite(Request):
+    student_id: Actor
+
+
 class LostFoundCreate(Request):
     student_id: Actor
     kind: Literal["lost", "found"]

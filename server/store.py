@@ -242,6 +242,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_booked_office_hour_appointment
     ON office_hour_appointments(slot_id) WHERE status = 'booked';
 CREATE INDEX IF NOT EXISTS office_hour_appointment_student
     ON office_hour_appointments(student_id, status, slot_id);
+CREATE TABLE IF NOT EXISTS campus_events (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    date TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    location TEXT NOT NULL,
+    registration_info TEXT
+);
+CREATE INDEX IF NOT EXISTS campus_event_date
+    ON campus_events(date, start_time, id);
+CREATE TABLE IF NOT EXISTS campus_event_favorites (
+    student_id TEXT NOT NULL,
+    event_id INTEGER NOT NULL REFERENCES campus_events(id) ON DELETE CASCADE,
+    PRIMARY KEY (student_id, event_id)
+);
 """
 
 CLASSROOMS = (
@@ -278,6 +295,31 @@ COURSE_ADJUSTMENTS = (
 )
 
 
+def seed_campus_events(db):
+    if db.execute("SELECT 1 FROM campus_events LIMIT 1").fetchone():
+        return
+    initialized_on = datetime.now(UTC).date()
+    samples = (
+        (1, "星图社团体验市集", "认识校园社团，体验手作、桌游与公益活动。", 1,
+         "16:00", "19:00", "星图广场", "无需报名，现场参与。"),
+        (2, "校园夜空观测会", "跟随天文社认识当晚星座，并体验望远镜观测。", 3,
+         "19:00", "21:00", "星轨天文台", "请通过校园活动中心提前报名。"),
+        (3, "旧物创意工作坊", "带一件闲置小物，和同学一起改造再利用。", 6,
+         "14:00", "16:00", "晨光教学楼 204", None),
+    )
+    db.executemany(
+        """INSERT INTO campus_events
+           (id, title, description, date, start_time, end_time, location, registration_info)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            (event_id, title, description, (initialized_on + timedelta(days=offset)).isoformat(),
+             start_time, end_time, location, registration_info)
+            for event_id, title, description, offset, start_time, end_time, location, registration_info
+            in samples
+        ),
+    )
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -304,6 +346,7 @@ class Store:
             migrate_lost_items(db)
             migrate_classrooms(db)
             migrate_coursework_deadlines(db)
+            seed_campus_events(db)
             db.executemany(
                 """INSERT OR IGNORE INTO classrooms
                    (id,building,name,capacity,campus,room_type) VALUES (?,?,?,?,?,?)""",

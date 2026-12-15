@@ -16,6 +16,7 @@ from smart_campus_assistant.exam_schedule import filter_by_date
 
 from . import (
     assignment_focus,
+    campus_events,
     coursework_deadlines,
     exam_itinerary,
     exam_study_plans,
@@ -34,6 +35,8 @@ from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
 from .models import (
+    CampusEventFavorite,
+    CampusEventSearch,
     Chat,
     Comment,
     CourseCalendarExport,
@@ -101,6 +104,36 @@ def create_app(db_path=None, provider=None):
         with store.connection() as db:
             db.execute("SELECT COUNT(*) FROM policies").fetchone()
         return {"status": "ok"}
+
+    @application.get("/api/campus-events")
+    def campus_event_list(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ):
+        try:
+            args = CampusEventSearch.model_validate({
+                "student_id": student_id,
+                "from_date": from_date,
+                "to_date": to_date,
+            })
+        except ValidationError as exc:
+            raise HTTPException(422, detail=exc.errors(include_context=False, include_input=False)) from exc
+        with store.connection() as db:
+            return campus_events.list_events(db, args)
+
+    @application.post("/api/campus-events/{event_id}/favorite")
+    def campus_event_favorite(event_id: int, args: CampusEventFavorite):
+        with store.connection(write=True) as db:
+            return campus_events.add_favorite(db, event_id, args.student_id)
+
+    @application.delete("/api/campus-events/{event_id}/favorite")
+    def campus_event_unfavorite(
+        event_id: int,
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+    ):
+        with store.connection(write=True) as db:
+            return campus_events.remove_favorite(db, event_id, student_id)
 
     @application.post("/api/chat")
     def chat(args: Chat):
