@@ -35,7 +35,7 @@ def get_course_calendar(db, student_id):
                   COALESCE(a.building, c.building) AS building,
                   COALESCE(a.classroom, c.name) AS classroom, a.reason
            FROM course_schedule_adjustments AS a
-           LEFT JOIN schedule AS s ON s.id = a.schedule_id
+           LEFT JOIN schedule AS s ON s.id = a.schedule_id AND s.student_id = a.student_id
            LEFT JOIN classrooms AS c ON c.id = s.classroom_id
            WHERE a.student_id = ?
            ORDER BY a.original_date, a.date, a.id""",

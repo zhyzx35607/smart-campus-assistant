@@ -77,6 +77,27 @@ def test_demo_student_course_calendar_export_uses_term_weeks_and_adjustments(cli
     ).status_code == 422
 
 
+def test_course_calendar_adjustments_do_not_join_another_students_schedule(client):
+    store = client.app.state.store
+    with store.connection(write=True) as db:
+        db.execute(
+            """INSERT INTO course_schedule_adjustments
+               (id, student_id, schedule_id, action, original_date, date, reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (99, "demo-002", 1, "move", "2026-10-05", "2026-10-06", "数据隔离回归"),
+        )
+
+    response = client.get("/api/course-calendar", params={"student_id": "demo-002"})
+
+    assert response.status_code == 200
+    adjustment = next(item for item in response.json()["adjustments"] if item["id"] == 99)
+    assert adjustment["title"] is None
+    assert adjustment["start"] is None
+    assert adjustment["end"] is None
+    assert adjustment["building"] is None
+    assert adjustment["classroom"] is None
+
+
 def test_saved_timetable_snapshot_takes_priority_and_applies_exceptions(client):
     snapshot = {
         "options": {
