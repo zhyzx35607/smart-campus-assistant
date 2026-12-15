@@ -49,6 +49,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+.venv-ci/
 venv/
 .campus-data/
 *.sqlite3
