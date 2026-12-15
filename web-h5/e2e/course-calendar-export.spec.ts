@@ -2,10 +2,9 @@ import { expect, test } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
-test('学生可从真实个人课表导出学期日历', async ({ page }) => {
-  const outputPath = process.env.COURSE_CALENDAR_SMOKE_OUTPUT
-  const schedulePath = process.env.COURSE_CALENDAR_SMOKE_SCHEDULE
-  if (!outputPath || !schedulePath) throw new Error('缺少冒烟输出路径。')
+test('学生可从真实个人课表导出学期日历', async ({ page }, testInfo) => {
+  const outputPath = process.env.COURSE_CALENDAR_SMOKE_OUTPUT ?? testInfo.outputPath('course-calendar.ics')
+  const schedulePath = process.env.COURSE_CALENDAR_SMOKE_SCHEDULE ?? testInfo.outputPath('schedule.json')
 
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))

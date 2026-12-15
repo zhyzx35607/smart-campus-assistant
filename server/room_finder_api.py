@@ -29,6 +29,7 @@ def search_room_finder(db, args):
     calendar = get_course_calendar(db, args.student_id)
     if calendar:
         user_courses = calendar["courses"]
+        timetable_available = True
     else:
         # Older student records may have a timetable but no semester metadata.
         # Keep those weekly lessons in the conflict check as well.
@@ -41,6 +42,16 @@ def search_room_finder(db, args):
                ORDER BY s.weekday, s.start, s.id""",
             (args.student_id,),
         )]
+        timetable_available = bool(user_courses)
+    if not timetable_available:
+        return {
+            "date": day,
+            "start": args.start,
+            "end": args.end,
+            "timetable_available": False,
+            "conflicts": [],
+            "items": [],
+        }
     adjustments = calendar["adjustments"] if calendar else []
     semester = calendar["semester"] if calendar else None
     conflicts = []
@@ -124,6 +135,7 @@ def search_room_finder(db, args):
         "date": day,
         "start": args.start,
         "end": args.end,
+        "timetable_available": timetable_available,
         "conflicts": conflicts,
         "items": items,
     }

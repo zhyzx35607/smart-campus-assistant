@@ -40,7 +40,7 @@ const tabs = [
   ['grade-planner', '成绩目标', '▣'],
   ['assignments', '事项日程', '◷'],
   ['class-calendar', '我的课表', '▣'],
-  ['classrooms', '空教室', '▦'],
+  ['classrooms', '空闲教室', '▦'],
   ['booking', '研讨间', '◷'],
   ['study-groups', '学习小组', '◎'],
   ['lost', '失物广场', '⌕'],
@@ -354,7 +354,16 @@ app.innerHTML = `
         <label>校区<select name="campus"><option value="">全部校区</option><option>星轨校区</option><option>晨光校区</option></select></label>
         <label>教室类型<select name="room_type"><option value="">全部类型</option><option>普通教室</option><option>阶梯教室</option></select></label>
         <label>教学楼<select name="building"><option value="">全部教学楼</option><option>星轨教学楼</option><option>晨光教学楼</option></select></label>
-        ${timeFields}<button>查询教室</button>
+        <fieldset class="wide">
+          <legend>查询日期与时间</legend>
+          <div class="fields">
+            <label>查询日期<input type="date" name="date" value="${today}" required></label>
+            <label>开始时间<input type="time" name="start" value="09:00" required></label>
+            <label>结束时间<input type="time" name="end" value="10:00" required></label>
+          </div>
+          <small>填写实际要使用教室的完整时段，系统会据此检查个人课程冲突和教室占用。</small>
+        </fieldset>
+        <button>查询教室</button>
       </form>
       <div id="classroom-results" role="status"></div>
     </section>
@@ -518,10 +527,12 @@ function rowCard(name: string, row: Row, actions = false) {
     detail = [kind, weekday, row.date, row.start, row.end, row.location ?? row.classroom]
   } else if (name === 'find_empty_classrooms') {
     title = row.name ?? row.room ?? row.classroom ?? row.room_id ?? row.id
-    const location = row.location ?? [row.campus, row.building].filter(Boolean).join(' · ')
+    const roomLocation = row.location ?? [row.building].filter(Boolean).join(' · ')
+    const location = [row.campus, roomLocation].filter(Boolean).join(' · ')
     const availableFrom = row.available_from ?? row.start
     const availableUntil = row.available_until ?? row.end
-    detail = [location, row.room_type, row.capacity !== undefined ? `${row.capacity} 座` : undefined,
+    detail = [location ? `地点：${location}` : undefined, row.room_type ? `类型：${row.room_type}` : undefined,
+      row.capacity !== undefined ? `容量：${row.capacity} 人` : undefined,
       row.available_date ?? row.date, availableFrom && availableUntil ? `可用 ${availableFrom}–${availableUntil}` : undefined]
   } else if (name === 'book_study_room') {
     title = row.room_name ?? row.room_id
@@ -1127,11 +1138,13 @@ form('classroom-form', 'classroom-results', async (element) => {
     student_id: string; date: string; start: string; end: string; campus?: string; room_type?: string; building?: string
   }
   const result = await findAvailableRooms(query)
-  if (result.conflicts?.length) {
+  if ('timetable_available' in result && result.timetable_available === false) {
+    status('classroom-results', `当前无法读取你的个人课表，无法确认 ${query.date} ${query.start}–${query.end} 是否与课程冲突，因此暂不显示教室。请稍后重试，或先补充、同步个人课表。`, true)
+  } else if (result.conflicts?.length) {
     const courseNames = result.conflicts.map((item) => item.title).filter(Boolean).join('、')
-    status('classroom-results', `你在 ${query.date} ${query.start}–${query.end} 有课程冲突${courseNames ? `：${courseNames}` : ''}，请换一个时段。`)
+    status('classroom-results', `${query.date} ${query.start}–${query.end} 与本人课程冲突${courseNames ? `：${courseNames}` : ''}，请换一个时段。`)
   } else if (!result.items?.length) {
-    status('classroom-results', `在 ${query.date} ${query.start}–${query.end} 没有符合筛选条件的空闲教室。`)
+    status('classroom-results', `${query.date} ${query.start}–${query.end} 没有符合所选筛选条件的空闲教室。`)
   } else {
     find('classroom-results').innerHTML = cards('find_empty_classrooms', result.items)
   }

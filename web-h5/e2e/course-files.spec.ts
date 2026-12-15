@@ -11,10 +11,17 @@ const browserProfile = join(fixtureDirectory, 'browser-profile')
 writeFileSync(localFilePath, fileContent)
 
 let persistentContext: Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
+let assignmentId: string | null = null
 
-test.afterEach(async () => {
+test.afterEach(async ({ request }) => {
   await persistentContext?.close()
   persistentContext = undefined
+  if (assignmentId) {
+    const apiPort = process.env.CAMPUS_API_PORT ?? '8000'
+    const response = await request.delete(`http://127.0.0.1:${apiPort}/api/coursework/${assignmentId}?student_id=demo-001`)
+    expect(response.ok()).toBe(true)
+    assignmentId = null
+  }
 })
 
 test.afterAll(() => rmSync(fixtureDirectory, { recursive: true, force: true }))
@@ -70,6 +77,9 @@ test('真实本地课程资料重启后保留并可从课程和作业打开', as
   await assignmentForm.locator('#coursework-save').click()
   await expect(page.locator('#coursework [data-coursework-feedback]'))
     .toContainText('作业已保存。', { timeout: 15_000 })
+  const assignment = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
+  assignmentId = await assignment.getAttribute('data-coursework')
+  expect(assignmentId).toBeTruthy()
 
   await page.locator('nav [data-tab="class-calendar"]').click()
   const dataLiteracyCourse = page.locator('#ct-personal-courses [data-ct-course-files="数据素养"]')
@@ -92,7 +102,6 @@ test('真实本地课程资料重启后保留并可从课程和作业打开', as
   expect(fileId).toBeTruthy()
 
   await page.locator('nav [data-tab="coursework"]').click()
-  const assignment = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
   const fileDetails = assignment.locator('[data-coursework-files]')
   await fileDetails.locator('summary').click()
   await fileDetails.locator(`[data-coursework-file-select="${fileId}"]`).check()

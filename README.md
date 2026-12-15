@@ -64,15 +64,28 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5
 
 打开 `http://127.0.0.1:5173`，在学号栏使用示例身份 `demo-001`。进入“我的课表”，在“数据素养”课程卡片中打开“课程笔记”，新建笔记并保存；随后编辑笔记、按关键词搜索并重新打开，确认修改后的正文仍显示。再从课程卡片打开“课程资料”，选择本地文件并添加资料；进入“课程作业”新建该课程的作业，在“关联课程资料”中勾选刚添加的文件并保存。课程资料保存在当前浏览器，笔记保存在 API 的本地 SQLite 数据库；清除浏览器站点数据会清除前者，删除数据库会清除后者。
 
-要在本机用真实 Chromium 重跑 CI 中保留的课程 E2E，请先安装 API 依赖和 Web 依赖，并准备与锁定版 Playwright 兼容的 Chromium。在 `web-h5` 目录运行原有五项测试；已有浏览器缓存时直接设置 `PLAYWRIGHT_BROWSERS_PATH` 复用即可：
+要在本机用真实 Chromium 重跑 CI 中的全部浏览器端到端测试，请先安装 API 依赖和 Web 依赖。在 `web-h5` 目录按工作流原样执行，不传入单独的测试文件来缩小范围：
 
 ```bash
-PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:?请先设置兼容的 Chromium 缓存目录}" \
-CAMPUS_DB_PATH="${TMPDIR:?请先设置可写的临时目录}/campus-playwright.sqlite3" \
-npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- --config=playwright.offline.config.ts
+npm run smoke:exam-itinerary
+npm run smoke:coursework-deadlines
+npm run smoke:study-sessions
 ```
 
-测试会自行启动 API 和前端，并使用 `CAMPUS_DB_PATH` 指定的 SQLite 数据库；测试结束后数据库不会自动删除。五项测试覆盖空档自习与课程冲突、课程资料上传及关联、课堂笔记编辑与筛选、成绩试算及保存恢复，以及考试复习计划的创建和更新。测试保留全部断言，不会跳过检查。
+默认浏览器命令收集 `e2e` 中的全部测试，自动启动真实 API 和前端，并在 `.playwright-data` 下使用独立数据库；也可用 `CAMPUS_DB_PATH` 指定数据库，测试后自行删除。离线命令另外在不连接 API 的前端验证考试日历。考试复习阶段的创建和重启恢复用例在默认运行中按阶段跳过，但最后的 `smoke:study-sessions` 会先执行创建阶段，再真实重启 API 并执行恢复阶段，不能省略该命令或把阶段跳过当成验证通过。课程日历下载还需在仓库根目录安装 `scripts/requirements-course-calendar-smoke.txt` 中的依赖，并执行 `PLAYWRIGHT_BROWSERS_PATH="$PWD/web-h5/.playwright-cache" python scripts/smoke_course_calendar_export.py`，独立解析下载文件。完整命令见 [CI 工作流](.github/workflows/ci.yml)。
+
+## 查询空闲教室
+
+在 Web H5 导航栏打开“空闲教室”，填写查询日期、开始时间和结束时间；请覆盖准备使用教室的完整时段。可选校区、教室类型和教学楼筛选，再点击“查询教室”。结果会显示教室地点（校区、教学楼和房间号）、类型、容量（可容纳人数）及可用时段。容量用于判断座位是否合适，当前页面不提供容量筛选。
+
+查询会先检查所选时段是否与个人课表冲突。若有冲突，页面会显示冲突课程并提示更换时段，不会列出教室；若无法读取个人课表，也会提示无法确认课程冲突并暂不显示结果。后者不代表没有空教室：只有个人课表可用且时段无冲突时，页面显示“没有符合所选筛选条件的空闲教室”，才表示该时段没有符合条件的结果，可能是教室已被占用或筛选范围不匹配。查询前请确认学号及个人课表正确。
+
+快速示例：使用演示学号 `demo-001`，选择 `2026-12-21` 的 `10:30`–`12:00`，并筛选“晨光校区”“阶梯教室”“晨光教学楼”。示例数据中可查到晨光教学楼 302，容量为 36 人。
+
+在仓库根目录运行 `python scripts/smoke_available_classrooms.py`，可用虚构课表和临时数据库实测真实查询接口，分别核对有匹配、无课表数据、无匹配结果以及课程冲突；浏览器全量测试同时核对从导航栏“空闲教室”进入并实际提交查询。验收记录见[空闲教室验证记录](docs/available-classrooms-validation.md)。
 
 ## 使用作业看板
 
