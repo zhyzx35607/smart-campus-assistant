@@ -50,6 +50,7 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 
 - 前端依赖安装不完整或本地依赖与锁文件不一致时，在 `web-h5` 目录重新运行 `npm ci`，再运行 `npm run dev` 或所需的检查命令。
 - API 无法连接时，先确认 API 终端仍在运行，并打开 `http://localhost:8000/api/health` 检查服务状态。使用 API 的前端需通过 `VITE_API_BASE_URL=http://localhost:8000 npm run dev` 启动；修改该环境变量后应重新启动前端。
+- 个人课表日历导出失败时，先确认 `http://localhost:8000/api/health` 可访问，并检查前端的 `VITE_API_BASE_URL`；然后在仓库根目录重新运行 `python scripts/smoke_course_calendar_export.py`。若只需导出浏览器本地课程，可使用“下载本地课表 (.ics)”。
 - 本地端口已被占用时，在占用该端口的终端按 `Ctrl+C` 结束旧进程，再启动 API 或前端。API 默认使用 8000 端口，Vite 会在 5173 端口不可用时显示另一个本地地址。
 - API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
 - 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
@@ -196,7 +197,7 @@ npm ci
 npm run build
 ```
 
-课表日历冒烟检查会启动真实的本地 API 和浏览器页面，通过界面下载 `.ics` 文件，并核对课程日期、单双周和指定周次、调课与停课、时段、地点、时区及提醒。该检查使用临时数据库和临时导出文件，不会覆盖本地演示数据。在仓库根目录安装 Python 依赖、安装 Chromium 后执行：
+课表日历冒烟检查会启动真实的本地 API 和浏览器页面，通过界面下载 `.ics` 文件，并核对课程日期、单双周和指定周次、调课与停课、课程名称、时段、地点及时区；API 导出另核对提前 30 分钟提醒。该检查使用临时数据库和临时导出文件，不会覆盖本地演示数据。在仓库根目录执行以下命令；已有兼容的浏览器缓存或已配置下述可执行文件路径时，可跳过浏览器安装命令：
 
 ```bash
 python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
@@ -204,8 +205,12 @@ cd web-h5
 npm ci
 npx playwright install chromium
 cd ..
-python3 scripts/smoke_course_calendar_export.py
+python scripts/smoke_course_calendar_export.py
 ```
+
+运行前需有与项目 Playwright 版本兼容的 Chromium 缓存，或将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 设为已安装的兼容 Chromium 或 `chrome-headless-shell` 可执行文件路径。未设置该变量时使用 Playwright 默认缓存。Python 依赖安装与脚本运行应使用同一解释器；脚本通过 `CAMPUS_PYTHON_EXECUTABLE` 将当前 Python 解释器传给 Playwright 启动 API，避免不同 Python 环境导致 API 启动失败。测试会解析下载的 `.ics`，并逐项核对真实接口课表及浏览器本地课表中的课程、时间、地点和时区，不使用 Mock 数据或跳过断言。
+
+2026 年 12 月 16 日的真实应用验收结果为 `2 passed`：真实课表接口导出的 39 场课程，以及本地导入课表导出的 58 场课程，均通过 ICS 解析、课程内容、开始与结束时间、地点及 `Asia/Shanghai` 时区校验；仅 API 导出的 39 场课程校验了提前 30 分钟提醒，本地 58 场课程未做提醒校验。CI 基线提交 `fe45672b8f1198b5822762a585df700abb2ca8c1` 对应的 run `49644961797`（2026 年 12 月 15 日）全部成功；另一次历史失败运行的日志读取返回 HTTP 403，因此其首个失败步骤和根因仍未确认。完整验收记录见[课表日历导出验证记录](docs/course-calendar-export-validation.md)。
 
 其他快速检查命令如下。GitHub Actions 还会运行后端 Ruff/pytest 检查、浏览器端到端测试和功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
 
