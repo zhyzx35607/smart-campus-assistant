@@ -193,7 +193,7 @@ curl 'http://localhost:8000/api/course-calendar?student_id=demo-001'
 
 导入选项可能因手机型号、系统版本、日历应用和账号而异。导入后请核对首节课的日期和时间。`.ics` 是一次性导入，不会自动同步后续调课；建议使用单独的课表日历，重新导入前先清理旧课表，避免日程重复。
 
-仓库课表日历冒烟命令为 `python3 scripts/smoke_course_calendar_export.py`；依赖安装与 Chromium 准备方式见下文“生产构建与日历冒烟检查”。
+仓库课表日历冒烟命令为 `python scripts/smoke_course_calendar_export.py`；依赖安装与 Chromium 准备方式见下文“生产构建与日历冒烟检查”。
 
 ## API 与小程序
 
@@ -221,7 +221,9 @@ npm ci
 npm run build
 ```
 
-课表日历冒烟检查会启动真实的本地 API 和浏览器页面，通过界面下载 `.ics` 文件，并核对课程日期、单双周和指定周次、调课与停课、时段、地点、时区及提醒。该检查使用临时数据库和临时导出文件，不会覆盖本地演示数据。在仓库根目录安装 Python 依赖、安装 Chromium 后执行：
+课表日历冒烟检查会用 Playwright 启动本地 API 和 Web H5，并在真实的无头 Chromium 页面中读取演示课表。页面可先设置导出日期范围和提醒，再请求课程预览；确认预览后下载 `.ics`。检查会核对实际下载文件中的课程日期、单双周和指定周次、调课与停课、时段、地点、时区及提醒。API 数据库、导出文件和浏览器测试产物均置于临时目录，运行结束后自动清理，不会覆盖 `.campus-data/` 中的本地演示数据。
+
+准备 Python 3.12、Node.js 22 和 npm。在仓库根目录安装 Python 依赖，在 `web-h5` 安装前端依赖并下载 Chromium，最后回到仓库根目录运行冒烟命令：
 
 ```bash
 python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
@@ -229,8 +231,10 @@ cd web-h5
 npm ci
 npx playwright install chromium
 cd ..
-python3 scripts/smoke_course_calendar_export.py
+python scripts/smoke_course_calendar_export.py
 ```
+
+Linux 若 Chromium 缺少系统库，可在 `web-h5` 目录用 `npx playwright install --with-deps chromium` 安装浏览器及所需系统依赖。冒烟脚本会自行选择本地端口并启动 API、前端和浏览器测试，无需另外启动服务。
 
 其他快速检查命令如下。GitHub Actions 还会运行后端 Ruff/pytest 检查、浏览器端到端测试和功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
 

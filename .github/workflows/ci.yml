@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'ai/**']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -83,7 +83,7 @@ jobs:
           ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT: ${{ runner.temp }}/assignment-calendar-preview-evidence
           ASSIGNMENT_CALENDAR_PREVIEW_REUSE_PREPARED: '1'
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
-      - run: python scripts/smoke_course_calendar_export.py
+      - run: python scripts/smoke_timetable_calendar_export.py
         working-directory: .
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache

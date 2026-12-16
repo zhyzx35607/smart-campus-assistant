@@ -264,3 +264,62 @@ def test_move_without_time_overrides_uses_course_times(client):
         "title": "调课课程",
         "location": "星轨教学楼 101",
     }]
+
+
+def test_preview_and_export_skip_course_with_missing_time(client):
+    store = client.app.state.store
+    with store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
+            ("missing-time", "测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
+        )
+        db.execute(
+            "INSERT INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (102, "missing-time", 1, "course", "时间未定课程", "orbit-101", "", "10:00", None),
+        )
+        db.execute(
+            "INSERT INTO course_week_patterns (schedule_id, teaching_weeks) VALUES (?, ?)",
+            (102, "1-3"),
+        )
+
+    preview = client.post(
+        "/api/course-calendar/preview",
+        json={
+            "student_id": "missing-time",
+            "export_start": "2026-09-07",
+            "export_end": "2026-09-25",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.json()["events"] == []
+    assert preview.json()["skipped"] == [{
+        "course": "时间未定课程",
+        "reason": "缺少课程开始或结束时间，无法确定课程时间。",
+    }]
+
+    exported = client.post("/api/course-calendar/export", json={"student_id": "missing-time"})
+    assert exported.status_code == 200
+    assert _events(exported.text) == []
+
+
+def test_empty_timetable_preview_and_export_have_no_events(client):
+    with client.app.state.store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
+            ("empty-calendar", "测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
+        )
+
+    preview = client.post(
+        "/api/course-calendar/preview",
+        json={
+            "student_id": "empty-calendar",
+            "export_start": "2026-09-07",
+            "export_end": "2026-09-25",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.json()["events"] == []
+
+    exported = client.post("/api/course-calendar/export", json={"student_id": "empty-calendar"})
+    assert exported.status_code == 200
+    assert _events(exported.text) == []

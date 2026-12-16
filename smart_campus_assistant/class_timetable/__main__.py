@@ -1,4 +1,4 @@
-"""Preview or export a class timetable from CSV."""
+"""预览或导出 CSV 课程表。"""
 
 from __future__ import annotations
 
@@ -9,14 +9,31 @@ from .timetable import build_ics, expand_timetable, find_overlaps, parse_timetab
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Expand a class timetable CSV into semester events and an ICS calendar.")
-    parser.add_argument("csv", nargs="?", type=Path, help="CSV timetable; defaults to the included semester example")
-    parser.add_argument("--semester-start", default="2026-09-07", help="First inclusive date (YYYY-MM-DD)")
-    parser.add_argument("--semester-end", default="2026-12-18", help="Last inclusive date (YYYY-MM-DD)")
-    parser.add_argument("--timezone", default="Asia/Shanghai", help="IANA timezone, such as Asia/Shanghai")
-    parser.add_argument("--exclude", action="append", default=[], help="Excluded class date; may be repeated")
-    parser.add_argument("--output", type=Path, default=Path("class-timetable.ics"), help="ICS output path")
-    parser.add_argument("--template", action="store_true", help="Write a blank CSV template to --output and exit")
+    parser = argparse.ArgumentParser(
+        description="将 CSV 课程表按学期日期展开，检查课程时间冲突，并生成 ICS 日历。",
+        epilog=(
+            "示例：\n"
+            "  python -m smart_campus_assistant.class_timetable  # 使用内置示例课程表和默认学期日期\n"
+            "  python -m smart_campus_assistant.class_timetable timetable.csv --semester-start 2026-09-07 --semester-end 2026-12-18 --timezone Asia/Shanghai --exclude 2026-10-05 --output class-timetable.ics\n"
+            "  python -m smart_campus_assistant.class_timetable --template --output timetable-template.csv\n\n"
+            "CSV 须包含 Course、Weekday、Start、End、Room、Teaching Weeks 列；每行须明确填写教学周（如 Weekly、1-4;7、Odd 或 Even）。"
+            "未提供的课程时间或教学周不会自动推测或补填，请先核实并补齐来源数据。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("csv", nargs="?", type=Path, help="课表 CSV 文件；省略时使用内置学期示例")
+    parser.add_argument(
+        "--semester-start", default="2026-09-07",
+        help="学期首日（含），格式 YYYY-MM-DD；默认值：2026-09-07",
+    )
+    parser.add_argument(
+        "--semester-end", default="2026-12-18",
+        help="学期末日（含），格式 YYYY-MM-DD；默认值：2026-12-18",
+    )
+    parser.add_argument("--timezone", default="Asia/Shanghai", help="日历时区（IANA 标识符），默认 Asia/Shanghai")
+    parser.add_argument("--exclude", action="append", default=[], help="不生成课程事件的日期（YYYY-MM-DD）；可重复指定")
+    parser.add_argument("--output", type=Path, default=Path("class-timetable.ics"), help="ICS 日历文件的输出路径")
+    parser.add_argument("--template", action="store_true", help="将空白 CSV 表头写入 --output，然后退出")
     args = parser.parse_args()
 
     if args.template:
