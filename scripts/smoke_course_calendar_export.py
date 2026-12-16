@@ -7,6 +7,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -177,6 +178,7 @@ def main() -> None:
     environment = os.environ.copy()
     environment["CAMPUS_API_PORT"] = str(api_port)
     environment["CAMPUS_WEB_PORT"] = str(web_port)
+    environment["CAMPUS_PYTHON_EXECUTABLE"] = sys.executable
     with tempfile.TemporaryDirectory(prefix="course-calendar-smoke-") as directory:
         output = Path(directory)
         environment["CAMPUS_DB_PATH"] = str(output / "campus.sqlite3")
