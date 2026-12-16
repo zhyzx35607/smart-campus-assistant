@@ -27,18 +27,20 @@ async function fillExam(
   await form.getByRole('button', { name: /添加考试|保存修改/ }).click()
 }
 
-async function downloadText(
+async function openText(
   page: import('@playwright/test').Page,
   button: import('@playwright/test').Locator,
 ): Promise<string> {
-  const downloadPromise = page.waitForEvent('download')
+  const openedPagePromise = page.context().waitForEvent('page')
   await button.click()
-  const download = await downloadPromise
-  const stream = await download.createReadStream()
-  if (!stream) throw new Error('无法读取课程资料文件。')
-  const chunks: Buffer[] = []
-  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
-  return Buffer.concat(chunks).toString('utf8')
+  const openedPage = await openedPagePromise
+  try {
+    await openedPage.waitForURL(/^blob:/)
+    await openedPage.waitForLoadState('load')
+    return (await openedPage.locator('body').textContent() ?? '').trim()
+  } finally {
+    await openedPage.close()
+  }
 }
 
 function examCard(page: import('@playwright/test').Page, title: string) {
@@ -130,7 +132,7 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   const openedFile = page.locator('#course-files-list [data-course-file]')
     .filter({ hasText: '数据素养-期末复习讲义.txt' })
   await expectSmoke(openedFile).toContainText('期末复习重点')
-  await expect(await downloadText(page, openedFile.locator('[data-course-file-open]'))).toBe(fileContent)
+  await expect(await openText(page, openedFile.locator('[data-course-file-open]'))).toBe(fileContent.trim())
 
   await page.goto(`/?route=class-timetable#student_id=${student}`)
   const calendarExam = page.locator('#ct-personal-exams [data-calendar-exam]').filter({ hasText: title })

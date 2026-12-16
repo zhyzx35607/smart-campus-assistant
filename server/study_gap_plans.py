@@ -59,7 +59,7 @@ def list_plans(db, student_id, start_date=None, end_date=None):
                     "date": item.date.isoformat(),
                     "start": item.start,
                     "end": item.end,
-                    "conflicts": conflicts_by_plan[item.id],
+                    "conflicts": conflicts_by_plan[str(item.id)],
                 }
                 for item in day_plans
             ],

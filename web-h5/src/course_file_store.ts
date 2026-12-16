@@ -135,7 +135,6 @@ export function openCourseFile(record: CourseFileRecord): void {
   link.href = url
   link.target = '_blank'
   link.rel = 'noopener'
-  link.download = record.name
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

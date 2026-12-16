@@ -32,18 +32,20 @@ async function localDateTime(
   }, { daysFromToday })
 }
 
-async function downloadText(
+async function openText(
   page: import('@playwright/test').Page,
   button: import('@playwright/test').Locator,
 ): Promise<string> {
-  const downloadPromise = page.waitForEvent('download')
+  const openedPagePromise = page.context().waitForEvent('page')
   await button.click()
-  const download = await downloadPromise
-  const stream = await download.createReadStream()
-  expect(stream).not.toBeNull()
-  const chunks: Buffer[] = []
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk))
-  return Buffer.concat(chunks).toString('utf8')
+  const openedPage = await openedPagePromise
+  try {
+    await openedPage.waitForURL(/^blob:/)
+    await openedPage.waitForLoadState('load')
+    return (await openedPage.locator('body').textContent() ?? '').trim()
+  } finally {
+    await openedPage.close()
+  }
 }
 
 test('真实本地课程资料重启后保留并可从课程和作业打开', async ({}, testInfo) => {
@@ -113,7 +115,7 @@ test('真实本地课程资料重启后保留并可从课程和作业打开', as
   const savedFileAfterRestart = filesAfterRestart.filter({ hasText: '课程资料实跑-讲义.txt' })
   await expect(savedFileAfterRestart).toContainText('讲义')
   await expect(savedFileAfterRestart).toContainText('第二章重点')
-  await expect(await downloadText(page, savedFileAfterRestart.locator('[data-course-file-open]'))).toBe(fileContent)
+  await expect(await openText(page, savedFileAfterRestart.locator('[data-course-file-open]'))).toBe(fileContent.trim())
 
   await page.locator('nav [data-tab="coursework"]').click()
   const assignmentAfterRestart = page.locator('#coursework-groups [data-coursework]').filter({ hasText: assignmentTitle })
@@ -121,8 +123,8 @@ test('真实本地课程资料重启后保留并可从课程和作业打开', as
   await expect(fileDetailsAfterRestart.locator('summary')).toContainText('关联课程资料（1）')
   await fileDetailsAfterRestart.locator('summary').click()
   await expect(fileDetailsAfterRestart.locator(`[data-course-file-open="${fileId}"]`)).toBeVisible()
-  await expect(await downloadText(page, fileDetailsAfterRestart.locator(`[data-course-file-open="${fileId}"]`)))
-    .toBe(fileContent)
+  await expect(await openText(page, fileDetailsAfterRestart.locator(`[data-course-file-open="${fileId}"]`)))
+    .toBe(fileContent.trim())
 
   expect(pageErrors).toEqual([])
 })
