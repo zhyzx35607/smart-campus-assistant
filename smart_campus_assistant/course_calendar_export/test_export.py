@@ -162,6 +162,21 @@ def test_incomplete_makeup_is_skipped_with_its_saved_reason():
     }]
 
 
+def test_missing_semester_dates_skip_courses_and_makeups_without_guessing_dates():
+    events, skipped = expand_course_events_with_skips(
+        [{"title": "每周课", "weekday": 1, "start": "09:00", "end": "10:00"}],
+        None,
+        "2026-09-25",
+        [{"action": "add", "date": "2026-09-15", "title": "临时补课", "start": "13:00", "end": "14:00"}],
+    )
+
+    assert events == []
+    assert skipped == [
+        {"course": "每周课", "reason": "缺少学期开始或结束日期，无法确定课程日期。"},
+        {"course": "临时补课", "reason": "缺少学期开始或结束日期，无法确定补课日期。"},
+    ]
+
+
 def test_move_without_time_overrides_inherits_course_times():
     events, skipped = expand_course_events_with_skips(
         [_courses()[0]],

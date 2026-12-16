@@ -183,6 +183,8 @@ def main() -> None:
         environment["COURSE_CALENDAR_SMOKE_OUTPUT"] = str(output / "calendar.ics")
         environment["COURSE_CALENDAR_SMOKE_SCHEDULE"] = str(output / "schedule.json")
         environment["COURSE_CALENDAR_SMOKE_LOCAL_OUTPUT"] = str(output / "local-calendar.ics")
+        environment["COURSE_CALENDAR_SMOKE_MISSING_TIME_OUTPUT"] = str(output / "missing-time.ics")
+        environment["COURSE_CALENDAR_SMOKE_EMPTY_CALENDAR_OUTPUT"] = str(output / "empty-calendar.ics")
         subprocess.run(
             [
                 "npx", "playwright", "test",

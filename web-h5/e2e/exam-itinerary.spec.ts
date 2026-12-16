@@ -138,6 +138,11 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   await expectSmoke(calendarExam).toContainText(examDate)
   await expectSmoke(page.locator('#ct-personal-exams')).toContainText('携带学生证')
 
+  await page.locator('#ct-export-start').fill(examDate)
+  await page.locator('#ct-export-end').fill(examDate)
+  await page.locator('#ct-preview').click()
+  await expectSmoke(page.locator('#ct-preview-status')).toContainText('课程预览已更新')
+
   const downloadPromise = page.waitForEvent('download')
   await page.locator('#ct-export').click()
   const download = await downloadPromise
@@ -145,7 +150,7 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   if (!calendarPath) throw new Error('未能读取个人日历文件。')
   const calendar = await readFile(calendarPath, 'utf8')
   const examEvent = calendar.split('BEGIN:VEVENT').find((event) => event.includes(`SUMMARY:${title}`))
-  expect(download.suggestedFilename()).toBe('个人课表.ics')
+  expect(download.suggestedFilename()).toBe(`个人课表-${examDate}-${examDate}.ics`)
   expect(examEvent).toBeDefined()
   expect(examEvent).toContain('DTSTART:')
   expect(examEvent).toContain('LOCATION:明理楼 305')

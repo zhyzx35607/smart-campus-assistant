@@ -91,8 +91,8 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
   const outputPath = process.env.COURSE_CALENDAR_SMOKE_OUTPUT
   const schedulePath = process.env.COURSE_CALENDAR_SMOKE_SCHEDULE
   const screenshotPath = process.env.COURSE_CALENDAR_SMOKE_SCREENSHOT
-  const exportStart = '2026-09-14'
-  const exportEnd = '2026-09-25'
+  const exportStart = '2026-09-07'
+  const exportEnd = '2026-12-25'
   if (!outputPath || !schedulePath) throw new Error('缺少冒烟输出路径。')
 
   const pageErrors: string[] = []
@@ -142,22 +142,21 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
   }
   expect(previewData.start).toBe(exportStart)
   expect(previewData.end).toBe(exportEnd)
-  expect(previewData.events.map((event) => `${event.title} ${event.date}`).sort()).toEqual([
-    '数据素养 2026-09-14',
-    '数字叙事 2026-09-15',
-    '协作写作 2026-09-18',
-    '数据素养 2026-09-21',
-    '星图设计 2026-09-23',
-  ].sort())
+  const eventCounts = previewData.events.reduce<Record<string, number>>((counts, event) => {
+    counts[event.title] = (counts[event.title] ?? 0) + 1
+    return counts
+  }, {})
+  expect(eventCounts).toEqual({ 数据素养: 15, 星图设计: 8, 协作写作: 8, 数字叙事: 8 })
   expect(previewData.skipped).toEqual([])
 
   const preview = page.locator('.ct-calendar-preview')
   await expect(preview).toBeVisible()
   await expect(preview.locator('.ct-preview-zone')).toContainText(`${exportStart} 至 ${exportEnd}`)
-  await expect(preview.locator('.ct-preview-events li')).toHaveCount(5)
-  await expect(preview.locator('.ct-preview-events li')).toContainText([
-    '数据素养', '数字叙事', '协作写作', '数据素养', '星图设计',
-  ])
+  await expect(preview.locator('.ct-preview-events li')).toHaveCount(39)
+  await expect(preview.locator('.ct-preview-events')).toContainText('数据素养')
+  await expect(preview.locator('.ct-preview-events')).toContainText('星图设计')
+  await expect(preview.locator('.ct-preview-events')).toContainText('协作写作')
+  await expect(preview.locator('.ct-preview-events')).toContainText('数字叙事')
   await expect(preview.locator('h4').nth(1)).toHaveText('跳过课程（0）')
   await expect(preview.locator('.ct-muted')).toHaveText('没有跳过课程。')
   if (screenshotPath) {
