@@ -183,6 +183,10 @@ def _validate_adjustments(adjustments: Iterable[Mapping]) -> None:
             if new_date is None:
                 raise ValueError("调课或补课记录需要填写上课日期。")
             _as_date(new_date, "调课日期" if action == "move" else "补课日期")
+        if action == "add" and (
+            _field(adjustment, "start") is None or _field(adjustment, "end") is None
+        ):
+            raise ValueError("补课记录需要填写开始和结束时间。")
 
 
 def expand_course_events(
@@ -247,6 +251,84 @@ def expand_course_events(
                 events.append(_event(item, day))
     unique_events = dict.fromkeys(events)
     return sorted(unique_events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
+
+
+def expand_course_events_with_skips(
+    courses: Iterable[Mapping],
+    semester_start: date | str | None,
+    semester_end: date | str | None,
+    adjustments: Iterable[Mapping] = (),
+) -> tuple[list[CalendarEvent], list[dict[str, str]]]:
+    """Expand valid records and report incomplete courses or adjustments separately."""
+    source_courses = [_record(course) for course in courses]
+    exceptions = [_record(adjustment) for adjustment in adjustments]
+    skipped: list[dict[str, str]] = []
+
+    def skipped_record(record: Mapping, reason: str) -> dict[str, str]:
+        name = _field(record, "title", "course", "course_name", default="未命名课程")
+        record_reason = _field(record, "reason")
+        if record_reason:
+            reason = f"{reason}（记录说明：{record_reason}）"
+        return {"course": str(name), "reason": reason}
+
+    valid_adjustments = []
+    for adjustment in exceptions:
+        try:
+            _validate_adjustments([adjustment])
+        except (TypeError, ValueError) as error:
+            skipped.append(skipped_record(adjustment, f"调课记录不完整，已跳过：{error}"))
+        else:
+            valid_adjustments.append(adjustment)
+
+    if semester_start is None or semester_end is None:
+        skipped.extend(
+            skipped_record(course, "缺少学期开始或结束日期，无法确定课程日期。")
+            for course in source_courses
+            if _field(course, "kind", default="course") == "course"
+        )
+        skipped.extend(
+            skipped_record(adjustment, "缺少学期开始或结束日期，无法确定补课日期。")
+            for adjustment in valid_adjustments
+            if _field(adjustment, "action") == "add"
+        )
+        return [], skipped
+
+    first = _as_date(semester_start, "学期开始日期")
+    last = _as_date(semester_end, "学期结束日期")
+    if first > last:
+        raise ValueError("学期开始日期不能晚于结束日期。")
+
+    regular_adjustments = [item for item in valid_adjustments if _field(item, "action") != "add"]
+    additional_adjustments = [item for item in valid_adjustments if _field(item, "action") == "add"]
+    events: list[CalendarEvent] = []
+
+    for course in source_courses:
+        if _field(course, "kind", default="course") != "course":
+            continue
+        explicit_date = _field(course, "date")
+        if explicit_date is None and course.get("weeks_required"):
+            skipped.append(skipped_record(course, "缺少教学周设置，无法确定课程日期。"))
+            continue
+        if explicit_date is None and _field(course, "weekday") is None:
+            skipped.append(skipped_record(course, "缺少课程星期或指定日期，无法确定课程日期。"))
+            continue
+        if _field(course, "start") is None or _field(course, "end") is None:
+            skipped.append(skipped_record(course, "缺少课程开始或结束时间，无法确定课程时间。"))
+            continue
+        try:
+            events.extend(expand_course_events([course], first, last, regular_adjustments))
+        except (KeyError, TypeError, ValueError) as error:
+            skipped.append(skipped_record(course, f"课程信息不完整，已跳过：{error}"))
+
+    for adjustment in additional_adjustments:
+        try:
+            events.extend(expand_course_events([], first, last, [adjustment]))
+        except (KeyError, TypeError, ValueError) as error:
+            skipped.append(skipped_record(adjustment, f"补课记录不完整，已跳过：{error}"))
+
+    unique_events = dict.fromkeys(events)
+    ordered = sorted(unique_events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
+    return ordered, skipped
 
 
 def build_course_calendar_ics(

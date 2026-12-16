@@ -82,16 +82,17 @@ class CourseCalendarSnapshotOptions(Request):
 class CourseCalendarSnapshotMeeting(Request):
     id: Short
     course: Short
-    weekday: Annotated[int, Field(ge=1, le=7)]
-    start: Time
-    end: Time
+    weekday: Annotated[int, Field(ge=1, le=7)] | None = None
+    date: Date | None = None
+    start: Time | None = None
+    end: Time | None = None
     room: Annotated[str, StringConstraints(max_length=100)] = ""
     weeks: list[Annotated[int, Field(ge=1, le=52)]] | None = None
     parity: Literal["odd", "even"] | None = None
 
     @model_validator(mode="after")
     def valid_meeting(self):
-        if self.start >= self.end:
+        if self.start is not None and self.end is not None and self.start >= self.end:
             raise ValueError("课程结束时间必须晚于开始时间。")
         return self
 
@@ -150,6 +151,18 @@ class CourseCalendarExport(Request):
     @model_validator(mode="after")
     def valid_export_range(self):
         if self.export_start is not None and self.export_end is not None and self.export_start > self.export_end:
+            raise ValueError("导出开始日期不能晚于结束日期。")
+        return self
+
+
+class CourseCalendarPreview(Request):
+    student_id: Actor
+    export_start: Date
+    export_end: Date
+
+    @model_validator(mode="after")
+    def valid_export_range(self):
+        if self.export_start > self.export_end:
             raise ValueError("导出开始日期不能晚于结束日期。")
         return self
 

@@ -334,6 +334,27 @@ export interface CourseCalendar {
   adjustments: CourseCalendarAdjustment[]
 }
 
+export interface CourseCalendarExportEvent {
+  title: string
+  date: string
+  start: string
+  end: string
+  location: string
+}
+
+export interface CourseCalendarSkippedCourse {
+  course: string
+  reason: string
+}
+
+export interface CourseCalendarExportPreview {
+  start: string
+  end: string
+  time_zone: string
+  events: CourseCalendarExportEvent[]
+  skipped: CourseCalendarSkippedCourse[]
+}
+
 export interface CourseNote {
   id: number | string
   student_id: string
@@ -423,6 +444,13 @@ export async function getCourseCalendar(student_id: string): Promise<CourseCalen
   return read(`/api/course-calendar?${params}`)
 }
 
+export async function previewCourseCalendar(
+  student_id: string, export_start: string, export_end: string,
+): Promise<CourseCalendarExportPreview> {
+  if (isOffline) throw Error('连接校园服务后才能预览个人课表日历。')
+  return request('/api/course-calendar/preview', { student_id, export_start, export_end })
+}
+
 function normalizeCourseNote(item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string })): CourseNote {
   const { note_date, ...note } = item as CourseNote & { note_date?: string }
   return { ...note, date: item.date || note_date || '' }
@@ -467,12 +495,14 @@ export async function deleteCourseNote(id: number | string, student_id: string):
 export async function exportCourseCalendar(
   student_id: string,
   reminder_minutes: number,
+  export_start: string,
+  export_end: string,
 ): Promise<string> {
   if (isOffline) throw Error('连接校园服务后才能导出个人课表。')
   const response = await fetch(baseUrl + '/api/course-calendar/export', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ student_id, reminder_minutes }),
+    body: JSON.stringify({ student_id, reminder_minutes, export_start, export_end }),
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => null)

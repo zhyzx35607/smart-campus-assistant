@@ -12,6 +12,18 @@
 .ct-personal-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .7rem; }
 .ct-personal-actions label { display: grid; gap: .25rem; font-size: .84rem; font-weight: 650; }
 .ct-personal-actions select { min-height: 2.45rem; padding: .45rem .6rem; font: inherit; font-size: .86rem; }
+.ct-calendar-export-range { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .75rem; }
+.ct-calendar-export-range label { display: grid; gap: .25rem; font-size: .84rem; font-weight: 650; }
+.ct-calendar-export-range input { min-height: 2.45rem; padding: .45rem .6rem; font: inherit; font-size: .86rem; }
+.ct-calendar-export-range button:disabled { opacity: .55; cursor: not-allowed; }
+#ct-preview-list:empty { display: none; }
+.ct-calendar-preview { margin-top: .55rem; padding: .7rem; border: 1px solid var(--border); border-radius: .65rem; background: #fafbff; }
+.ct-calendar-preview > h4 { margin-top: .65rem; }
+.ct-preview-zone { margin: 0; color: var(--muted); font-size: .82rem; }
+.ct-preview-events, .ct-preview-skipped { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .4rem 0; }
+.ct-preview-events li, .ct-preview-skipped li { display: grid; gap: .16rem; padding: .55rem .6rem; border: 1px solid var(--border); border-radius: .55rem; background: #fff; overflow-wrap: anywhere; }
+.ct-preview-events time, .ct-preview-events span, .ct-preview-events small, .ct-preview-skipped span { color: var(--muted); font-size: .82rem; }
+#ct-preview-status .ct-notice, #ct-personal-export-status .ct-notice { margin: .35rem 0; }
 #ct-personal-content[hidden] { display: none; }
 .ct-source-course-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin: .5rem 0; }
 .ct-source-course { display: grid; gap: .2rem; padding: .6rem .65rem; border: 1px solid var(--border); border-radius: .6rem; background: #fafbff; }
@@ -89,6 +101,7 @@
 }
 @media (max-width: 460px) {
   .ct-heading { flex-direction: column; }
+  .ct-calendar-export-range { align-items: stretch; flex-direction: column; }
   .ct-source-adjustments li { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   .ct-coursework-summary { align-items: flex-start; flex-direction: column; }
   .ct-class-form, .ct-exclusion-form { grid-template-columns: minmax(0, 1fr); }

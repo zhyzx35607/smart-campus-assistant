@@ -119,7 +119,7 @@ def test_saved_timetable_snapshot_takes_priority_and_applies_exceptions(client):
     assert "DTSTART;TZID=Asia/Shanghai:20261130T090000\r\n" not in ics
 
 
-def test_export_requires_per_course_weeks_and_filters_final_event_dates(client):
+def test_preview_and_export_skip_missing_weeks_and_filter_final_event_dates(client):
     store = client.app.state.store
     with store.connection(write=True) as db:
         db.execute(
@@ -145,11 +145,33 @@ def test_export_requires_per_course_weeks_and_filters_final_event_dates(client):
     assert calendar.status_code == 200
     assert all(course["weeks_required"] for course in calendar.json()["courses"])
 
-    missing_selection = client.post(
+    preview = client.post(
+        "/api/course-calendar/preview",
+        json={
+            "student_id": "week-choice",
+            "export_start": "2026-09-09",
+            "export_end": "2026-09-18",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.json()["events"] == []
+    assert {item["course"] for item in preview.json()["skipped"]} == {
+        "每周课", "单周课", "指定周课",
+    }
+    assert all("缺少教学周设置" in item["reason"] for item in preview.json()["skipped"])
+
+    export_without_selections = client.post(
         "/api/course-calendar/export",
         json={"student_id": "week-choice"},
     )
-    assert missing_selection.status_code == 422
+    assert export_without_selections.status_code == 200
+    assert _events(export_without_selections.text) == []
+
+    invalid_selection = client.post(
+        "/api/course-calendar/export",
+        json={"student_id": "week-choice", "week_selections": {"999": "weekly"}},
+    )
+    assert invalid_selection.status_code == 422
 
     response = client.post(
         "/api/course-calendar/export",
@@ -168,3 +190,77 @@ def test_export_requires_per_course_weeks_and_filters_final_event_dates(client):
     assert "DTSTART;TZID=Asia/Shanghai:20260918T130000\r\n" in ics
     assert "DTSTART;TZID=Asia/Shanghai:20260907T090000\r\n" not in ics
     assert "DTSTART;TZID=Asia/Shanghai:20260925T130000\r\n" not in ics
+
+
+def test_preview_skips_incomplete_makeup_and_keeps_its_saved_reason(client):
+    store = client.app.state.store
+    with store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
+            ("adjustment-test", "测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
+        )
+        db.execute(
+            """INSERT INTO course_schedule_adjustments
+               (id, student_id, action, date, title, reason)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (100, "adjustment-test", "add", "2026-09-15", "临时补课", "教室和时间待确认"),
+        )
+
+    preview = client.post(
+        "/api/course-calendar/preview",
+        json={
+            "student_id": "adjustment-test",
+            "export_start": "2026-09-07",
+            "export_end": "2026-09-25",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.json()["events"] == []
+    assert preview.json()["skipped"] == [{
+        "course": "临时补课",
+        "reason": "调课记录不完整，已跳过：补课记录需要填写开始和结束时间。（记录说明：教室和时间待确认）",
+    }]
+
+    exported = client.post("/api/course-calendar/export", json={"student_id": "adjustment-test"})
+    assert exported.status_code == 200
+    assert _events(exported.text) == []
+
+
+def test_move_without_time_overrides_uses_course_times(client):
+    store = client.app.state.store
+    with store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
+            ("move-test", "测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
+        )
+        db.execute(
+            "INSERT INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (101, "move-test", 1, "course", "调课课程", "orbit-101", "09:00", "10:00", None),
+        )
+        db.execute(
+            "INSERT INTO course_week_patterns (schedule_id, teaching_weeks) VALUES (?, ?)",
+            (101, "1-3"),
+        )
+        db.execute(
+            """INSERT INTO course_schedule_adjustments
+               (id, student_id, schedule_id, action, original_date, date, reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (101, "move-test", 101, "move", "2026-09-07", "2026-09-08", "原教室临时关闭"),
+        )
+
+    preview = client.post(
+        "/api/course-calendar/preview",
+        json={
+            "student_id": "move-test",
+            "export_start": "2026-09-08",
+            "export_end": "2026-09-08",
+        },
+    )
+    assert preview.status_code == 200
+    assert preview.json()["events"] == [{
+        "date": "2026-09-08",
+        "start": "09:00",
+        "end": "10:00",
+        "title": "调课课程",
+        "location": "星轨教学楼 101",
+    }]

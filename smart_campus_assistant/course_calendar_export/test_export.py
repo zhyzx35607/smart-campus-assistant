@@ -10,6 +10,7 @@ from smart_campus_assistant.class_timetable.timetable import (
 from smart_campus_assistant.course_calendar_export import (
     build_course_calendar_ics,
     expand_course_events,
+    expand_course_events_with_skips,
 )
 
 
@@ -139,3 +140,42 @@ def test_identical_moved_event_is_deduplicated_but_other_time_is_kept():
         ("09:00", "10:30"),
         ("11:00", "12:00"),
     ]
+
+
+def test_incomplete_makeup_is_skipped_with_its_saved_reason():
+    events, skipped = expand_course_events_with_skips(
+        [],
+        "2026-09-07",
+        "2026-09-25",
+        [{
+            "action": "add",
+            "date": "2026-09-15",
+            "title": "临时补课",
+            "reason": "时间待确认",
+        }],
+    )
+
+    assert events == []
+    assert skipped == [{
+        "course": "临时补课",
+        "reason": "调课记录不完整，已跳过：补课记录需要填写开始和结束时间。（记录说明：时间待确认）",
+    }]
+
+
+def test_move_without_time_overrides_inherits_course_times():
+    events, skipped = expand_course_events_with_skips(
+        [_courses()[0]],
+        "2026-09-07",
+        "2026-09-14",
+        [{
+            "schedule_id": "weekly",
+            "action": "move",
+            "original_date": "2026-09-07",
+            "date": "2026-09-08",
+            "reason": "原教室临时关闭",
+        }],
+    )
+
+    assert skipped == []
+    moved = next(event for event in events if event.date.isoformat() == "2026-09-08")
+    assert (moved.start, moved.end) == ("09:00", "10:30")

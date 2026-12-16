@@ -1,9 +1,10 @@
 """读取学生课表并生成可导入的学期日历。"""
 
 from datetime import timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from smart_campus_assistant.class_timetable.timetable import build_ics
-from smart_campus_assistant.course_calendar_export import expand_course_events
+from smart_campus_assistant.course_calendar_export import expand_course_events_with_skips
 
 
 def get_course_calendar(db, student_id):
@@ -63,11 +64,13 @@ def get_snapshot_calendar(snapshot):
             "id": meeting.id,
             "course": meeting.course,
             "weekday": meeting.weekday,
+            "date": meeting.date.isoformat() if meeting.date else None,
             "start": meeting.start,
             "end": meeting.end,
             "room": meeting.room,
             "teaching_weeks": meeting.weeks,
             "week_parity": meeting.parity,
+            "weeks_required": meeting.date is None and "weeks" not in meeting.model_fields_set,
         }
         for meeting in snapshot.meetings
     ]
@@ -100,19 +103,75 @@ def get_snapshot_calendar(snapshot):
     }
 
 
-def build_calendar_download(calendar, reminder_minutes, export_start=None, export_end=None):
+def expand_calendar_events(calendar, export_start=None, export_end=None):
     semester = calendar["semester"]
-    events = expand_course_events(
+    events, skipped = expand_course_events_with_skips(
         calendar["courses"],
-        semester["start"],
-        semester["end"],
+        semester.get("start"),
+        semester.get("end"),
         calendar["adjustments"],
     )
+    time_zone = semester.get("time_zone")
+    valid_time_zone = False
+    if time_zone:
+        try:
+            ZoneInfo(time_zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+        else:
+            valid_time_zone = True
+
     if export_start is not None:
         events = [event for event in events if event.date >= export_start]
     if export_end is not None:
         events = [event for event in events if event.date <= export_end]
-    content = build_ics(events, semester["time_zone"], "个人课表")
+
+    if not valid_time_zone:
+        existing_skipped = {item["course"] for item in skipped}
+        event_courses = dict.fromkeys(event.course for event in events)
+        skipped.extend(
+            {
+                "course": course,
+                "reason": "缺少有效时区，无法确定课程时间。",
+            }
+            for course in event_courses
+            if course not in existing_skipped
+        )
+        events = []
+    return events, skipped
+
+
+def build_calendar_preview(calendar, export_start, export_end):
+    events, skipped = expand_calendar_events(calendar, export_start, export_end)
+    return {
+        "start": export_start.isoformat(),
+        "end": export_end.isoformat(),
+        "time_zone": calendar["semester"].get("time_zone") or "",
+        "events": [
+            {
+                "date": event.date.isoformat(),
+                "start": event.start,
+                "end": event.end,
+                "title": event.course,
+                "location": event.room,
+            }
+            for event in events
+        ],
+        "skipped": skipped,
+    }
+
+
+def build_calendar_download(calendar, reminder_minutes, export_start=None, export_end=None):
+    semester = calendar["semester"]
+    time_zone = semester.get("time_zone")
+    if not time_zone:
+        raise ValueError("缺少有效时区，无法生成课程日历。")
+    try:
+        ZoneInfo(time_zone)
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise ValueError("缺少有效时区，无法生成课程日历。") from error
+    events, _ = expand_calendar_events(calendar, export_start, export_end)
+    content = build_ics(events, time_zone, "个人课表")
     if reminder_minutes not in {0, 10, 30}:
         raise ValueError("提醒时间仅支持不提醒、提前 10 分钟或提前 30 分钟。")
     if reminder_minutes:

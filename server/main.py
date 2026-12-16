@@ -27,6 +27,7 @@ from . import (
 from .agent import Agent
 from .assignment_focus import FocusWrite
 from .course_calendar import (
+    build_calendar_preview,
     build_calendar_download,
     get_course_calendar,
     get_snapshot_calendar,
@@ -40,6 +41,7 @@ from .models import (
     Chat,
     Comment,
     CourseCalendarExport,
+    CourseCalendarPreview,
     ExamStudyPlanCreate,
     ExamStudyPlanReschedule,
     ExamStudyPlanUpdate,
@@ -326,6 +328,17 @@ def create_app(db_path=None, provider=None):
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         return calendar
 
+    @application.post("/api/course-calendar/preview")
+    def course_calendar_preview(args: CourseCalendarPreview):
+        with store.connection() as db:
+            calendar = get_course_calendar(db, args.student_id)
+        if calendar is None:
+            raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
+        try:
+            return build_calendar_preview(calendar, args.export_start, args.export_end)
+        except (TypeError, ValueError) as error:
+            raise HTTPException(422, detail=str(error)) from error
+
     @application.get("/api/course-notes")
     def course_notes_list(
         student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
@@ -437,9 +450,6 @@ def create_app(db_path=None, provider=None):
             unnecessary_ids = set(args.week_selections) - required_ids
             if unnecessary_ids:
                 raise ValueError("该课程已有周次设置，无需重复选择。")
-            missing_ids = required_ids - set(args.week_selections)
-            if missing_ids:
-                raise ValueError("请为每门缺少周次设置的课程选择每周、单周、双周或指定周次。")
             for course_id, selection in args.week_selections.items():
                 course = courses[course_id]
                 if isinstance(selection, list):
@@ -453,6 +463,7 @@ def create_app(db_path=None, provider=None):
                 else:
                     course["teaching_weeks"] = ""
                     course["week_parity"] = selection
+                course["weeks_required"] = False
             content = build_calendar_download(
                 calendar,
                 args.reminder_minutes,
