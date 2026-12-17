@@ -2,8 +2,12 @@
 
 import re
 import unicodedata
+from datetime import UTC, datetime, time
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import ValidationError
+
+from smart_campus_assistant.course_calendar_export import expand_course_events
 
 from .course_calendar import build_calendar_download, get_course_calendar
 from .knowledge import Knowledge
@@ -36,6 +40,7 @@ BOOKING = "book_study_room"
 LOST_SEARCH = "search_lost_and_found"
 LOST_WRITE = "post_lost_item"
 COURSE_CALENDAR_EXPORT = "export_course_calendar_ics"
+NEXT_CLASS = "query_next_class"
 TOOLS = {
     POLICY: (Policy, None, "Search official campus policy articles."),
     SCHEDULE: (Schedule, query_course_schedule, "Read the selected demo student's schedule."),
@@ -56,10 +61,11 @@ WEEKDAY_NAMES = ("星期一", "星期二", "星期三", "星期四", "星期五"
 
 
 class Agent:
-    def __init__(self, store, provider):
+    def __init__(self, store, provider, clock=None):
         self.store = store
         self.provider = provider
         self.knowledge = Knowledge(provider)
+        self.clock = clock if clock is not None else (lambda: datetime.now(UTC))
 
     def dispatch(self, name, arguments):
         if name not in TOOLS:
@@ -75,6 +81,8 @@ class Agent:
     def decide(self, message, student_id):
         if is_course_calendar_export_request(message):
             return course_calendar_export_route(student_id)
+        if is_next_class_request(message):
+            return next_class_route(student_id)
         if is_explicit_course_search_request(message):
             return course_search_route(message, student_id)
         if self.provider.chat_model:
@@ -110,6 +118,10 @@ class Agent:
         name, args, prompt = self.decide(message, student_id)
         if prompt:
             return {"answer": prompt, "citations": [], "tool": name, "data": None}
+        if name == NEXT_CLASS:
+            with self.store.connection() as db:
+                calendar = get_course_calendar(db, args["student_id"])
+            return next_class_response(calendar, self.clock())
         if name == COURSE_CALENDAR_EXPORT:
             with self.store.connection() as db:
                 calendar = get_course_calendar(db, args["student_id"])
@@ -251,6 +263,8 @@ def offline_route(message, student_id):
     lower = message.casefold()
     if is_course_calendar_export_request(message):
         return course_calendar_export_route(student_id)
+    if is_next_class_request(message):
+        return next_class_route(student_id)
     if is_explicit_course_search_request(message):
         return course_search_route(message, student_id)
     if any(term in lower for term in ("政策", "规定", "办法", "policy", "rules")):
@@ -326,6 +340,182 @@ def is_course_calendar_export_request(message):
 def course_calendar_export_route(student_id):
     prompt = None if student_id else "导出个人课表需要先填写学号，例如 demo-001。"
     return COURSE_CALENDAR_EXPORT, {"student_id": student_id}, prompt
+
+
+def is_next_class_request(message):
+    normalized = unicodedata.normalize("NFKC", message).casefold()
+    return any(
+        phrase in normalized
+        for phrase in (
+            "下一节什么课",
+            "下一节是什么课",
+            "下一节课",
+            "下节课",
+            "下一堂课",
+            "下堂课",
+            "下一门课",
+            "接下来上什么课",
+            "接下来有什么课",
+            "现在在上什么课",
+            "next class",
+            "next course",
+            "upcoming class",
+        )
+    )
+
+
+def next_class_route(student_id):
+    prompt = None if student_id else "查询下一节课需要先填写学号，例如 demo-001。"
+    return NEXT_CLASS, {"student_id": student_id}, prompt
+
+
+def next_class_response(calendar, now):
+    if calendar is None:
+        return {
+            "answer": "当前学期尚未设置个人课表，暂时无法查询下一节课。",
+            "citations": [],
+            "tool": NEXT_CLASS,
+            "data": None,
+        }
+
+    semester = calendar["semester"]
+    time_zone = semester["time_zone"]
+    try:
+        zone = ZoneInfo(time_zone)
+    except (TypeError, ValueError, ZoneInfoNotFoundError):
+        return {
+            "answer": "当前课表的时区未设置或无效，暂时无法判断下一节课时间。",
+            "citations": [],
+            "tool": NEXT_CLASS,
+            "data": {"time_zone": time_zone, "ongoing": [], "upcoming": []},
+        }
+    local_now = now.replace(tzinfo=zone) if now.tzinfo is None else now.astimezone(zone)
+    events = expand_course_events(
+        calendar["courses"],
+        semester["start"],
+        semester["end"],
+        calendar.get("adjustments", []),
+    )
+    if not events:
+        return {
+            "answer": "当前课表没有课程，暂无下一节课安排。",
+            "citations": [],
+            "tool": NEXT_CLASS,
+            "data": {"time_zone": time_zone, "ongoing": [], "upcoming": []},
+        }
+
+    event_times = [
+        (
+            event,
+            datetime.combine(event.date, time.fromisoformat(event.start), tzinfo=zone),
+            datetime.combine(event.date, time.fromisoformat(event.end), tzinfo=zone),
+        )
+        for event in events
+    ]
+    ongoing_events = [item for item in event_times if item[1] <= local_now < item[2]]
+    future_events = [item for item in event_times if item[1] > local_now]
+    conflicts = find_timetable_conflicts(calendar)
+    if ongoing_events:
+        ongoing_events = sorted(ongoing_events, key=lambda item: (item[1], item[2], item[0].course))
+    earliest_event = min(future_events, key=lambda item: (item[1], item[2], item[0].course), default=None)
+    upcoming_events = [] if earliest_event is None else conflicting_next_class_events(
+        earliest_event, future_events, conflicts
+    )
+    ongoing = [format_next_class_item(item[0]) for item in ongoing_events]
+    upcoming = [format_next_class_item(item[0]) for item in upcoming_events]
+
+    answer_lines = []
+    if ongoing:
+        answer_lines.append("正在进行：")
+        answer_lines.extend(format_next_class_line(item) for item in ongoing)
+        if has_timetable_conflict(ongoing_events, conflicts):
+            answer_lines.append("提醒：以上课程存在时间冲突，请核对课表。")
+    if upcoming:
+        answer_lines.append("下一节课：")
+        answer_lines.extend(format_next_class_line(item) for item in upcoming)
+        if has_timetable_conflict(upcoming_events, conflicts):
+            answer_lines.append("提醒：以上课程存在时间冲突，请核对课表。")
+    else:
+        answer_lines.append("本学期没有后续课程安排。")
+
+    return {
+        "answer": "\n".join(answer_lines),
+        "citations": [],
+        "tool": NEXT_CLASS,
+        "data": {"time_zone": time_zone, "ongoing": ongoing, "upcoming": upcoming},
+    }
+
+
+def format_next_class_item(event):
+    weekday = WEEKDAY_NAMES[event.date.isoweekday() - 1]
+    return {
+        "title": event.course,
+        "date": event.date.isoformat(),
+        "weekday": weekday,
+        "start": event.start,
+        "end": event.end,
+        "location": event.room or "地点未提供",
+    }
+
+
+def format_next_class_line(item):
+    return (
+        f"- {item['title']}（{item['date']} {item['weekday']} {item['start']}–{item['end']}；"
+        f"地点：{item['location']}）"
+    )
+
+
+def conflicting_next_class_events(anchor, future_events, conflicts):
+    anchor_event = anchor[0]
+    anchor_signature = next_class_event_signature(anchor_event)
+    candidate_signatures = {anchor_signature}
+    for conflict in conflicts:
+        if conflict["date"] != anchor_event.date.isoformat():
+            continue
+        conflict_signatures = {
+            (
+                course["title"],
+                course["start"],
+                course["end"],
+                course["location"] or "",
+            )
+            for course in conflict["courses"]
+        }
+        if anchor_signature in conflict_signatures:
+            candidate_signatures.update(conflict_signatures)
+
+    return [
+        item
+        for item in future_events
+        if item[0].date == anchor_event.date
+        and next_class_event_signature(item[0]) in candidate_signatures
+    ]
+
+
+def has_timetable_conflict(events, conflicts):
+    candidate_signatures = {next_class_event_signature(item[0]) for item in events}
+    dates = {item[0].date.isoformat() for item in events}
+    return any(
+        conflict["date"] in dates
+        and len(
+            candidate_signatures
+            & {
+                (
+                    course["title"],
+                    course["start"],
+                    course["end"],
+                    course["location"] or "",
+                )
+                for course in conflict["courses"]
+            }
+        )
+        >= 2
+        for conflict in conflicts
+    )
+
+
+def next_class_event_signature(event):
+    return event.course, event.start, event.end, event.room or ""
 
 
 def is_schedule_request(message):

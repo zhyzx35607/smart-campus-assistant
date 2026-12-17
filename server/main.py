@@ -80,9 +80,9 @@ from .store import Store
 from .timetable_conflicts import find_timetable_conflicts
 
 
-def create_app(db_path=None, provider=None):
+def create_app(db_path=None, provider=None, clock=None):
     store = Store(db_path or os.getenv("CAMPUS_DB_PATH", ".campus-data/campus.sqlite3"))
-    agent = Agent(store, provider or Provider())
+    agent = Agent(store, provider or Provider(), clock=clock)
 
     @asynccontextmanager
     async def lifespan(_):
