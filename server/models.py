@@ -58,6 +58,11 @@ class Schedule(Request):
     kind: Literal["course", "exam"] | None = None
 
 
+class CourseSearch(Request):
+    student_id: Actor
+    query: Long
+
+
 class CourseCalendarSnapshotOptions(Request):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 

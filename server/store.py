@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS schedule (
     kind TEXT NOT NULL, title TEXT NOT NULL, classroom_id TEXT NOT NULL REFERENCES classrooms(id),
     start TEXT NOT NULL, end TEXT NOT NULL, date TEXT
 );
+CREATE TABLE IF NOT EXISTS schedule_instructors (
+    schedule_id INTEGER PRIMARY KEY REFERENCES schedule(id) ON DELETE CASCADE,
+    instructor_name TEXT NOT NULL CHECK(length(trim(instructor_name)) > 0)
+);
 CREATE TABLE IF NOT EXISTS course_calendar_terms (
     student_id TEXT PRIMARY KEY, semester_name TEXT NOT NULL,
     start_date TEXT NOT NULL, end_date TEXT NOT NULL, time_zone TEXT NOT NULL
@@ -276,6 +280,13 @@ SCHEDULE = (
     (5, "demo-002", 2, "course", "校园生态", "light-201", "13:30", "15:00", None),
     (6, "demo-001", 2, "course", "数字叙事", "light-302", "13:00", "14:30", None),
 )
+SCHEDULE_INSTRUCTORS = (
+    (1, "林知远"),
+    (2, "周予安"),
+    (3, "陈星澜"),
+    (5, "许清和"),
+    (6, "沈明川"),
+)
 COURSE_TERMS = (
     ("demo-001", "2026 秋季学期", "2026-09-07", "2026-12-25", "Asia/Shanghai"),
     ("demo-002", "2026 秋季学期", "2026-09-07", "2026-12-25", "Asia/Shanghai"),
@@ -358,6 +369,10 @@ class Store:
             )
             db.executemany("INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)", ROOMS)
             db.executemany("INSERT OR IGNORE INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", SCHEDULE)
+            db.executemany(
+                "INSERT OR IGNORE INTO schedule_instructors (schedule_id,instructor_name) VALUES (?,?)",
+                SCHEDULE_INSTRUCTORS,
+            )
             db.executemany(
                 "INSERT OR IGNORE INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)", COURSE_TERMS
             )

@@ -1,12 +1,13 @@
 """Offline intent router and strictly bounded optional function selection."""
 
 import re
+import unicodedata
 
 from pydantic import ValidationError
 
 from .course_calendar import get_course_calendar
 from .knowledge import Knowledge
-from .models import Booking, Classrooms, LostSearch, LostWrite, Policy, Schedule
+from .models import Booking, Classrooms, CourseSearch, LostSearch, LostWrite, Policy, Schedule
 from .provider import ProviderError
 from .services import (
     ToolError,
@@ -14,12 +15,14 @@ from .services import (
     find_empty_classrooms,
     post_lost_item,
     query_course_schedule,
+    search_course_schedule,
     search_lost_and_found,
 )
 from .timetable_conflicts import find_timetable_conflicts
 
 POLICY = "search_campus_policy"
 SCHEDULE = "query_course_schedule"
+COURSE_SEARCH = "search_course_schedule"
 CLASSROOMS = "find_empty_classrooms"
 BOOKING = "book_study_room"
 LOST_SEARCH = "search_lost_and_found"
@@ -27,12 +30,17 @@ LOST_WRITE = "post_lost_item"
 TOOLS = {
     POLICY: (Policy, None, "Search official campus policy articles."),
     SCHEDULE: (Schedule, query_course_schedule, "Read the selected demo student's schedule."),
+    COURSE_SEARCH: (
+        CourseSearch,
+        search_course_schedule,
+        "Search the selected student's courses by course title or teacher name.",
+    ),
     CLASSROOMS: (Classrooms, find_empty_classrooms, "List free classrooms during a specified interval."),
     BOOKING: (Booking, book_study_room, "Manage study room reservations."),
     LOST_SEARCH: (LostSearch, search_lost_and_found, "Search public lost-and-found entries."),
     LOST_WRITE: (LostWrite, post_lost_item, "Manage lost-and-found entries."),
 }
-MODEL_TOOLS = {POLICY, SCHEDULE, CLASSROOMS, LOST_SEARCH}
+MODEL_TOOLS = {POLICY, SCHEDULE, COURSE_SEARCH, CLASSROOMS, LOST_SEARCH}
 DAYS = dict(zip("一二三四五六日", range(1, 8), strict=True))
 DAYS["天"] = 7
 WEEKDAY_NAMES = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
@@ -56,6 +64,8 @@ class Agent:
             return handler(db, args)
 
     def decide(self, message, student_id):
+        if is_explicit_course_search_request(message):
+            return course_search_route(message, student_id)
         if self.provider.chat_model:
             schemas = [
                 {"type": "function", "function": {"name": name, "description": description,
@@ -67,8 +77,16 @@ class Agent:
                 if selection:
                     name, arguments = selection
                     if isinstance(name, str) and name in MODEL_TOOLS:
+                        if (
+                            name == COURSE_SEARCH
+                            and not is_explicit_course_search_request(message)
+                            and is_schedule_request(message)
+                        ):
+                            return offline_route(message, student_id)
                         if name == SCHEDULE:
                             arguments["student_id"] = student_id
+                        if name == COURSE_SEARCH:
+                            return course_search_route(message, student_id)
                         if name == POLICY:
                             arguments = {"query": message}
                         TOOLS[name][0].model_validate(arguments)
@@ -93,6 +111,10 @@ class Agent:
                     conflict for conflict in conflicts if conflict["weekday"] == args["weekday"]
                 ]
             answer = format_schedule_answer(data.get("items", []), conflicts, calendar is None)
+            return {"answer": answer, "citations": [], "tool": name, "data": data}
+        if name == COURSE_SEARCH:
+            items = data.get("items", [])
+            answer = format_course_search_answer(items, args.get("query", ""))
             return {"answer": answer, "citations": [], "tool": name, "data": data}
         found = len(data.get("items", []))
         answer = {
@@ -150,16 +172,36 @@ def format_schedule_answer(items, conflicts, calendar_missing):
     return "\n".join(lines)
 
 
+def format_course_search_answer(items, query):
+    if not items:
+        return f"没有找到与“{query}”匹配的课程或教师信息，请尝试课程名称或教师姓名关键词。"
+
+    lines = [f"找到 {len(items)} 条课程或教师匹配结果："]
+    for item in items:
+        weekday = item.get("weekday")
+        if isinstance(weekday, int) and 1 <= weekday <= 7:
+            weekday = WEEKDAY_NAMES[weekday - 1]
+        elif weekday and not str(weekday).startswith(("星期", "周")):
+            weekday = f"星期{weekday}"
+        weekday = weekday or "未提供"
+        location = " ".join(filter(None, (item.get("building"), item.get("classroom")))) or "未提供"
+        teacher = item.get("teacher_name") or "未提供"
+        date = f"；日期：{item['date']}" if item.get("date") else ""
+        lines.append(
+            f"- 课程：{item.get('title') or '未命名课程'}；教师：{teacher}；"
+            f"星期：{weekday}；时间：{item.get('start', '未提供')}–{item.get('end', '未提供')}；"
+            f"地点：{location}{date}"
+        )
+    return "\n".join(lines)
+
+
 def offline_route(message, student_id):
     lower = message.casefold()
+    if is_explicit_course_search_request(message):
+        return course_search_route(message, student_id)
     if any(term in lower for term in ("政策", "规定", "办法", "policy", "rules")):
         return POLICY, {"query": message}, None
-    if (
-        "课表" in message
-        or "课程安排" in message
-        or "schedule" in lower
-        or any(term in message for term in ("考试安排", "考试时间"))
-    ):
+    if is_schedule_request(message):
         day = re.search(r"(?:星期|周)([一二三四五六日天])", message)
         args = {"student_id": student_id}
         if day:
@@ -168,6 +210,10 @@ def offline_route(message, student_id):
             args["kind"] = "exam"
         prompt = None if student_id else "查询课表或考试安排需要先填写演示学号，例如 demo-001。"
         return SCHEDULE, args, prompt
+    if is_course_search_request(message):
+        args = {"student_id": student_id, "query": canonical_course_search_query(message)}
+        prompt = None if student_id else "课程或教师查询需要先填写学号，例如 demo-001。"
+        return COURSE_SEARCH, args, prompt
     if any(term in lower for term in ("空教室", "空闲教室", "empty classroom")):
         dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", message)
         times = re.findall(r"\b\d{2}:\d{2}\b", message)
@@ -189,3 +235,102 @@ def offline_route(message, student_id):
         query = re.sub(r"^(?:查询|搜索|查找)?\s*(?:失物招领|lost and found)\s*[:：]?\s*", "", message, flags=re.IGNORECASE)
         return LOST_SEARCH, {"query": query or None}, None
     return POLICY, {"query": message}, None
+
+
+def is_course_search_request(message):
+    if any(term in message for term in ("课程", "教师", "老师", "查课", "找课", "搜课")):
+        return True
+    has_weekday = re.search(r"(?:星期|周)[一二三四五六日天]", message)
+    has_class_reference = any(term in message for term in ("课", "课程", "教师", "老师"))
+    if has_weekday and has_class_reference:
+        return True
+    has_time_or_place = any(
+        term in message for term in ("上午", "下午", "晚上", "几点", "时间", "地点", "教学楼", "教室")
+    )
+    return bool(has_time_or_place and has_class_reference)
+
+
+def is_explicit_course_search_request(message):
+    has_search_action = any(
+        term in message
+        for term in ("搜索", "搜寻", "查找", "查一查", "找一下", "找一找", "找出", "搜一下", "找")
+    )
+    has_course_reference = any(
+        term in message for term in ("课程", "课程", "教师", "老师", "查课", "找课", "搜课")
+    )
+    return has_search_action and has_course_reference
+
+
+def is_schedule_request(message):
+    lower = message.casefold()
+    return (
+        "课表" in message
+        or "课程安排" in message
+        or "schedule" in lower
+        or any(term in message for term in ("考试安排", "考试时间"))
+    )
+
+
+def course_search_route(message, student_id):
+    args = {"student_id": student_id, "query": canonical_course_search_query(message)}
+    prompt = None if student_id else "课程或教师查询需要先填写学号，例如 demo-001。"
+    return COURSE_SEARCH, args, prompt
+
+
+def canonical_course_search_query(message):
+    query = unicodedata.normalize("NFKC", message).casefold().strip()
+    prefixes = (
+        "麻烦帮我", "能不能帮我", "请帮我", "请帮忙", "帮我", "帮忙", "麻烦你", "麻烦",
+        "请问", "我想要", "我想", "能不能", "可以", "请",
+    )
+    actions = (
+        "搜寻", "查一查", "找一下", "找一找", "找下", "搜一下", "搜一搜", "搜下", "查一下", "搜索", "查找",
+        "查看", "查询", "查", "找", "搜",
+    )
+    entity_prefix_pattern = re.compile(
+        r"^(?:课程名称|课程名|课程|科目|任课教师(?:姓名|名字)?|授课教师(?:姓名|名字)?|"
+        r"教师(?:姓名|名字)?|老师(?:姓名|名字)?|教师|老师)\s*[:：]?\s*"
+    )
+    course_name_pattern = re.compile(r"^(?:课程名称|课程名|科目)\s*(?:是|为|叫做|叫|[:：])\s*")
+    suffix_pattern = re.compile(
+        r"(?:的)?(?:上课)?(?:时间和地点|时间地点|时间|地点|课程安排|课程表|课表|课程|课)"
+        r"(?:信息|详情|情况)?"
+    )
+    teacher_suffix_pattern = re.compile(r"(?:老师|教師|教师|教授|先生)(?:的)?$")
+
+    changed = True
+    while changed:
+        changed = False
+        for prefix in prefixes:
+            if query.startswith(prefix):
+                query = query[len(prefix):].strip()
+                changed = True
+                break
+        for action in actions:
+            if query.startswith(action):
+                query = query[len(action):].strip()
+                changed = True
+                break
+        course_name = course_name_pattern.match(query)
+        if course_name:
+            query = query[course_name.end():].strip()
+            suffix = suffix_pattern.search(query)
+            if suffix:
+                query = query[:suffix.start()].strip()
+            changed = True
+            continue
+        cleaned = entity_prefix_pattern.sub("", query).strip()
+        if cleaned != query:
+            query = cleaned
+            changed = True
+        cleaned = suffix_pattern.sub("", query).strip()
+        if cleaned != query:
+            query = cleaned
+            changed = True
+        cleaned = teacher_suffix_pattern.sub("", query).strip()
+        if cleaned != query:
+            query = cleaned
+            changed = True
+
+    query = re.sub(r"^[\s，,。.!！?？:：、]+|[\s，,。.!！?？:：、]+$", "", query)
+    return query or unicodedata.normalize("NFKC", message).strip()
