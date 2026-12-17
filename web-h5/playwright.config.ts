@@ -17,6 +17,7 @@ const timezoneOffset = localOffset > 14 ? localOffset - 24 : localOffset
 const timezoneId = timezoneOffset === 0
   ? 'Etc/GMT'
   : `Etc/GMT${timezoneOffset < 0 ? '+' : '-'}${Math.abs(timezoneOffset)}`
+process.env.TZ = timezoneId
 
 export default defineConfig({
   testDir: './e2e',
@@ -41,6 +42,7 @@ export default defineConfig({
       env: {
         CAMPUS_DB_PATH: smokeDatabase,
         CAMPUS_CORS_ORIGINS: `http://127.0.0.1:${webPort}`,
+        TZ: timezoneId,
       },
       reuseExistingServer: false,
       timeout: 60_000,
