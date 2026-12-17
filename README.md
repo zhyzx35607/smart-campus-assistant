@@ -211,6 +211,15 @@ curl 'http://localhost:8000/api/room-finder?student_id=demo-001&date=2027-03-01&
     -d '{"message":"图书馆借阅期限","student_id":"demo-001"}'
   ```
 
+  也可以通过真实助手入口用中文查询每周课表。请求中需提供学号；例如查询示例学号 `demo-001`：
+
+  ```bash
+  curl http://localhost:8000/api/chat -H 'Content-Type: application/json' \
+    -d '{"message":"请查询我本周的课表","student_id":"demo-001"}'
+  ```
+
+  助手会按星期一至星期日、每天按开始时间升序列出安排。若查询结果为空，会明确说明未查询到符合条件的课程或考试安排；课表冲突会另行检查：有重叠时列出日期、相关课程及重叠时段，无重叠时说明未发现课表冲突，尚未设置学期课表时则说明无法检查。响应中的 `data.items` 包含课表安排；未提供学号时，助手会提示先填写演示学号。
+
 - `POST /api/tools/{name}` 提供课程安排、教室、研讨间、失物招领和政策查询工具。更多请求格式可查看 OpenAPI 文档。
 - `/api/community/posts` 支持社区帖子的标签筛选、发布、点赞和评论。
 - 二手教材页面支持发布、搜索、预订和线下交接。启动 API 后，可在 `web-h5` 目录运行 `VITE_API_BASE_URL=http://localhost:8000 npm run dev`，并用 `python -m smart_campus_assistant.textbook_exchange.smoke --base-url http://localhost:8000` 验证流程。

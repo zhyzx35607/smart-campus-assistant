@@ -653,9 +653,7 @@ def main() -> int:
     api_port = free_port()
     web_port = free_port()
     environment = os.environ.copy()
-    with tempfile.TemporaryDirectory(
-        prefix="coursework-deadlines-smoke-", dir=os.environ.get("TMPDIR") or None
-    ) as data_directory:
+    with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-") as data_directory:
         browser_store = WEB / ".playwright-cache"
         command_environment = {
             **environment,
