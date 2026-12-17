@@ -1,6 +1,6 @@
 """读取学生课表并生成可导入的学期日历。"""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from smart_campus_assistant.class_timetable.timetable import build_ics
 from smart_campus_assistant.course_calendar_export import expand_course_events
@@ -100,7 +100,28 @@ def get_snapshot_calendar(snapshot):
     }
 
 
+def get_teaching_week_range(calendar, week):
+    semester = calendar["semester"]
+    semester_start = date.fromisoformat(semester["start"])
+    semester_end = date.fromisoformat(semester["end"])
+    first_monday = semester_start - timedelta(days=semester_start.weekday())
+    last_week = (semester_end - first_monday).days // 7 + 1
+    if week > last_week:
+        raise ValueError("教学周超出当前学期范围。")
+    week_start = first_monday + timedelta(weeks=week - 1)
+    return week_start, week_start + timedelta(days=6)
+
+
+def _validate_calendar_for_export(calendar):
+    courses = calendar.get("courses", [])
+    if not courses:
+        raise ValueError("当前课表没有课程，暂无可导出的课程。")
+    if any(not str(course.get("start") or "").strip() or not str(course.get("end") or "").strip() for course in courses):
+        raise ValueError("课程缺少完整的上课时间，请补充开始时间和结束时间后再导出。")
+
+
 def build_calendar_download(calendar, reminder_minutes, export_start=None, export_end=None):
+    _validate_calendar_for_export(calendar)
     semester = calendar["semester"]
     events = expand_course_events(
         calendar["courses"],
@@ -112,6 +133,8 @@ def build_calendar_download(calendar, reminder_minutes, export_start=None, expor
         events = [event for event in events if event.date >= export_start]
     if export_end is not None:
         events = [event for event in events if event.date <= export_end]
+    if not events:
+        raise ValueError("所选日期范围内没有可导出的课程。")
     content = build_ics(events, semester["time_zone"], "个人课表")
     if reminder_minutes not in {0, 10, 30}:
         raise ValueError("提醒时间仅支持不提醒、提前 10 分钟或提前 30 分钟。")

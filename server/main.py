@@ -30,6 +30,7 @@ from .course_calendar import (
     build_calendar_download,
     get_course_calendar,
     get_snapshot_calendar,
+    get_teaching_week_range,
 )
 from .timetable_conflicts import find_timetable_conflicts
 from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
@@ -341,6 +342,27 @@ def create_app(db_path=None, provider=None):
             "conflict_count": len(conflicts),
             "conflicts": conflicts,
         }
+
+    @application.get("/api/course-calendar/export")
+    def course_calendar_week_export(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        week: int = Query(..., ge=1),
+    ):
+        with store.connection() as db:
+            calendar = get_course_calendar(db, student_id)
+        if calendar is None:
+            raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
+        try:
+            week_start, week_end = get_teaching_week_range(calendar, week)
+            content = build_calendar_download(calendar, 0, week_start, week_end)
+        except (TypeError, ValueError) as error:
+            raise HTTPException(422, detail=str(error)) from error
+        filename = f"course-calendar-{calendar['semester']['start']}-week-{week}.ics"
+        return Response(
+            content=content,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @application.get("/api/course-notes")
     def course_notes_list(
