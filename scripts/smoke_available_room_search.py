@@ -64,10 +64,27 @@ def create_fixture_data(db_path: Path) -> None:
                VALUES (?, ?, ?, ?, ?, ?, ?, NULL)""",
             ("smoke-user", 3, "course", "Temporary timetable fixture", "smoke-room-small", "14:00", "15:00"),
         )
+        db.execute(
+            """INSERT INTO room_blocks (room_id, date, start, end)
+               VALUES (?, ?, ?, ?)""",
+            ("smoke-room-small", "2026-11-04", "09:00", "10:00"),
+        )
 
 
 def query(base_url: str, parameters: dict) -> dict:
     return get_json(f"{base_url}/api/room-finder?{urlencode(parameters)}")
+
+
+def check_empty_state_prompt() -> None:
+    page_script = (ROOT / "miniprogram/pages/room-finder/room-finder.ts").read_text(encoding="utf-8")
+    page_template = (ROOT / "miniprogram/pages/room-finder/room-finder.wxml").read_text(encoding="utf-8")
+    if "rooms: result.items" not in page_script or "hasSearched: true" not in page_script:
+        raise RuntimeError("空查询结果未传递到小程序教室列表状态")
+    if (
+        'wx:if="{{hasSearched && !loading && !errorMessage && rooms.length === 0}}"' not in page_template
+        or "当前条件下没有可用教室" not in page_template
+    ):
+        raise RuntimeError("小程序未为无匹配查询显示空态提示")
 
 
 def check_queries(base_url: str) -> None:
@@ -83,21 +100,57 @@ def check_queries(base_url: str) -> None:
     available = query(base_url, common)
     available_items = available.get("items", [])
     available_ids = {room.get("id") for room in available_items}
-    expected_ids = {"smoke-room-small", "smoke-room-medium", "smoke-room-large"}
-    if available.get("conflicts") or available_ids != expected_ids:
-        raise RuntimeError(f"基础可用教室查询结果不符合临时样例数据：{available}")
+    if available.get("conflicts") or available_ids != {"smoke-room-medium", "smoke-room-large"}:
+        raise RuntimeError(f"指定日期与时段的教室占用未被排除：{available}")
 
-    capacity_filtered = query(base_url, {**common, "min_capacity": 40})
+    other_date = query(base_url, {**common, "date": "2026-11-05"})
+    other_date_ids = {room.get("id") for room in other_date.get("items", [])}
+    if other_date.get("conflicts") or other_date_ids != {
+        "smoke-room-small", "smoke-room-medium", "smoke-room-large"
+    }:
+        raise RuntimeError(f"其他日期不应受临时占用影响：{other_date}")
+
+    adjacent_period = query(base_url, {**common, "start": "10:00", "end": "11:00"})
+    adjacent_ids = {room.get("id") for room in adjacent_period.get("items", [])}
+    if adjacent_period.get("conflicts") or adjacent_ids != {
+        "smoke-room-small", "smoke-room-medium", "smoke-room-large"
+    }:
+        raise RuntimeError(f"占用时段结束后的相邻时段不应被排除：{adjacent_period}")
+
+    course_conflict = query(
+        base_url,
+        {**common, "start": "14:00", "end": "15:00"},
+    )
+    if course_conflict.get("items") != [] or not any(
+        conflict.get("title") == "Temporary timetable fixture"
+        and conflict.get("date") == "2026-11-04"
+        and conflict.get("start") == "14:00"
+        and conflict.get("end") == "15:00"
+        for conflict in course_conflict.get("conflicts", [])
+    ):
+        raise RuntimeError(f"指定日期内的本人课表冲突未被排除或指出：{course_conflict}")
+
+    capacity_filtered = query(
+        base_url,
+        {**common, "start": "10:00", "end": "11:00", "min_capacity": 40},
+    )
     capacity_items = capacity_filtered.get("items", [])
     capacity_ids = {room.get("id") for room in capacity_items}
-    if capacity_ids != {"smoke-room-medium", "smoke-room-large"} or any(
+    if capacity_filtered.get("conflicts") or capacity_ids != {
+        "smoke-room-medium", "smoke-room-large"
+    } or any(
         room.get("capacity", 0) < 40 for room in capacity_items
     ):
         raise RuntimeError(f"最低容量筛选未返回容量不小于 40 的教室：{capacity_filtered}")
 
     no_match = query(base_url, {**common, "min_capacity": 100})
-    if no_match.get("items") != []:
+    if no_match.get("conflicts") or no_match.get("items") != []:
         raise RuntimeError(f"最低容量超过所有教室时仍返回匹配项：{no_match}")
+    check_empty_state_prompt()
+
+    print("通过：2026-11-04 09:00–10:00 排除已占用教室；11-05 同时段不受影响。")
+    print("通过：10:00 后相邻时段可用；14:00–15:00 本人课表冲突返回空教室及课程详情。")
+    print("通过：最低容量 40 返回符合条件的两间教室；最低容量 100 返回空结果并触发小程序无匹配提示。")
 
 
 def main() -> None:
