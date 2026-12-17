@@ -334,6 +334,27 @@ export interface CourseCalendar {
   adjustments: CourseCalendarAdjustment[]
 }
 
+export interface CourseCalendarConflictCourse {
+  title: string
+  start: string
+  end: string
+  location: string
+}
+
+export interface CourseCalendarConflict {
+  date: string
+  weekday: number
+  overlap_start: string
+  overlap_end: string
+  courses: CourseCalendarConflictCourse[]
+}
+
+export interface CourseCalendarConflicts {
+  semester: CourseCalendar['semester']
+  conflict_count: number
+  conflicts: CourseCalendarConflict[]
+}
+
 export interface CourseNote {
   id: number | string
   student_id: string
@@ -421,6 +442,12 @@ export async function getCourseCalendar(student_id: string): Promise<CourseCalen
   if (isOffline) throw Error('连接校园服务后才能读取个人课表。')
   const params = new URLSearchParams({ student_id })
   return read(`/api/course-calendar?${params}`)
+}
+
+export async function getCourseCalendarConflicts(student_id: string): Promise<CourseCalendarConflicts> {
+  if (isOffline) throw Error('连接校园服务后才能检查个人课表冲突。')
+  const params = new URLSearchParams({ student_id })
+  return read(`/api/course-calendar/conflicts?${params}`)
 }
 
 function normalizeCourseNote(item: CourseNote | (Omit<CourseNote, 'date'> & { date?: string; note_date?: string })): CourseNote {

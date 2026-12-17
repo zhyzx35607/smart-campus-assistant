@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 const smokeDatabase = process.env.CAMPUS_DB_PATH
   ? resolve(process.env.CAMPUS_DB_PATH)
   : resolve(process.cwd(), '.playwright-data', `campus-playwright-${process.pid}.sqlite3`)
+process.env.CAMPUS_DB_PATH = smokeDatabase
 mkdirSync(dirname(smokeDatabase), { recursive: true })
 const apiPort = process.env.CAMPUS_API_PORT ?? '8000'
 const webPort = process.env.CAMPUS_WEB_PORT ?? '4178'

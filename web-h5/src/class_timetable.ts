@@ -2,8 +2,8 @@ import {
   expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
-import { exportCourseCalendar, getCourseCalendar, isOffline, listCoursework, listExamItinerary } from './api'
-import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarCourse, ExamItineraryItem } from './api'
+import { exportCourseCalendar, getCourseCalendar, getCourseCalendarConflicts, isOffline, listCoursework, listExamItinerary } from './api'
+import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarConflicts, CourseCalendarCourse, ExamItineraryItem } from './api'
 import { courseworkProgressMarkup, formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
 import './class_timetable.css'
 
@@ -185,6 +185,13 @@ export function mountClassTimetable(
       <section class="ct-card" aria-labelledby="ct-personal-calendar-title">
         <div class="ct-heading"><div><h3 id="ct-personal-calendar-title">个人课表日历导出</h3><p>课程、教学周、地点和调课信息来自当前学号的课表。</p></div></div>
         <div id="ct-personal-status" class="ct-notice" role="status" aria-live="polite">正在读取个人课表…</div>
+        <section class="ct-personal-conflicts" aria-labelledby="ct-personal-conflicts-title">
+          <div class="ct-conflict-heading">
+            <h4 id="ct-personal-conflicts-title">课程时间冲突</h4>
+            <button id="ct-conflicts-refresh" class="ct-secondary" type="button" ${isOffline ? 'disabled' : ''}>重新检查冲突</button>
+          </div>
+          <div id="ct-personal-conflicts" role="status" aria-live="polite"></div>
+        </section>
         <div id="ct-personal-content" hidden>
           <p id="ct-personal-semester" class="ct-muted"></p>
           <div id="ct-personal-courses"></div>
@@ -280,12 +287,50 @@ export function mountClassTimetable(
   let personalCalendarRequest = 0
   let serverCalendar: CourseCalendar | null = null
   let serverCalendarStudent = ''
+  let personalConflicts: CourseCalendarConflicts | null = null
+  let personalConflictsStudent = ''
+  let personalConflictState: 'waiting' | 'loading' | 'offline' | 'unavailable' | 'loaded' = isOffline ? 'offline' : 'waiting'
   let personalExams: ExamItineraryItem[] = []
   let personalExamsStudent = ''
   let personalCoursework: CourseworkItem[] = []
   let personalCourseworkStudent = ''
   const personalStatus = (message: string, error = false) => {
     find('ct-personal-status').innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
+  }
+  const renderPersonalConflicts = () => {
+    const target = find('ct-personal-conflicts')
+    if (personalConflictState === 'offline') {
+      target.innerHTML = '<p class="ct-muted">离线模式不提供服务端课表冲突检查；本地课表不会用于推断冲突。</p>'
+      return
+    }
+    if (personalConflictState === 'waiting') {
+      target.innerHTML = '<p class="ct-muted">读取个人课表时将一并检查服务端冲突。</p>'
+      return
+    }
+    if (personalConflictState === 'loading') {
+      target.innerHTML = '<p class="ct-muted">正在检查当前学号的课表冲突…</p>'
+      return
+    }
+    if (personalConflictState === 'unavailable' || !personalConflicts || personalConflictsStudent !== currentStudent()) {
+      target.innerHTML = '<p class="ct-muted">暂时无法读取服务端冲突结果，无法确认是否存在冲突。</p>'
+      return
+    }
+    if (personalConflicts.conflict_count === 0) {
+      target.innerHTML = '<p class="ct-no-overlap">当前学期课表无冲突。</p>'
+      return
+    }
+    const conflicts = personalConflicts.conflicts
+    const details = conflicts.length ? `<ul class="ct-conflict-list">${conflicts.map((conflict) => {
+      const weekday = days[conflict.weekday - 1] ?? `星期${clean(conflict.weekday)}`
+      const courses = conflict.courses.length ? `<div class="ct-conflict-courses">${conflict.courses.map((course, index) => `<article class="ct-conflict-course">
+        <strong>课程 ${index + 1}：${clean(course.title)}</strong>
+        <span>完整时段：<time>${clean(course.start)}–${clean(course.end)}</time></span>
+        <span>地点：${clean(course.location || '未提供地点')}</span>
+      </article>`).join('')}</div>` : '<p class="ct-muted">服务端未返回涉及课程的详细信息。</p>'
+      return `<li class="ct-conflict-item"><p class="ct-conflict-date"><time datetime="${clean(conflict.date)}">${clean(conflict.date)}</time> · ${clean(weekday)}</p>
+        <p class="ct-conflict-overlap">重叠时间：<strong><time>${clean(conflict.overlap_start)}–${clean(conflict.overlap_end)}</time></strong></p>${courses}</li>`
+    }).join('')}</ul>` : '<p class="ct-muted">服务端报告了冲突，但没有返回冲突详情。</p>'
+    target.innerHTML = `<p class="ct-overlap-warning"><strong>发现 ${clean(personalConflicts.conflict_count)} 组课程时间冲突</strong></p>${details}`
   }
   const weekDescription = (course: CourseCalendarCourse) => {
     if (course.week_parity === 'odd') return '单周'
@@ -350,12 +395,16 @@ export function mountClassTimetable(
     const studentId = currentStudent()
     serverCalendar = null
     serverCalendarStudent = ''
+    personalConflicts = null
+    personalConflictsStudent = ''
+    personalConflictState = isOffline ? 'offline' : 'loading'
     personalExams = []
     personalExamsStudent = ''
     personalCoursework = []
     personalCourseworkStudent = ''
     find<HTMLButtonElement>('ct-export').disabled = true
     renderPersonalPreview()
+    renderPersonalConflicts()
     if (isOffline) {
       personalStatus('正在读取此浏览器保存的考试和作业安排…')
       const [examsResult, courseworkResult] = await Promise.allSettled([
@@ -378,13 +427,20 @@ export function mountClassTimetable(
       return
     }
     personalStatus('正在读取个人课表…')
-    const [calendarResult, examsResult, courseworkResult] = await Promise.allSettled([
-      getCourseCalendar(studentId), listExamItinerary(studentId), listCoursework(studentId, '', browserZone),
+    const [calendarResult, conflictsResult, examsResult, courseworkResult] = await Promise.allSettled([
+      getCourseCalendar(studentId), getCourseCalendarConflicts(studentId), listExamItinerary(studentId), listCoursework(studentId, '', browserZone),
     ])
     if (requestId !== personalCalendarRequest) return
     if (calendarResult.status === 'fulfilled') {
       serverCalendar = calendarResult.value
       serverCalendarStudent = studentId
+    }
+    if (conflictsResult.status === 'fulfilled') {
+      personalConflicts = conflictsResult.value
+      personalConflictsStudent = studentId
+      personalConflictState = 'loaded'
+    } else {
+      personalConflictState = 'unavailable'
     }
     if (examsResult.status === 'fulfilled') {
       personalExams = examsResult.value.items
@@ -395,8 +451,10 @@ export function mountClassTimetable(
       personalCourseworkStudent = studentId
     }
     renderPersonalPreview()
+    renderPersonalConflicts()
     const failures = [
       calendarResult.status === 'rejected' ? '个人课表读取失败。' : '',
+      conflictsResult.status === 'rejected' ? '课表冲突读取失败。' : '',
       examsResult.status === 'rejected' ? '个人考试安排读取失败。' : '',
       courseworkResult.status === 'rejected' ? '个人作业读取失败。' : '',
     ].filter(Boolean)
@@ -407,6 +465,7 @@ export function mountClassTimetable(
       personalStatus(`已读取当前学期 ${courseCount} 门课程、${personalExams.length} 场考试和 ${personalCoursework.length} 项作业。`)
     }
   }
+  find<HTMLButtonElement>('ct-conflicts-refresh').addEventListener('click', () => void loadPersonalCalendar())
   const escapeStatus = (message: string, error = false) => {
     const target = find('ct-import-status')
     target.innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
@@ -751,10 +810,14 @@ export function mountClassTimetable(
   })
 
   render()
+  renderPersonalConflicts()
   const studentInput = document.querySelector<HTMLInputElement>('#student')
   studentInput?.addEventListener('input', () => {
     serverCalendar = null
     serverCalendarStudent = ''
+    personalConflicts = null
+    personalConflictsStudent = ''
+    personalConflictState = isOffline ? 'offline' : 'waiting'
     personalExams = []
     personalExamsStudent = ''
     personalCoursework = []
@@ -762,6 +825,7 @@ export function mountClassTimetable(
     personalCalendarRequest += 1
     find<HTMLButtonElement>('ct-export').disabled = true
     find('ct-personal-content').setAttribute('hidden', '')
+    renderPersonalConflicts()
     personalStatus('学号已更改，请读取对应课表。')
   })
   const refresh = async (course = '') => {
