@@ -87,7 +87,9 @@ def check_queries(base_url: str) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix=".smoke-room-finder-", dir=ROOT) as temporary:
+    with tempfile.TemporaryDirectory(
+        prefix="smoke-room-finder-", dir=os.environ.get("TMPDIR") or None
+    ) as temporary:
         temp_dir = Path(temporary)
         port = free_port()
         base_url = f"http://127.0.0.1:{port}"

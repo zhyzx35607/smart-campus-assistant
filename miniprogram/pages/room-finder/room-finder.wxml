@@ -29,11 +29,18 @@
         <view class="field-value">{{campuses[campusIndex]}}<text class="chevron">›</text></view>
       </picker>
     </view>
-    <view class="field-row last-field">
+    <view class="field-row">
       <text class="field-label">教室类型</text>
       <picker mode="selector" range="{{roomTypes}}" value="{{roomTypeIndex}}" bindchange="onRoomTypeChange">
         <view class="field-value">{{roomTypes[roomTypeIndex]}}<text class="chevron">›</text></view>
       </picker>
+    </view>
+    <view class="field-row last-field">
+      <text class="field-label">最低容量</text>
+      <view class="capacity-input-wrap">
+        <input class="capacity-input" type="number" min="1" max="1000" value="{{minCapacity}}" bindinput="onMinCapacityInput" placeholder="不限" />
+        <text class="capacity-unit">人</text>
+      </view>
     </view>
     <button class="search-button" loading="{{loading}}" disabled="{{loading}}" bindtap="searchRooms">{{loading ? '正在查询…' : '查找可用教室'}}</button>
     <text class="privacy-hint">结果会排除你在所选时段内的课程。</text>
@@ -67,8 +74,8 @@
 
   <view class="empty-state" wx:if="{{hasSearched && !loading && !errorMessage && rooms.length === 0}}">
     <text class="empty-icon">⌕</text>
-    <text class="empty-title">暂时没有符合条件的教室</text>
-    <text class="empty-description">试试调整校区、教室类型或时间范围。</text>
+    <text class="empty-title">当前条件下没有可用教室</text>
+    <text class="empty-description">可尝试降低最低容量，或调整校区、教室类型和空闲时段。</text>
   </view>
 
   <view class="error-state" wx:if="{{errorMessage}}">{{errorMessage}}</view>

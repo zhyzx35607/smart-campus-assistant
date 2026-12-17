@@ -52,6 +52,11 @@ describe('campus tools', () => {
       available_from: '10:30', available_until: '12:00',
     }])
   })
+  it('filters classrooms by minimum capacity', () => {
+    expect(demoTool(classrooms, {
+      student_id, date: '2026-12-14', start: '10:30', end: '12:00', min_capacity: 50,
+    }, initialState()).items?.map((item) => item.id)).toEqual(['light-201'])
+  })
   it('excludes rooms occupied by another student', () => {
     expect(demoTool(classrooms, {
       student_id: 'demo-003', date: '2026-12-15', start: '13:30', end: '14:30',

@@ -419,9 +419,13 @@ export function demoTool(name: string, fields: Fields, state: DemoState): ToolRe
       const selectedCampus = String(fields.campus || '').trim().toLocaleLowerCase()
       const selectedType = String(fields.room_type || '').trim().toLocaleLowerCase()
       const selectedBuilding = String(fields.building || '').trim().toLocaleLowerCase()
+      const minimumCapacity = fields.min_capacity === undefined || fields.min_capacity === ''
+        ? undefined
+        : Number(fields.min_capacity)
       const items = classrooms.filter((room) => (!selectedCampus || room.campus.toLocaleLowerCase() === selectedCampus) &&
         (!selectedType || room.room_type.toLocaleLowerCase() === selectedType) &&
         (!selectedBuilding || room.building.toLocaleLowerCase() === selectedBuilding) &&
+        (minimumCapacity === undefined || room.capacity >= minimumCapacity) &&
         !schedules.some((schedule) => schedule.classroom_id === room.id && occursOn(schedule, date) &&
           overlaps(start, end, schedule.start, schedule.end)),
       ).map((room) => ({

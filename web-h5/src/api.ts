@@ -18,6 +18,7 @@ export interface RoomFinderQuery extends Fields {
   campus?: string
   room_type?: string
   building?: string
+  min_capacity?: number
   capacity?: number
 }
 

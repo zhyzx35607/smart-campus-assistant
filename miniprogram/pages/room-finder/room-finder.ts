@@ -22,6 +22,7 @@ Page({
     date: localDateString(),
     startTime: '09:00',
     endTime: '11:00',
+    minCapacity: '',
     campuses: ['全部校区', '星轨校区', '晨光校区'],
     campusIndex: 0,
     roomTypes: ['全部类型', '普通教室', '阶梯教室'],
@@ -57,10 +58,19 @@ Page({
     this.setData({ roomTypeIndex: Number(event.detail.value) })
   },
 
+  onMinCapacityInput(event: WechatMiniprogram.Input) {
+    this.setData({ minCapacity: event.detail.value })
+  },
+
   async searchRooms() {
-    const { date, startTime, endTime, campuses, campusIndex, roomTypes, roomTypeIndex } = this.data
+    const { date, startTime, endTime, minCapacity, campuses, campusIndex, roomTypes, roomTypeIndex } = this.data
     if (!date || startTime >= endTime) {
       wx.showToast({ title: '请选择有效的日期和时段', icon: 'none' })
+      return
+    }
+    const capacityValue = minCapacity.trim()
+    if (capacityValue && (!/^\d+$/.test(capacityValue) || Number(capacityValue) < 1 || Number(capacityValue) > 1000)) {
+      wx.showToast({ title: '最低容量请输入 1–1000 的整数', icon: 'none' })
       return
     }
 
@@ -71,7 +81,8 @@ Page({
       start: startTime,
       end: endTime,
       campus: campusIndex ? campuses[campusIndex] : undefined,
-      roomType: roomTypeIndex ? roomTypes[roomTypeIndex] : undefined
+      roomType: roomTypeIndex ? roomTypes[roomTypeIndex] : undefined,
+      minCapacity: capacityValue ? Number(capacityValue) : undefined
     })
     if (!result) {
       this.setData({

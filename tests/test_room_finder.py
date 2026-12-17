@@ -3,6 +3,25 @@
 from fastapi.testclient import TestClient
 
 from server.main import create_app
+from smart_campus_assistant.room_finder import find_available_rooms
+
+
+def test_find_available_rooms_filters_by_minimum_capacity():
+    rooms = [
+        {"name": "Small", "capacity": 19},
+        {"name": "Enough", "capacity": 20},
+        {"name": "Unknown"},
+    ]
+    query = (rooms, [], "2026-11-04", "09:00", "10:00")
+
+    assert [room["name"] for room in find_available_rooms(*query)] == [
+        "Small",
+        "Enough",
+        "Unknown",
+    ]
+    assert [
+        room["name"] for room in find_available_rooms(*query, min_capacity=20)
+    ] == ["Enough"]
 
 
 def test_room_finder_excludes_a_demo_student_course_conflict(tmp_path):

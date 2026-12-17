@@ -173,6 +173,7 @@ class RoomFinder(Request):
     date: Date
     start: Time
     end: Time
+    min_capacity: Annotated[int, Field(ge=1, le=1000)] | None = None
     campus: Short | None = None
     room_type: Short | None = None
     building: Short | None = None

@@ -115,6 +115,7 @@ def search_room_finder(db, args):
         args.end,
         campus=args.campus,
         room_type=args.room_type,
+        min_capacity=args.min_capacity,
         room_schedules=room_schedules,
         semester_start=semester["start"] if semester else None,
         semester_end=semester["end"] if semester else None,
