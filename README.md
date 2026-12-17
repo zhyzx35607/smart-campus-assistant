@@ -92,6 +92,43 @@ npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e
 3. 使用截止日期或课程筛选快速定位待办。首页近期未完成作业和“我的课表”中的课程详情会显示同一份数据，更新后保持同步。
 4. 需要安排时间时，可从作业卡片进入“复习安排”，把作业拆成当天任务；也可以关联课程资料并从作业卡片直接打开附件。
 
+## 用命令行维护个人作业
+
+命令行工具与浏览器中的“事项日程”各自保存数据。它会把个人作业写入 JSON 文件，默认位置是
+`~/.local/share/smart-campus-assistant/assignments.json`。下面的示例把 `--store` 指向临时目录，
+因此不会改动默认清单，可直接复制运行：
+
+```bash
+STORE="$(mktemp -d)/assignments.json"
+DUE="$(python3 -c 'from datetime import date, timedelta; print(date.today() + timedelta(days=7))')"
+
+# 空清单会明确提示没有符合条件的作业
+python3 -m smart_campus_assistant.assignment_planner list --store "$STORE"
+
+python3 -m smart_campus_assistant.assignment_planner add \
+  --title '实验报告' --course '数据结构' --deadline "$DUE" \
+  --estimated-minutes 90 --store "$STORE"
+ASSIGNMENT_ID="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[-1]["assignment_id"])' "$STORE")"
+
+# --upcoming 默认查看未来 7 天，也可以显式写出天数
+python3 -m smart_campus_assistant.assignment_planner list --upcoming --store "$STORE"
+python3 -m smart_campus_assistant.assignment_planner list --upcoming 14 --store "$STORE"
+
+python3 -m smart_campus_assistant.assignment_planner done "$ASSIGNMENT_ID" --store "$STORE"
+python3 -m smart_campus_assistant.assignment_planner list --store "$STORE"
+python3 -m smart_campus_assistant.assignment_planner list --all --store "$STORE"
+```
+
+`done` 会将作业标记为已完成，默认的 `list` 会隐藏已完成项目，`list --all` 会再次显示它们。
+近期筛选包含今天和指定的最后一天，输出会标注“今日截止”或剩余天数。作业编号来自 `add` 命令，
+保存后会保持不变。
+
+要在隔离环境中检查新增、近期筛选、完成状态和持久化，可运行命令行冒烟脚本：
+
+```bash
+python3 scripts/smoke_assignment_planner.py
+```
+
 浏览器演示可在本地直接使用，作业数据按学号保存在当前浏览器中。启动 API 并设置 `VITE_API_BASE_URL` 后，课程作业会写入本地 SQLite 数据库，便于验证前后端流程；清除站点数据或更换浏览器后，本地浏览器数据需要重新添加。
 
 ## 使用考试复习计划
@@ -237,6 +274,23 @@ curl 'http://localhost:8000/api/room-finder?student_id=demo-001&date=2027-03-01&
 ```
 
 日期使用 `YYYY-MM-DD`，时刻使用 `HH:MM`；`min_capacity` 是可选参数，取值为 1–1000，省略时不按容量筛选。没有匹配结果时，小程序会提示“当前条件下没有可用教室”，并建议降低最低容量或调整校区、教室类型和空闲时段；若所选时间与本人课程冲突，也会显示冲突课程和时段，换一个时间后再查。
+
+## 聊天命令
+
+启动 API 后，可用 `curl` 向校园助手发送中文问题。请求需要提供演示学号，响应会返回回答和可用的结构化数据：
+
+```bash
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"图书馆借阅期限","student_id":"demo-001"}'
+
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"请查询我本周的课表","student_id":"demo-001"}'
+```
+
+未填写学号时，助手会提示先提供演示学号；没有匹配资料时，会明确说明无法回答。API 的完整请求格式可在
+`http://localhost:8000/docs` 查看。
 
 ## API 与小程序
 

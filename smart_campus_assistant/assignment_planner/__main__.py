@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from .planner import (
@@ -29,7 +29,7 @@ class ChineseHelpFormatter(argparse.HelpFormatter):
 
 def main() -> int:
     arguments = sys.argv[1:]
-    if arguments and arguments[0] in {"add", "list", "edit", "status", "export"}:
+    if arguments and arguments[0] in {"add", "list", "edit", "status", "done", "export"}:
         return _personal_main(arguments)
 
     parser = argparse.ArgumentParser(
@@ -85,6 +85,14 @@ def _personal_main(argv: list[str]) -> int:
     listing = commands.add_parser("list", help="查看待完成作业，可按课程筛选")
     listing.add_argument("--course", help="只显示指定课程")
     listing.add_argument("--all", action="store_true", help="同时显示已完成作业")
+    listing.add_argument(
+        "--upcoming",
+        nargs="?",
+        const=7,
+        type=int,
+        metavar="天数",
+        help="只显示今天至未来指定天数内截止的作业，默认 7 天",
+    )
     listing.add_argument("--store", type=Path, default=default_store_path(), help="个人数据文件路径")
 
     edit = commands.add_parser("edit", help="编辑作业信息")
@@ -102,6 +110,10 @@ def _personal_main(argv: list[str]) -> int:
     state.add_argument("--pending", action="store_true", help="标记为待完成")
     status.add_argument("--store", type=Path, default=default_store_path(), help="个人数据文件路径")
 
+    done = commands.add_parser("done", help="将作业标记为已完成")
+    done.add_argument("assignment_id", help="作业编号")
+    done.add_argument("--store", type=Path, default=default_store_path(), help="个人数据文件路径")
+
     export = commands.add_parser("export", help="导出作业截止提醒日历")
     export.add_argument("--out", type=Path, required=True, help="日历文件路径（.ics）")
     export.add_argument("--course", help="只导出指定课程")
@@ -118,12 +130,22 @@ def _personal_main(argv: list[str]) -> int:
             save_personal_assignments(args.store, assignments)
             print(f"已添加：{item.title}（{item.course}，编号：{item.assignment_id}）")
         elif args.command == "list":
+            if args.upcoming is not None and args.upcoming < 0:
+                parser.error("近期筛选天数不能小于 0")
             selected = filter_assignments(assignments, args.course)
             if not args.all:
                 selected = [item for item in selected if not item.completed]
+            if args.upcoming is not None:
+                today = date.today()
+                last_day = today + timedelta(days=args.upcoming)
+                selected = [item for item in selected if today <= item.deadline <= last_day]
             for item in selected:
                 state_text = "已完成" if item.completed else "待完成"
-                print(f"{item.deadline.isoformat()}  {item.course or '未填写课程'}  {item.title}  {state_text}  [{item.assignment_id}]")
+                due_text = item.deadline.isoformat()
+                if args.upcoming is not None:
+                    days_left = (item.deadline - today).days
+                    due_text += "（今日截止）" if days_left == 0 else f"（剩余 {days_left} 天）"
+                print(f"{due_text}  {item.course or '未填写课程'}  {item.title}  {state_text}  [{item.assignment_id}]")
             if not selected:
                 print("没有符合条件的作业。")
         elif args.command == "edit":
@@ -144,6 +166,10 @@ def _personal_main(argv: list[str]) -> int:
             item = update_assignment(assignments, args.assignment_id, completed=args.complete)
             save_personal_assignments(args.store, assignments)
             print(f"{item.title}：{'已完成' if item.completed else '待完成'}")
+        elif args.command == "done":
+            item = update_assignment(assignments, args.assignment_id, completed=True)
+            save_personal_assignments(args.store, assignments)
+            print(f"{item.title}：已完成")
         elif args.command == "export":
             selected = filter_assignments(assignments, args.course)
             if not args.include_completed:
@@ -151,7 +177,7 @@ def _personal_main(argv: list[str]) -> int:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(assignments_to_icalendar(selected), encoding="utf-8", newline="")
             print(f"已导出 {len(selected)} 项作业：{args.out}")
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+    except (OSError, OverflowError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         parser.error(str(error))
     return 0
 
