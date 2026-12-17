@@ -287,9 +287,17 @@ curl --fail --silent http://localhost:8000/api/chat \
 curl --fail --silent http://localhost:8000/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"message":"请查询我本周的课表","student_id":"demo-001"}'
+
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"帮我搜索数据素养课程的上课时间和地点","student_id":"demo-001"}'
+
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"请搜索林知远老师的课程安排","student_id":"demo-001"}'
 ```
 
-未填写学号时，助手会提示先提供演示学号；没有匹配资料时，会明确说明无法回答。API 的完整请求格式可在
+课程或教师搜索只会查询请求中 `student_id` 对应的个人课表；找到匹配项时，会列出课程、教师、星期、起止时间和地点。将示例中的课程名或教师姓名换成课表中的实际名称即可；没有匹配项时，助手会说明未找到结果并建议尝试课程名、教师姓名、星期、时间或地点关键词。未填写学号时，助手会提示先提供演示学号；没有匹配资料时，会明确说明无法回答。API 的完整请求格式可在
 `http://localhost:8000/docs` 查看。
 
 ## API 与小程序

@@ -1,10 +1,12 @@
 """Structured campus tools and community operations."""
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from .models import (
     Booking,
     Classrooms,
+    CourseSearch,
     LostClaimCreate,
     LostClaimDecision,
     LostFoundCreate,
@@ -32,6 +34,45 @@ def query_course_schedule(db, args: Schedule):
         (args.student_id, args.weekday, args.weekday, args.kind, args.kind),
     )
     return {"items": [dict(row) for row in rows]}
+
+
+def search_course_schedule(db, args: CourseSearch):
+    rows = db.execute(
+        """SELECT s.id, s.title, s.weekday, s.kind, s.date, s.start, s.end,
+                  c.building, c.name AS classroom,
+                  si.instructor_name AS teacher_name
+           FROM schedule s
+           JOIN classrooms c ON c.id = s.classroom_id
+           LEFT JOIN schedule_instructors si ON si.schedule_id = s.id
+           WHERE s.student_id = ? AND s.kind = 'course'
+           ORDER BY s.weekday, s.start, s.id""",
+        (args.student_id,),
+    )
+    query = args.query.casefold()
+    weekday_tokens = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7, "天": 7}
+    weekday_match = re.search(r"(?:星期|周)([一二三四五六日天])", query)
+    query_weekday = weekday_tokens[weekday_match[1]] if weekday_match else None
+    time_match = re.search(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)", query)
+    query_time = f"{int(time_match[1]):02d}:{time_match[2]}" if time_match else None
+    return {
+        "items": [
+            dict(row)
+            for row in rows
+            if row["title"].casefold() in query
+            or query in row["title"].casefold()
+            or (row["teacher_name"] or "").casefold() in query
+            or query in (row["teacher_name"] or "").casefold()
+            or (query_weekday is not None and row["weekday"] == query_weekday)
+            or (
+                query_time is not None
+                and row["start"] <= query_time < row["end"]
+            )
+            or any(
+                value and value.casefold() in query
+                for value in (row["building"], row["classroom"])
+            )
+        ]
+    }
 
 
 def find_empty_classrooms(db, args: Classrooms):
