@@ -77,3 +77,24 @@ def test_room_finder_returns_filtered_rooms_and_requested_free_interval(tmp_path
         and room["available_until"] == "10:00"
         for room in result["items"]
     )
+
+
+def test_room_finder_filters_by_minimum_capacity_and_returns_no_matches(tmp_path):
+    with TestClient(create_app(tmp_path / "campus.sqlite3")) as client:
+        params = {
+            "student_id": "demo-001",
+            "date": "2026-11-04",
+            "start": "09:00",
+            "end": "10:00",
+            "min_capacity": 49,
+        }
+        response = client.get("/api/room-finder", params=params)
+        no_match = client.get("/api/room-finder", params={**params, "min_capacity": 61})
+        invalid = client.get("/api/room-finder", params={**params, "min_capacity": 0})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["items"]
+    assert all(room["capacity"] >= 49 for room in response.json()["items"])
+    assert no_match.status_code == 200, no_match.text
+    assert no_match.json()["items"] == []
+    assert invalid.status_code == 422

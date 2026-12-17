@@ -1,6 +1,6 @@
 # 星云大学校园助手
 
-星云大学校园助手是面向虚构校园场景的开源示例项目，提供浏览器端校园问答与学习管理、小程序界面，以及可选的 FastAPI 服务。示例中的课程、学生和校园记录均为虚构数据；浏览器端默认离线运行，无需登录、启动后端或配置模型密钥即可体验。
+星云大学校园助手是面向虚构校园场景的开源示例项目，包含浏览器端校园问答与学习管理功能、微信小程序界面，以及可选的 FastAPI 服务。项目中的课程、学生和校园记录均为虚构数据。浏览器端默认离线运行，无需登录、启动后端或配置模型密钥即可体验。
 
 [在线浏览器演示](https://zhyzx35607.github.io/smart-campus-assistant/) · [作业计划文档](smart_campus_assistant/assignment_planner/README.md) · [英文版说明](README.en.md)
 
@@ -17,7 +17,7 @@
 - 按课程归档本地讲义、作业附件和复习资料，添加资料类型及备注，并将资料关联到作业。
 - 使用微信小程序浏览示例信息，或连接可选的校园 API。
 
-## 冷启动与一键运行
+## 安装与运行
 
 ### 浏览器离线演示
 
@@ -56,7 +56,7 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 - API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
 - 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
 
-### 冷环境启动与课程页面实跑
+### 从全新克隆启动并验证课程功能
 
 在新克隆的仓库中，准备 Python 3.12、Node.js 22 和 npm，并使用 Bash（macOS、Linux 或 WSL）。在第一个终端的仓库根目录安装并启动 API；首次启动会在 `.campus-data/` 创建 SQLite 数据库：
 
@@ -124,7 +124,7 @@ npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e
 
 ## 使用课堂笔记
 
-课程笔记需要连接 API 保存。先按“快速开始”中的命令启动 API，再在另一个终端启动连接该 API 的 Web H5：
+课程笔记需要连接 API 保存。先按“可选 API 服务”中的命令启动 API，再在另一个终端启动连接该 API 的 Web H5：
 
 ```bash
 cd web-h5
@@ -190,6 +190,24 @@ GET /api/course-calendar/conflicts?student_id=demo-001
 python scripts/smoke_timetable_conflicts.py
 ```
 
+## 查询空闲教室
+
+在 Web H5 导航中打开“空教室”，填写日期及课表中节次对应的实际开始、结束时间（`HH:MM`），结束时间必须晚于开始时间。可按需选择校区、教室类型和教学楼，并填写最低容量（人数，留空不限）。当前课表没有统一的节次编号，查询按日期和起止时间检查课程冲突，不直接接收节次编号。
+
+结果显示教室名称、位置、容量及可用时段，并排除被其他课程占用的教室。若与本人课程冲突会提示冲突课程，没有符合条件的教室时会提示无匹配结果。
+
+也可直接调用 API，例如查询 `demo-001` 在指定时段、校区、类型和教学楼中至少有 20 个座位的教室：
+
+```http
+GET /api/room-finder?student_id=demo-001&date=2026-11-04&start=09:00&end=10:00&min_capacity=20&campus=星轨校区&room_type=普通教室&building=星轨教学楼
+```
+
+安装后端依赖后，在仓库根目录运行以下命令，可通过真实 API 端到端验证课程占用排除、最低容量筛选及无匹配结果。脚本会自动启动 API，并使用、清理临时数据库，无需手动启动后端：
+
+```bash
+python scripts/smoke_available_rooms.py
+```
+
 ## API 与小程序
 
 - `POST /api/chat` 根据校园政策资料和工具结果回答问题。示例请求如下：
@@ -206,7 +224,7 @@ python scripts/smoke_timetable_conflicts.py
 
 可通过 `CAMPUS_DB_PATH` 指定数据库位置，并通过 `CAMPUS_CORS_ORIGINS` 配置允许的浏览器来源。配置 `OPENAI_API_KEY` 和 `CAMPUS_CHAT_MODEL` 后可启用模型辅助的工具选择；配置 `CAMPUS_EMBEDDING_MODEL` 可启用语义检索。`OPENAI_BASE_URL` 用于选择兼容的服务提供方。演示身份使用学号模拟，实际部署需配置身份验证和访问控制。
 
-## 生产构建与日历冒烟检查
+## 构建与自动化验证
 
 在仓库根目录执行以下命令可完成前端 TypeScript 检查和生产构建。构建产物位于 `web-h5/dist`：
 
@@ -237,9 +255,9 @@ python scripts/smoke_course_calendar_export.py
 python -m pip install -r server/requirements-dev.txt
 python -m ruff check server
 python -m pytest -q server/tests
-npm ci && npm run typecheck
 cd web-h5
 npm ci
+npm run build
 npm test
 ```
 

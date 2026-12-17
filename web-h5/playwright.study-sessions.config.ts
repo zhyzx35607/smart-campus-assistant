@@ -6,6 +6,7 @@ const timezoneOffset = offset > 14 ? offset - 24 : offset
 const timezoneId = timezoneOffset === 0
   ? 'Etc/GMT'
   : `Etc/GMT${timezoneOffset < 0 ? '+' : '-'}${Math.abs(timezoneOffset)}`
+const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,5 +21,6 @@ export default defineConfig({
     browserName: 'chromium',
     headless: true,
     timezoneId,
+    ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),
   },
 })

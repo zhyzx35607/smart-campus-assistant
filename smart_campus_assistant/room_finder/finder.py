@@ -115,6 +115,7 @@ def find_available_rooms(
     *,
     campus: str | None = None,
     room_type: str | None = None,
+    min_capacity: int | None = None,
     room_schedules: Iterable[Mapping] | Mapping = (),
     semester_start: date | str | None = None,
     semester_end: date | str | None = None,
@@ -164,6 +165,8 @@ def find_available_rooms(
         if selected_campus and str(room_campus or "").strip().casefold() != selected_campus:
             continue
         if selected_type and str(kind or "").strip().casefold() != selected_type:
+            continue
+        if min_capacity is not None and int(_field(room, "capacity", default=0)) < min_capacity:
             continue
         if any(_overlaps(booking, day, slot_start, slot_end) for booking in _room_bookings(room_schedules, room)):
             continue

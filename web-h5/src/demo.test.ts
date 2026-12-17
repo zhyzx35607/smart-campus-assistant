@@ -46,11 +46,16 @@ describe('campus tools', () => {
   it('filters by campus, type and building and shows the available location and slot', () => {
     expect(demoTool(classrooms, {
       student_id, date: '2026-12-14', start: '10:30', end: '12:00',
-      campus: '晨光校区', room_type: '阶梯教室', building: '晨光教学楼',
+      campus: '晨光校区', room_type: '阶梯教室', building: '晨光教学楼', min_capacity: 36,
     }, initialState()).items).toMatchObject([{
-      id: 'light-302', location: '晨光教学楼 302', available_date: '2026-12-14',
+      id: 'light-302', name: '302', capacity: 36, location: '晨光教学楼 302', available_date: '2026-12-14',
       available_from: '10:30', available_until: '12:00',
     }])
+  })
+  it('filters rooms below the minimum capacity and returns no matches when none qualify', () => {
+    const query = { student_id, date: '2026-12-14', start: '10:30', end: '12:00', min_capacity: 49 }
+    expect(demoTool(classrooms, query, initialState()).items?.map((item) => item.id)).toEqual(['light-201'])
+    expect(demoTool(classrooms, { ...query, min_capacity: 61 }, initialState()).items).toEqual([])
   })
   it('excludes rooms occupied by another student', () => {
     expect(demoTool(classrooms, {

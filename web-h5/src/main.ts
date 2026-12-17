@@ -351,11 +351,12 @@ app.innerHTML = `
     </section>
     <section class="panel" id="classrooms" hidden>
       <h2>空闲教室</h2>
-      <p>选择日期和自习时段，系统会排除与本人课程冲突的时间，并按校区、类型和教学楼筛选。</p>
+      <p>按课表中节次对应的起止时间查询；系统会排除与本人课程冲突的时间，并按校区、类型、教学楼和最低容量筛选。</p>
       <form id="classroom-form" class="fields">
         <label>校区<select name="campus"><option value="">全部校区</option><option>星轨校区</option><option>晨光校区</option></select></label>
         <label>教室类型<select name="room_type"><option value="">全部类型</option><option>普通教室</option><option>阶梯教室</option></select></label>
         <label>教学楼<select name="building"><option value="">全部教学楼</option><option>星轨教学楼</option><option>晨光教学楼</option></select></label>
+        <label>最低容量（人）<input name="min_capacity" type="number" min="1" max="1000" step="1" placeholder="不限"></label>
         ${timeFields}<button>查询教室</button>
       </form>
       <div id="classroom-results" role="status"></div>
@@ -475,7 +476,7 @@ const campusEvents = mountCampusEvents(find('campus-events-app'), student)
 const values = (form: HTMLFormElement): Fields => Object.fromEntries(
   Array.from(new FormData(form), ([name, value]) => {
     const input = String(value).trim()
-    return [name, !input ? undefined : ['weekday', 'capacity'].includes(name) ? Number(input) : input]
+    return [name, !input ? undefined : ['weekday', 'capacity', 'min_capacity'].includes(name) ? Number(input) : input]
   }),
 )
 
@@ -1130,7 +1131,7 @@ form('schedule-form', 'schedule-results', async (element) => {
 
 form('classroom-form', 'classroom-results', async (element) => {
   const query = { ...values(element), student_id: student() } as {
-    student_id: string; date: string; start: string; end: string; campus?: string; room_type?: string; building?: string
+    student_id: string; date: string; start: string; end: string; campus?: string; room_type?: string; building?: string; min_capacity?: number
   }
   const result = await findAvailableRooms(query)
   if (result.conflicts?.length) {

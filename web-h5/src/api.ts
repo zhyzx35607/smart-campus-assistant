@@ -18,7 +18,7 @@ export interface RoomFinderQuery extends Fields {
   campus?: string
   room_type?: string
   building?: string
-  capacity?: number
+  min_capacity?: number
 }
 
 export interface TextbookReservation {
