@@ -2,7 +2,6 @@
 
 from server.agent import SCHEDULE, offline_route
 
-
 STUDENT_ID = "assistant-timetable"
 
 
@@ -120,3 +119,52 @@ def test_chat_clearly_reports_no_timetable_conflicts(client):
     assert any(phrase in answer for phrase in (
         "没有冲突", "未发现冲突", "未发现课表冲突", "无冲突", "没有重叠",
     ))
+
+
+def test_chat_exports_personal_course_calendar_ics(client):
+    _insert_timetable(client, STUDENT_ID, [
+        (1011, "个人课表 ICS 测试课程", 1, "09:00", "10:30"),
+    ])
+
+    result = _chat(client, "请导出我的个人课表为 ICS")
+
+    assert result["tool"] == "export_course_calendar_ics"
+    download_url = result["data"]["download_url"]
+    assert download_url == f"/api/course-calendar/export?student_id={STUDENT_ID}"
+
+    response = client.get(download_url)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/calendar")
+    assert "SUMMARY:个人课表 ICS 测试课程\r\n" in response.text
+    assert "DTSTART;TZID=Asia/Shanghai:20260907T090000\r\n" in response.text
+    assert "DTEND;TZID=Asia/Shanghai:20260907T103000\r\n" in response.text
+    assert "LOCATION:星轨教学楼 1011室\r\n" in response.text
+
+
+def test_chat_explains_personal_course_calendar_export_when_schedule_is_empty(client):
+    student_id = "assistant-empty-export"
+    _insert_timetable(client, student_id, [])
+
+    result = _chat(client, "请导出我的个人课表为 ICS", student_id)
+
+    assert result["tool"] == "export_course_calendar_ics"
+    assert any(phrase in result["answer"] for phrase in (
+        "没有课程", "暂无可导出的课程", "没有可导出的课程", "课表为空",
+    ))
+    assert not (result["data"] or {}).get("download_url")
+
+
+def test_chat_explains_missing_course_time_when_exporting_personal_calendar(client):
+    student_id = "assistant-missing-time-export"
+    _insert_timetable(client, student_id, [
+        (1012, "缺少时间的课表课程", 1, "", "10:00"),
+    ])
+
+    result = _chat(client, "请导出我的个人课表为 ICS", student_id)
+
+    assert result["tool"] == "export_course_calendar_ics"
+    assert "课程" in result["answer"]
+    assert "开始时间" in result["answer"]
+    assert "结束时间" in result["answer"]
+    assert not (result["data"] or {}).get("download_url")

@@ -10,6 +10,13 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL || launchOptions.get('api_bas
 const storageKey = 'nebula-campus-demo-v2'
 export const isOffline = !baseUrl
 
+export function courseCalendarDownloadHref(path: string): string | null {
+  if (!baseUrl || !/^\/api\/course-calendar\/export\?student_id=[A-Za-z0-9_-]{1,32}$/.test(path)) {
+    return null
+  }
+  return baseUrl + path
+}
+
 export interface RoomFinderQuery extends Fields {
   student_id: string
   date: string

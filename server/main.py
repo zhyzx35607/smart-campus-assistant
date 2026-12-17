@@ -32,7 +32,6 @@ from .course_calendar import (
     get_snapshot_calendar,
     get_teaching_week_range,
 )
-from .timetable_conflicts import find_timetable_conflicts
 from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
@@ -78,6 +77,7 @@ from .services import (
     search_lost_found,
 )
 from .store import Store
+from .timetable_conflicts import find_timetable_conflicts
 
 
 def create_app(db_path=None, provider=None):
@@ -346,18 +346,24 @@ def create_app(db_path=None, provider=None):
     @application.get("/api/course-calendar/export")
     def course_calendar_week_export(
         student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
-        week: int = Query(..., ge=1),
+        week: int | None = Query(default=None, ge=1),
     ):
         with store.connection() as db:
             calendar = get_course_calendar(db, student_id)
         if calendar is None:
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         try:
-            week_start, week_end = get_teaching_week_range(calendar, week)
-            content = build_calendar_download(calendar, 0, week_start, week_end)
+            if week is None:
+                content = build_calendar_download(calendar, 0)
+            else:
+                week_start, week_end = get_teaching_week_range(calendar, week)
+                content = build_calendar_download(calendar, 0, week_start, week_end)
         except (TypeError, ValueError) as error:
             raise HTTPException(422, detail=str(error)) from error
-        filename = f"course-calendar-{calendar['semester']['start']}-week-{week}.ics"
+        if week is None:
+            filename = f"course-calendar-{calendar['semester']['start']}.ics"
+        else:
+            filename = f"course-calendar-{calendar['semester']['start']}-week-{week}.ics"
         return Response(
             content=content,
             media_type="text/calendar; charset=utf-8",

@@ -18,6 +18,8 @@ export interface ToolReply {
   item?: Row
   rooms?: Row[]
   matches?: Row[]
+  download_url?: string
+  filename?: string
   date?: string
   start?: string
   end?: string

@@ -5,9 +5,17 @@ import unicodedata
 
 from pydantic import ValidationError
 
-from .course_calendar import get_course_calendar
+from .course_calendar import build_calendar_download, get_course_calendar
 from .knowledge import Knowledge
-from .models import Booking, Classrooms, CourseSearch, LostSearch, LostWrite, Policy, Schedule
+from .models import (
+    Booking,
+    Classrooms,
+    CourseSearch,
+    LostSearch,
+    LostWrite,
+    Policy,
+    Schedule,
+)
 from .provider import ProviderError
 from .services import (
     ToolError,
@@ -27,6 +35,7 @@ CLASSROOMS = "find_empty_classrooms"
 BOOKING = "book_study_room"
 LOST_SEARCH = "search_lost_and_found"
 LOST_WRITE = "post_lost_item"
+COURSE_CALENDAR_EXPORT = "export_course_calendar_ics"
 TOOLS = {
     POLICY: (Policy, None, "Search official campus policy articles."),
     SCHEDULE: (Schedule, query_course_schedule, "Read the selected demo student's schedule."),
@@ -64,6 +73,8 @@ class Agent:
             return handler(db, args)
 
     def decide(self, message, student_id):
+        if is_course_calendar_export_request(message):
+            return course_calendar_export_route(student_id)
         if is_explicit_course_search_request(message):
             return course_search_route(message, student_id)
         if self.provider.chat_model:
@@ -99,6 +110,47 @@ class Agent:
         name, args, prompt = self.decide(message, student_id)
         if prompt:
             return {"answer": prompt, "citations": [], "tool": name, "data": None}
+        if name == COURSE_CALENDAR_EXPORT:
+            with self.store.connection() as db:
+                calendar = get_course_calendar(db, args["student_id"])
+            if calendar is None:
+                return {
+                    "answer": "当前学期尚未设置个人课表，暂时无法导出日历文件。",
+                    "citations": [],
+                    "tool": name,
+                    "data": None,
+                }
+            try:
+                content = build_calendar_download(calendar, 0)
+            except (TypeError, ValueError) as error:
+                detail = str(error)
+                if detail not in {
+                    "当前课表没有课程，暂无可导出的课程。",
+                    "课程缺少完整的上课时间，请补充开始时间和结束时间后再导出。",
+                    "所选日期范围内没有可导出的课程。",
+                }:
+                    detail = "当前课表信息不完整，暂时无法生成整学期日历文件。"
+                return {
+                    "answer": detail,
+                    "citations": [],
+                    "tool": name,
+                    "data": None,
+                }
+            if "BEGIN:VEVENT" not in content:
+                return {
+                    "answer": "当前学期没有可导出的实际上课场次，暂时无法生成日历文件。",
+                    "citations": [],
+                    "tool": name,
+                    "data": None,
+                }
+            filename = f"course-calendar-{calendar['semester']['start']}.ics"
+            download_url = f"/api/course-calendar/export?student_id={args['student_id']}"
+            return {
+                "answer": "已生成个人课表整学期日历文件，请点击下方链接下载。",
+                "citations": [],
+                "tool": name,
+                "data": {"download_url": download_url, "filename": filename},
+            }
         data = self.dispatch(name, args)
         if name == POLICY:
             return {**data, "tool": name, "data": None}
@@ -197,6 +249,8 @@ def format_course_search_answer(items, query):
 
 def offline_route(message, student_id):
     lower = message.casefold()
+    if is_course_calendar_export_request(message):
+        return course_calendar_export_route(student_id)
     if is_explicit_course_search_request(message):
         return course_search_route(message, student_id)
     if any(term in lower for term in ("政策", "规定", "办法", "policy", "rules")):
@@ -259,6 +313,19 @@ def is_explicit_course_search_request(message):
         term in message for term in ("课程", "课程", "教师", "老师", "查课", "找课", "搜课")
     )
     return has_search_action and has_course_reference
+
+
+def is_course_calendar_export_request(message):
+    normalized = unicodedata.normalize("NFKC", message).casefold()
+    has_export_action = any(term in normalized for term in ("导出", "下载", "export"))
+    has_schedule_reference = any(term in normalized for term in ("课表", "课程表", "课程安排"))
+    has_calendar_file_reference = "日历文件" in normalized or "ics" in normalized
+    return has_export_action and (has_schedule_reference or has_calendar_file_reference)
+
+
+def course_calendar_export_route(student_id):
+    prompt = None if student_id else "导出个人课表需要先填写学号，例如 demo-001。"
+    return COURSE_CALENDAR_EXPORT, {"student_id": student_id}, prompt
 
 
 def is_schedule_request(message):

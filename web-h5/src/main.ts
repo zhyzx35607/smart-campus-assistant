@@ -1,5 +1,6 @@
 import {
-  chat, createStudySession, createStudyGapPlan, deleteStudyGapPlan, findAvailableRooms, isOffline,
+  chat, courseCalendarDownloadHref, createStudySession, createStudyGapPlan, deleteStudyGapPlan,
+  findAvailableRooms, isOffline,
   joinStudySession, leaveStudySession, listStudyGapPlans, listStudySessions, updateStudyGapPlan, tool,
 } from './api'
 import type {
@@ -1102,9 +1103,15 @@ function renderReply(question: string, reply: ChatReply) {
   const citations = reply.citations.map((citation) =>
     `<article class="citation"><strong>${text(citation.title)} · ${text(citation.article)}</strong><p>${text(citation.text)}</p></article>`,
   ).join('')
+  const downloadUrl = typeof reply.data?.download_url === 'string'
+    ? courseCalendarDownloadHref(reply.data.download_url)
+    : null
+  const download = downloadUrl
+    ? `<p><a href="${text(downloadUrl)}">${text(reply.data?.filename || '下载课表日历文件')}</a></p>`
+    : ''
   const rows = reply.tool && reply.data?.items?.length ? cards(reply.tool, reply.data.items) : ''
   find('conversation').insertAdjacentHTML('beforeend',
-    `<div class="exchange"><p class="question">${text(question)}</p><div class="answer"><p>${text(reply.answer)}</p>${citations}${rows}</div></div>`,
+    `<div class="exchange"><p class="question">${text(question)}</p><div class="answer"><p>${text(reply.answer)}</p>${download}${citations}${rows}</div></div>`,
   )
 }
 
