@@ -4,6 +4,7 @@ import re
 
 from pydantic import ValidationError
 
+from .course_calendar import get_course_calendar
 from .knowledge import Knowledge
 from .models import Booking, Classrooms, LostSearch, LostWrite, Policy, Schedule
 from .provider import ProviderError
@@ -15,6 +16,7 @@ from .services import (
     query_course_schedule,
     search_lost_and_found,
 )
+from .timetable_conflicts import find_timetable_conflicts
 
 POLICY = "search_campus_policy"
 SCHEDULE = "query_course_schedule"
@@ -33,6 +35,7 @@ TOOLS = {
 MODEL_TOOLS = {POLICY, SCHEDULE, CLASSROOMS, LOST_SEARCH}
 DAYS = dict(zip("一二三四五六日", range(1, 8), strict=True))
 DAYS["天"] = 7
+WEEKDAY_NAMES = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
 
 
 class Agent:
@@ -81,9 +84,18 @@ class Agent:
         data = self.dispatch(name, args)
         if name == POLICY:
             return {**data, "tool": name, "data": None}
+        if name == SCHEDULE:
+            with self.store.connection() as db:
+                calendar = get_course_calendar(db, args["student_id"])
+            conflicts = find_timetable_conflicts(calendar)
+            if args.get("weekday") is not None:
+                conflicts = [
+                    conflict for conflict in conflicts if conflict["weekday"] == args["weekday"]
+                ]
+            answer = format_schedule_answer(data.get("items", []), conflicts, calendar is None)
+            return {"answer": answer, "citations": [], "tool": name, "data": data}
         found = len(data.get("items", []))
         answer = {
-            SCHEDULE: f"找到 {found} 条课表或考试安排。",
             CLASSROOMS: f"找到 {found} 间当前时段可用的教室。",
             BOOKING: "请在研讨间列表选择时段，再提交或取消预约。",
             LOST_SEARCH: f"找到 {found} 条失物招领记录。",
@@ -91,11 +103,63 @@ class Agent:
         return {"answer": answer, "citations": [], "tool": name, "data": data}
 
 
+def format_schedule_answer(items, conflicts, calendar_missing):
+    lines = []
+    if items:
+        lines.append("课表安排：")
+        by_weekday = {}
+        for item in items:
+            by_weekday.setdefault(item["weekday"], []).append(item)
+        for weekday in sorted(by_weekday):
+            weekday_name = WEEKDAY_NAMES[weekday - 1] if 1 <= weekday <= 7 else f"星期{weekday}"
+            lines.append(f"{weekday_name}：")
+            ordered_items = sorted(
+                by_weekday[weekday],
+                key=lambda entry: (entry["start"], entry["end"], entry["title"]),
+            )
+            for item in ordered_items:
+                location = " ".join(filter(None, (item.get("building"), item.get("classroom"))))
+                details = []
+                if item.get("date"):
+                    details.append(item["date"])
+                if location:
+                    details.append(location)
+                if item.get("kind") == "exam":
+                    details.append("考试")
+                suffix = f"（{'，'.join(details)}）" if details else ""
+                lines.append(f"- {item['start']}–{item['end']} {item['title']}{suffix}")
+    else:
+        lines.append("未查询到符合条件的课程或考试安排。")
+
+    if conflicts:
+        lines.append(f"发现 {len(conflicts)} 次课程时间重叠：")
+        for conflict in conflicts:
+            weekday_name = WEEKDAY_NAMES[conflict["weekday"] - 1]
+            courses = "；".join(
+                f"{course['title']}（{course['start']}–{course['end']}，{course['location']}）"
+                for course in conflict["courses"]
+            )
+            lines.append(
+                f"- {conflict['date']}（{weekday_name}）{conflict['overlap_start']}–"
+                f"{conflict['overlap_end']} 重叠：{courses}"
+            )
+    elif calendar_missing:
+        lines.append("当前学期尚未设置课程日历，无法检查课程冲突。")
+    else:
+        lines.append("未发现课表冲突。")
+    return "\n".join(lines)
+
+
 def offline_route(message, student_id):
     lower = message.casefold()
     if any(term in lower for term in ("政策", "规定", "办法", "policy", "rules")):
         return POLICY, {"query": message}, None
-    if "课表" in message or "schedule" in lower or any(term in message for term in ("考试安排", "考试时间")):
+    if (
+        "课表" in message
+        or "课程安排" in message
+        or "schedule" in lower
+        or any(term in message for term in ("考试安排", "考试时间"))
+    ):
         day = re.search(r"(?:星期|周)([一二三四五六日天])", message)
         args = {"student_id": student_id}
         if day:
