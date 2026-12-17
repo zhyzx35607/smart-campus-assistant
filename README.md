@@ -249,20 +249,64 @@ weekday,start,end,room,course
 
 ## 检查课表时间冲突
 
-在 Web H5 中打开“我的课表”，连接校园 API 后，系统会按当前学号读取个人课表并检查时间冲突。检查范围是学期起止日期内的真实上课日期（会根据课程周次展开），结果列出每次冲突的日期、双方课程及重叠时段；一节课结束时间与另一节课开始时间相邻不算冲突。若没有冲突，页面会明确提示无冲突。
-
-当前课表以实际起止时刻表示上课时段，未维护统一节次编号，因此冲突按日期与时段检查和展示，不推断第几节课。
-
-也可直接查询 API；例如使用示例学号 `demo-001`：
-
-```http
-GET /api/course-calendar/conflicts?student_id=demo-001
-```
-
-在仓库根目录运行以下命令可验证冲突检查流程：
+课表冲突检查读取服务端保存的当前学期课表，需要先启动 API 和连接 API 的 Web H5。按上文安装依赖后，在第一个终端的仓库根目录启动 API：
 
 ```bash
-python scripts/smoke_timetable_conflicts.py
+python -m uvicorn server.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+再打开第二个终端，启动 H5：
+
+```bash
+cd web-h5
+VITE_API_BASE_URL=http://localhost:8000 npm run dev
+```
+
+在浏览器打开 Vite 显示的地址，在页面顶部填写学号（示例身份为 `demo-001`），打开“我的课表”。页面会自动请求当前学号的课表并检查冲突；在“课程时间冲突”区域可查看日期、星期、重叠时段、课程完整起止时间和地点。修改学号后会重新读取对应课表，点击“重新检查冲突”可再次请求服务端结果。
+
+检查范围是学期起止日期内的真实上课日期，系统会根据每门课的教学周、单双周和调课安排展开日期。冲突按同一天的实际起止时刻判断：两段时间有交集才算冲突，上一节课结束时间等于下一节课开始时间的相邻课程不算冲突；当前课表没有统一的节次编号，因此不会根据第几节课推断冲突。一个冲突条目表示一对在某个日期重叠的课程，跨多个日期会分别列出。
+
+离线演示（未设置 `VITE_API_BASE_URL`）不会进行服务端冲突检查，也不会用浏览器“自习计划”中的本地课表推断冲突，页面会提示“离线模式不提供服务端课表冲突检查；本地课表不会用于推断冲突。”
+
+也可以直接调用 API。下面的请求查询示例学号 `demo-001`：
+
+```bash
+curl --fail --show-error --silent \
+  'http://localhost:8000/api/course-calendar/conflicts?student_id=demo-001'
+```
+
+成功响应的结构如下（`semester` 中还会返回学期名称、起止日期和时区）：
+
+```json
+{
+  "semester": {
+    "name": "2026 秋季学期",
+    "start": "2026-09-07",
+    "end": "2027-01-15",
+    "time_zone": "Asia/Shanghai"
+  },
+  "conflict_count": 1,
+  "conflicts": [
+    {
+      "date": "2026-09-07",
+      "weekday": 1,
+      "overlap_start": "09:30",
+      "overlap_end": "10:00",
+      "courses": [
+        {"title": "课程甲", "start": "09:00", "end": "10:00", "location": "教学楼 A101"},
+        {"title": "课程乙", "start": "09:30", "end": "10:30", "location": "教学楼 B202"}
+      ]
+    }
+  ]
+}
+```
+
+`conflict_count` 是 `conflicts` 条目的数量；每项的 `date` 使用 `YYYY-MM-DD`，`weekday` 使用 ISO 星期编号（周一为 `1`，周日为 `7`），`overlap_start` 和 `overlap_end` 是实际重叠时段，`courses` 列出发生重叠的课程及其完整时段和地点。无冲突时 API 返回 `conflict_count: 0` 和空数组 `conflicts: []`，页面提示“当前学期课表无冲突”。学号没有当前学期课表时，API 返回 HTTP 404，`detail` 为“该学生尚未设置当前学期课表。”；API 不可用或请求失败时，页面提示“暂时无法读取服务端冲突结果，无法确认是否存在冲突。”
+
+在仓库根目录运行以下冒烟脚本，可在临时数据库和随机端口中启动真实 FastAPI 服务并验证冲突流程。脚本会检查跨周重复冲突、相邻课程不误报、无冲突和无课程提示，以及聊天结果的课程排序和冲突展示：
+
+```bash
+python scripts/smoke_schedule_conflicts.py
 ```
 
 ## 查询空闲教室
