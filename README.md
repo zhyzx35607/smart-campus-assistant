@@ -336,6 +336,14 @@ curl --fail --silent http://localhost:8000/api/chat \
 
 curl --fail --silent http://localhost:8000/api/chat \
   -H 'Content-Type: application/json' \
+  -d '{"message":"下一节什么课","student_id":"demo-001"}'
+
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"下节课在哪？","student_id":"demo-001"}'
+
+curl --fail --silent http://localhost:8000/api/chat \
+  -H 'Content-Type: application/json' \
   -d '{"message":"帮我搜索数据素养课程的上课时间和地点","student_id":"demo-001"}'
 
 curl --fail --silent http://localhost:8000/api/chat \
@@ -345,6 +353,17 @@ curl --fail --silent http://localhost:8000/api/chat \
 
 课程或教师搜索只会查询请求中 `student_id` 对应的个人课表；找到匹配项时，会列出课程、教师、星期、起止时间和地点。将示例中的课程名或教师姓名换成课表中的实际名称即可；没有匹配项时，助手会说明未找到结果并建议尝试课程名、教师姓名、星期、时间或地点关键词。未填写学号时，助手会提示先提供演示学号；没有匹配资料时，会明确说明无法回答。API 的完整请求格式可在
 `http://localhost:8000/docs` 查看。
+
+也可以直接问“下一节什么课”“下节课在哪”或“今天还有下一节课吗？”。助手会根据当前日期和时间，结合当前学期的起止日期、课程星期及教学周安排查找下一次实际课程，并列出课程名称、明确日期、开始和结束时间及地点。教学周以学期开始日所在周为第 1 周（周一至周日），再按课表已有的每周、单周、双周或指定周次规则筛选；今天没有后续课程时会继续查找学期范围内的下一次课程。正在进行的课程会单独标出；课表缺少地点时会提示未提供，不会推测教室。若最早时段有重叠课程，会一并列出并提示核对冲突。
+
+安装 API 依赖后，在仓库根目录运行下面的命令，可实跑下一节课查询：
+
+```bash
+python -m pip install -r server/requirements.txt
+python scripts/smoke_next_class.py
+```
+
+该脚本会在随机本机端口启动真实 API，通过 `/api/chat` 验证助手分发、个人课表读取和回复生成，并回归周课表查询、冲突检查及 ICS 导出。测试数据和 SQLite 数据库仅写入 `$TMPDIR` 下的临时目录，脚本用注入的验证时钟覆盖当日、跨日、单双周和正在上课场景，不修改系统时钟；结束后会关闭服务并清理数据。
 
 ## API 与小程序
 
