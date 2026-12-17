@@ -5,10 +5,10 @@ from __future__ import annotations
 import csv
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 
 @dataclass(frozen=True)
@@ -104,36 +104,71 @@ def load_personal_assignments(path: str | Path) -> list[Assignment]:
     if not store.exists():
         return []
     rows = json.loads(store.read_text(encoding="utf-8"))
-    return [
-        Assignment(
+    assignments: list[Assignment] = []
+    used_ids: set[str] = set()
+    for index, row in enumerate(rows):
+        assignment_id = str(row.get("assignment_id") or "").strip()
+        assignment = Assignment(
             title=row["title"],
             deadline=date.fromisoformat(row["deadline"]),
             estimated_minutes=int(row["estimated_minutes"]),
             completed_minutes=int(row.get("completed_minutes", 0)),
             course=row.get("course", ""),
             completed=bool(row.get("completed", False)),
-            assignment_id=row["assignment_id"],
+            assignment_id=assignment_id,
         )
-        for row in rows
-    ]
+        if not assignment_id or assignment_id in used_ids:
+            # Older stores did not include an ID. Deriving one from the row
+            # keeps repeated reads stable until the store is next written.
+            identity = json.dumps(
+                {
+                    "index": index,
+                    "title": assignment.title,
+                    "course": assignment.course,
+                    "deadline": assignment.deadline.isoformat(),
+                    "estimated_minutes": assignment.estimated_minutes,
+                    "completed_minutes": assignment.completed_minutes,
+                    "completed": assignment.completed,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            assignment_id = uuid5(NAMESPACE_URL, identity).hex
+            while assignment_id in used_ids:
+                assignment_id = uuid5(NAMESPACE_URL, f"{identity}:{assignment_id}").hex
+            assignment = replace(assignment, assignment_id=assignment_id)
+        used_ids.add(assignment_id)
+        assignments.append(assignment)
+    return assignments
 
 
 def save_personal_assignments(path: str | Path, assignments: list[Assignment]) -> None:
     """Persist assignments as a small, readable per-user JSON file."""
     store = Path(path)
     store.parent.mkdir(parents=True, exist_ok=True)
-    rows = [
-        {
-            "assignment_id": item.assignment_id or uuid4().hex,
-            "title": item.title,
-            "course": item.course,
-            "deadline": item.deadline.isoformat(),
-            "estimated_minutes": item.estimated_minutes,
-            "completed_minutes": item.completed_minutes,
-            "completed": item.completed,
-        }
-        for item in assignments
-    ]
+    rows: list[dict[str, object]] = []
+    used_ids: set[str] = set()
+    for index, item in enumerate(assignments):
+        assignment_id = str(item.assignment_id or "").strip()
+        if not assignment_id or assignment_id in used_ids:
+            assignment_id = uuid4().hex
+            while assignment_id in used_ids:
+                assignment_id = uuid4().hex
+            item = replace(item, assignment_id=assignment_id)
+            assignments[index] = item
+        used_ids.add(assignment_id)
+        rows.append(
+            {
+                "assignment_id": assignment_id,
+                "title": item.title,
+                "course": item.course,
+                "deadline": item.deadline.isoformat(),
+                "estimated_minutes": item.estimated_minutes,
+                "completed_minutes": item.completed_minutes,
+                "completed": item.completed,
+            }
+        )
     temporary = store.with_suffix(store.suffix + ".tmp")
     temporary.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporary.replace(store)
