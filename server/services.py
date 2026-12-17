@@ -60,8 +60,8 @@ def search_course_schedule(db, args: CourseSearch):
             for row in rows
             if row["title"].casefold() in query
             or query in row["title"].casefold()
-            or (row["instructor_name"] or "").casefold() in query
-            or query in (row["instructor_name"] or "").casefold()
+            or (row["teacher_name"] or "").casefold() in query
+            or query in (row["teacher_name"] or "").casefold()
             or (query_weekday is not None and row["weekday"] == query_weekday)
             or (
                 query_time is not None
