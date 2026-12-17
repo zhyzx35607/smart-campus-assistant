@@ -97,6 +97,59 @@ def _course_name(row: Mapping) -> str:
     return str(title)
 
 
+def _teacher_name(row: Mapping) -> str:
+    teacher = _field(row, "teacher", "teacher_name", "teacherName", "instructor", "instructor_name")
+    if isinstance(teacher, (list, tuple, set, frozenset)):
+        return "、".join(str(name).strip() for name in teacher if str(name).strip())
+    return str(teacher or "").strip()
+
+
+def _escape_ics_value(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\n", "\\n")
+        .replace(",", "\\,")
+        .replace(";", "\\;")
+    )
+
+
+def _fold_ics_line(line: str) -> list[str]:
+    result: list[str] = []
+    current = ""
+    byte_count = 0
+    for character in line:
+        size = len(character.encode("utf-8"))
+        if byte_count + size > 75:
+            result.append(current)
+            current, byte_count = " ", 1
+        current += character
+        byte_count += size
+    result.append(current)
+    return result
+
+
+def _add_teacher_descriptions(
+    content: str,
+    events: list[CalendarEvent],
+    teachers_by_event: Mapping[CalendarEvent, tuple[str, ...]],
+) -> str:
+    if not teachers_by_event:
+        return content
+    sections = content.split("BEGIN:VEVENT\r\n")
+    updated_sections = [sections[0]]
+    for event, section in zip(events, sections[1:]):
+        body, marker, remainder = section.partition("END:VEVENT\r\n")
+        teachers = teachers_by_event.get(event, ())
+        if teachers and marker:
+            description = _escape_ics_value("任课教师：" + "、".join(teachers))
+            body += "".join(f"{line}\r\n" for line in _fold_ics_line(f"DESCRIPTION:{description}"))
+        updated_sections.append(body + marker + remainder)
+    updated_sections.extend(sections[len(events) + 1 :])
+    return "BEGIN:VEVENT\r\n".join(updated_sections)
+
+
 def _meeting(row: Mapping) -> ClassMeeting:
     weeks, parity = _week_selection(row)
     try:
@@ -185,12 +238,12 @@ def _validate_adjustments(adjustments: Iterable[Mapping]) -> None:
             _as_date(new_date, "调课日期" if action == "move" else "补课日期")
 
 
-def expand_course_events(
+def _expand_course_events_with_teachers(
     courses: Iterable[Mapping],
     semester_start: date | str,
     semester_end: date | str,
     adjustments: Iterable[Mapping] = (),
-) -> list[CalendarEvent]:
+) -> tuple[list[CalendarEvent], dict[CalendarEvent, tuple[str, ...]]]:
     """按真实教学周展开课程，并应用停课、调课和补课记录。
 
     一周从包含学期起始日的周一开始编号。调课 action 支持 cancel、move、add。
@@ -205,6 +258,15 @@ def expand_course_events(
     exceptions = [_record(adjustment) for adjustment in adjustments]
     _validate_adjustments(exceptions)
     events: list[CalendarEvent] = []
+    teachers_by_event: dict[CalendarEvent, list[str]] = {}
+
+    def append_event(event: CalendarEvent, row: Mapping, fallback: Mapping | None = None) -> None:
+        events.append(event)
+        teacher = _teacher_name(row) or (_teacher_name(fallback) if fallback is not None else "")
+        if teacher:
+            teachers = teachers_by_event.setdefault(event, [])
+            if teacher not in teachers:
+                teachers.append(teacher)
 
     for course in source_courses:
         if _field(course, "kind", default="course") != "course":
@@ -215,12 +277,12 @@ def expand_course_events(
             if first <= day <= last:
                 matched = [item for item in exceptions if _matches_adjustment(course, day, item)]
                 if not matched:
-                    events.append(_event(course, day))
+                    append_event(_event(course, day), course)
                 for item in matched:
                     if _field(item, "action") == "move":
                         moved = _moved_event(course, item, first, last)
                         if moved is not None:
-                            events.append(moved)
+                            append_event(moved, item, course)
             continue
 
         recurring = expand_timetable([_meeting(course)], first, last)
@@ -229,13 +291,13 @@ def expand_course_events(
                 item for item in exceptions if _matches_adjustment(course, occurrence.date, item)
             ]
             if not matched:
-                events.append(occurrence)
+                append_event(occurrence, course)
                 continue
             for item in matched:
                 if _field(item, "action") == "move":
                     moved = _moved_event(course, item, first, last)
                     if moved is not None:
-                        events.append(moved)
+                        append_event(moved, item, course)
                 elif _field(item, "action") != "cancel":
                     raise ValueError("调课 action 必须是 cancel 或 move。")
 
@@ -244,9 +306,29 @@ def expand_course_events(
         if action == "add":
             day = _as_date(_field(item, "date", "new_date"), "补课日期")
             if first <= day <= last:
-                events.append(_event(item, day))
+                append_event(_event(item, day), item)
     unique_events = dict.fromkeys(events)
-    return sorted(unique_events, key=lambda event: (event.date, event.start, event.end, event.course, event.room))
+    ordered_events = sorted(
+        unique_events,
+        key=lambda event: (event.date, event.start, event.end, event.course, event.room),
+    )
+    unique_teachers = {
+        event: tuple(teachers)
+        for event, teachers in teachers_by_event.items()
+        if event in unique_events and teachers
+    }
+    return ordered_events, unique_teachers
+
+
+def expand_course_events(
+    courses: Iterable[Mapping],
+    semester_start: date | str,
+    semester_end: date | str,
+    adjustments: Iterable[Mapping] = (),
+) -> list[CalendarEvent]:
+    """按真实教学周展开课程，并应用停课、调课和补课记录。"""
+    events, _ = _expand_course_events_with_teachers(courses, semester_start, semester_end, adjustments)
+    return events
 
 
 def build_course_calendar_ics(
@@ -262,8 +344,14 @@ def build_course_calendar_ics(
     """生成含时区和可选课前提醒的课程 ICS 文本。"""
     if alert_minutes not in {0, 10, 30}:
         raise ValueError("提醒时间仅支持不提醒、提前 10 分钟或提前 30 分钟。")
-    events = expand_course_events(courses, semester_start, semester_end, adjustments)
+    events, teachers_by_event = _expand_course_events_with_teachers(
+        courses,
+        semester_start,
+        semester_end,
+        adjustments,
+    )
     content = build_ics(events, time_zone, calendar_name)
+    content = _add_teacher_descriptions(content, events, teachers_by_event)
     if alert_minutes:
         alarm = (
             "BEGIN:VALARM\r\n"
