@@ -31,6 +31,7 @@ from .course_calendar import (
     get_course_calendar,
     get_snapshot_calendar,
 )
+from .timetable_conflicts import find_timetable_conflicts
 from .course_notes_api import CourseNoteCreate, CourseNoteUpdate
 from .coursework_deadlines import CourseworkCompletion, CourseworkWrite
 from .exam_itinerary import ExamItineraryWrite
@@ -325,6 +326,21 @@ def create_app(db_path=None, provider=None):
         if calendar is None:
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
         return calendar
+
+    @application.get("/api/course-calendar/conflicts")
+    def course_calendar_conflicts(
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+    ):
+        with store.connection() as db:
+            calendar = get_course_calendar(db, student_id)
+        if calendar is None:
+            raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
+        conflicts = find_timetable_conflicts(calendar)
+        return {
+            "semester": calendar["semester"],
+            "conflict_count": len(conflicts),
+            "conflicts": conflicts,
+        }
 
     @application.get("/api/course-notes")
     def course_notes_list(
