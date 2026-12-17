@@ -115,6 +115,7 @@ def find_available_rooms(
     *,
     campus: str | None = None,
     room_type: str | None = None,
+    min_capacity: int | None = None,
     room_schedules: Iterable[Mapping] | Mapping = (),
     semester_start: date | str | None = None,
     semester_end: date | str | None = None,
@@ -126,6 +127,7 @@ def find_available_rooms(
     ``start``, and ``end``. Supplying both semester dates applies the existing
     timetable expansion rules (teaching weeks, alternating weeks, and changes).
     ``room_schedules`` contains dated/weekly bookings with a room ID or location.
+    ``min_capacity`` excludes rooms with missing or insufficient capacity when set.
     Intervals use half-open boundaries, so a class ending at 10:00 does not block
     a room requested from 10:00 onward.
     """
@@ -165,6 +167,13 @@ def find_available_rooms(
             continue
         if selected_type and str(kind or "").strip().casefold() != selected_type:
             continue
+        if min_capacity is not None:
+            try:
+                room_capacity = int(_field(room, "capacity"))
+            except (TypeError, ValueError):
+                continue
+            if room_capacity < min_capacity:
+                continue
         if any(_overlaps(booking, day, slot_start, slot_end) for booking in _room_bookings(room_schedules, room)):
             continue
         room["location"] = _location(room)

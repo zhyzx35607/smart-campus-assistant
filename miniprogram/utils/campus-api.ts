@@ -18,6 +18,7 @@ export interface RoomFinderQuery {
   end: string
   campus?: string
   roomType?: string
+  minCapacity?: number
 }
 
 export interface AvailableRoom {
@@ -87,6 +88,7 @@ export function requestRoomFinder(query: RoomFinderQuery): Promise<RoomFinderRep
     ['end', query.end],
     ...(query.campus ? [['campus', query.campus]] : []),
     ...(query.roomType ? [['room_type', query.roomType]] : []),
+    ...(query.minCapacity !== undefined ? [['min_capacity', String(query.minCapacity)]] : []),
   ].map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
 
   return new Promise((resolve) => {
