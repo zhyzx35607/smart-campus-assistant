@@ -1,0 +1,2 @@
+Vite without cache ignore: cache file add event observed
+Vite with cache ignore: cache file add event not observed
