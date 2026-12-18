@@ -56,6 +56,16 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 - API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
 - 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
 
+如需回放自习空档和课程资料的网页操作，请在仓库根目录运行以下命令。首次运行前先安装 Python 与 Node 依赖，并将 `PLAYWRIGHT_BROWSERS_PATH` 指向已存在且与锁定版 Playwright 兼容的 Chromium 缓存；脚本使用临时数据库并保留运行日志、失败截图和追踪文件。
+
+```bash
+python -m pip install -r server/requirements.txt
+cd web-h5 && npm ci
+cd .. && python scripts/smoke_campus_browser_ci_recovery.py
+```
+
+浏览器测试会启动真实 API 和网页服务，结束后自动关闭；失败时终端会显示日志与截图所在目录。
+
 ### 冷环境启动与课程页面实跑
 
 在新克隆的仓库中，准备 Python 3.12、Node.js 22 和 npm，并使用 Bash（macOS、Linux 或 WSL）。在第一个终端的仓库根目录安装并启动 API；首次启动会在 `.campus-data/` 创建 SQLite 数据库：
