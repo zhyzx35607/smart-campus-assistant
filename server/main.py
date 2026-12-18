@@ -77,7 +77,7 @@ from .services import (
     search_lost_found,
 )
 from .store import Store
-from .timetable_conflicts import find_timetable_conflicts
+from .timetable_conflicts import analyze_timetable_conflicts, find_timetable_conflicts
 
 
 def create_app(db_path=None, provider=None, clock=None):
@@ -330,15 +330,35 @@ def create_app(db_path=None, provider=None, clock=None):
 
     @application.get("/api/course-calendar/conflicts")
     def course_calendar_conflicts(
-        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
+        student_id: str = Query(..., min_length=1, max_length=32, pattern=r"^[A-Za-z0-9_-]+$"),
+        week: int | None = Query(default=None, ge=1),
     ):
         with store.connection() as db:
             calendar = get_course_calendar(db, student_id)
         if calendar is None:
             raise HTTPException(404, detail="该学生尚未设置当前学期课表。")
-        conflicts = find_timetable_conflicts(calendar)
+        if week is None:
+            conflicts = find_timetable_conflicts(calendar)
+            return {
+                "semester": calendar["semester"],
+                "conflict_count": len(conflicts),
+                "conflicts": conflicts,
+            }
+        try:
+            week_start, week_end = get_teaching_week_range(calendar, week)
+        except (TypeError, ValueError) as error:
+            raise HTTPException(422, detail=str(error)) from error
+        course_count, conflicts = analyze_timetable_conflicts(
+            calendar,
+            start_date=week_start,
+            end_date=week_end,
+        )
         return {
             "semester": calendar["semester"],
+            "week": week,
+            "week_start": week_start.isoformat(),
+            "week_end": week_end.isoformat(),
+            "course_count": course_count,
             "conflict_count": len(conflicts),
             "conflicts": conflicts,
         }
