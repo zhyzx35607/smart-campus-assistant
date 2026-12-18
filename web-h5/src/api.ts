@@ -363,6 +363,13 @@ export interface CourseCalendarConflicts {
   conflicts: CourseCalendarConflict[]
 }
 
+export interface CourseCalendarWeeklyConflicts extends CourseCalendarConflicts {
+  week: number
+  week_start: string
+  week_end: string
+  course_count: number
+}
+
 export interface CourseNote {
   id: number | string
   student_id: string
@@ -452,9 +459,14 @@ export async function getCourseCalendar(student_id: string): Promise<CourseCalen
   return read(`/api/course-calendar?${params}`)
 }
 
-export async function getCourseCalendarConflicts(student_id: string): Promise<CourseCalendarConflicts> {
+export function getCourseCalendarConflicts(student_id: string): Promise<CourseCalendarConflicts>
+export function getCourseCalendarConflicts(student_id: string, week: number): Promise<CourseCalendarWeeklyConflicts>
+export async function getCourseCalendarConflicts(
+  student_id: string, week?: number,
+): Promise<CourseCalendarConflicts | CourseCalendarWeeklyConflicts> {
   if (isOffline) throw Error('连接校园服务后才能检查个人课表冲突。')
   const params = new URLSearchParams({ student_id })
+  if (week !== undefined) params.set('week', String(week))
   return read(`/api/course-calendar/conflicts?${params}`)
 }
 

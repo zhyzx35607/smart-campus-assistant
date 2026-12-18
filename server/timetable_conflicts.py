@@ -1,12 +1,24 @@
 """Detect overlaps between expanded meetings in a course calendar."""
 
+from datetime import date
+
 from smart_campus_assistant.course_calendar_export import expand_course_events
 
 
 def find_timetable_conflicts(calendar) -> list[dict]:
     """Return every overlapping pair of course events in a calendar."""
+    return analyze_timetable_conflicts(calendar)[1]
+
+
+def analyze_timetable_conflicts(
+    calendar,
+    *,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> tuple[int, list[dict]]:
+    """Return the event count and overlapping pairs within an optional date range."""
     if calendar is None:
-        return []
+        return 0, []
 
     semester = calendar["semester"]
     events = expand_course_events(
@@ -15,6 +27,10 @@ def find_timetable_conflicts(calendar) -> list[dict]:
         semester["end"],
         calendar.get("adjustments", []),
     )
+    if start_date is not None:
+        events = [event for event in events if event.date >= start_date]
+    if end_date is not None:
+        events = [event for event in events if event.date <= end_date]
 
     conflicts = []
     events_by_date = {}
@@ -68,4 +84,4 @@ def find_timetable_conflicts(calendar) -> list[dict]:
             ),
         )
     )
-    return conflicts
+    return len(events), conflicts

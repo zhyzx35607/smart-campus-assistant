@@ -54,6 +54,17 @@
 .ct-week-preview-list time { color: #465875; font-size: .82rem; }
 .ct-week-preview-list span { grid-column: 2; color: var(--muted); font-size: .8rem; }
 .ct-week-preview-list strong { overflow-wrap: anywhere; font-size: .86rem; }
+.ct-week-conflicts { padding-top: .65rem; margin-top: .65rem; border-top: 1px solid var(--border); }
+.ct-week-conflicts h5 { margin: 0; font-size: .92rem; }
+.ct-week-conflicts > p { margin: .45rem 0; }
+.ct-week-conflict-list { display: grid; gap: .55rem; list-style: none; margin: .5rem 0 0; padding: 0; }
+.ct-week-conflict-list > li { display: grid; gap: .3rem; padding: .65rem; border: 1px solid #efc8a5; border-radius: .6rem; background: #fffaf4; }
+.ct-week-conflict-list > li > p { margin: 0; }
+.ct-week-conflict-list time { color: #654b37; font-size: .84rem; font-weight: 650; }
+.ct-week-conflict-courses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .45rem; list-style: none; margin: .15rem 0 0; padding: 0; }
+.ct-week-conflict-courses li { display: grid; gap: .18rem; min-width: 0; padding: .5rem; border: 1px solid #ead9ca; border-radius: .45rem; background: #fff; overflow-wrap: anywhere; }
+.ct-week-conflict-courses strong { font-size: .84rem; }
+.ct-week-conflict-courses span { color: var(--muted); font-size: .8rem; }
 .ct-file { display: grid; gap: .3rem; max-width: 32rem; font-size: .88rem; font-weight: 650; }
 .ct-options { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
 .ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: .65rem; margin: .5rem 0 .7rem; }

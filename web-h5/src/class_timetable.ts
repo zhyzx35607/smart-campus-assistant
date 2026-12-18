@@ -4,7 +4,7 @@ import {
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
 import { findFreeStudySlots } from './study_time_slots'
 import { exportCourseCalendar, getCourseCalendar, getCourseCalendarConflicts, getCourseCalendarWeek, isOffline, listCoursework, listExamItinerary } from './api'
-import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarConflicts, CourseCalendarCourse, ExamItineraryItem } from './api'
+import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarConflicts, CourseCalendarCourse, CourseCalendarWeeklyConflicts, ExamItineraryItem } from './api'
 import { courseworkProgressMarkup, formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
 import './class_timetable.css'
 
@@ -315,8 +315,11 @@ export function mountClassTimetable(
             <label>服务端教学周<select id="ct-server-week" disabled></select></label>
             <button id="ct-week-preview-button" class="ct-secondary" type="button" disabled>预览所选周</button>
             <button id="ct-week-download" type="button" disabled>下载所选周 (.ics)</button>
+            <button id="ct-week-report-copy" class="ct-secondary" type="button" disabled>复制中文报告</button>
           </div>
+          <div id="ct-week-conflict-status" role="status" aria-live="polite"></div>
           <div id="ct-week-preview-status" role="status" aria-live="polite"></div>
+          <div id="ct-week-report-status" role="status" aria-live="polite"></div>
           <div id="ct-week-preview-events"></div>
         </section>
       </section>
@@ -408,9 +411,13 @@ export function mountClassTimetable(
   const currentStudent = () => document.querySelector<HTMLInputElement>('#student')?.value.trim() || 'demo-001'
   let personalCalendarRequest = 0
   let weeklyCalendarRequest = 0
+  let weeklyConflictRequest = 0
   const weeklyPreviewCache = new Map<string, WeeklyCalendarPreview>()
+  const weeklyConflictCache = new Map<string, CourseCalendarWeeklyConflicts>()
   let weeklyLoadingKey = ''
   let weeklyError: { key: string; message: string } | null = null
+  let weeklyConflictLoadingKey = ''
+  let weeklyConflictError: { key: string; message: string } | null = null
   let serverCalendar: CourseCalendar | null = null
   let serverCalendarStudent = ''
   let personalConflicts: CourseCalendarConflicts | null = null
@@ -508,11 +515,47 @@ export function mountClassTimetable(
     find('ct-personal-content').removeAttribute('hidden')
   }
   const weeklyKey = (studentId: string, week: number) => `${studentId}\u0000${week}`
+  const renderWeeklyConflictReport = (
+    studentId: string,
+    week: number,
+  ) => {
+    const key = weeklyKey(studentId, week)
+    const result = weeklyConflictCache.get(key)
+    if (!result) {
+      const loading = weeklyConflictLoadingKey === key
+      const error = weeklyConflictError?.key === key ? weeklyConflictError.message : ''
+      const message = isOffline
+        ? '离线模式不提供服务端冲突检查；本周冲突情况未知。'
+        : loading
+          ? `正在检查第 ${week} 周课程冲突…`
+          : error
+            ? `暂时无法读取本周冲突结果：${clean(error)}`
+            : '选择教学周后将自动检查该周冲突。'
+      return `<section class="ct-week-conflicts"><h5>第 ${week} 周冲突检查</h5><p class="ct-muted">${message}</p></section>`
+    }
+    if (result.conflicts.length) {
+      const details = `<ul class="ct-week-conflict-list">${result.conflicts.map((conflict) => {
+        const weekday = days[conflict.weekday - 1] ?? `星期${clean(conflict.weekday)}`
+        const courses = conflict.courses.length
+          ? `<ul class="ct-week-conflict-courses">${conflict.courses.map((course) => `<li><strong>${clean(course.title)}</strong><span>完整时段：${clean(course.start)}–${clean(course.end)}</span><span>地点：${clean(course.location || '未提供地点')}</span></li>`).join('')}</ul>`
+          : '<p class="ct-muted">服务端未返回涉及课程的详细信息。</p>'
+        return `<li><p><time datetime="${clean(conflict.date)}">${clean(conflict.date)}</time> · ${clean(weekday)}</p><p>重叠时段：<strong>${clean(conflict.overlap_start)}–${clean(conflict.overlap_end)}</strong></p>${courses}</li>`
+      }).join('')}</ul>`
+      return `<section class="ct-week-conflicts"><h5>第 ${week} 周冲突检查</h5><p class="ct-overlap-warning"><strong>发现 ${result.conflict_count} 组冲突</strong></p>${details}</section>`
+    }
+    const message = result.course_count
+      ? `本周有 ${result.course_count} 项课程安排，未发现课程时间冲突。`
+      : '本周无课，且未发现课程时间冲突。'
+    return `<section class="ct-week-conflicts"><h5>第 ${week} 周冲突检查</h5><p class="ct-no-overlap">${message}</p></section>`
+  }
   const renderWeekExport = () => {
     const selector = find<HTMLSelectElement>('ct-server-week')
     const previewButton = find<HTMLButtonElement>('ct-week-preview-button')
     const downloadButton = find<HTMLButtonElement>('ct-week-download')
+    const copyButton = find<HTMLButtonElement>('ct-week-report-copy')
     const status = find('ct-week-preview-status')
+    const conflictStatus = find('ct-week-conflict-status')
+    const reportStatus = find('ct-week-report-status')
     const target = find('ct-week-preview-events')
     const studentId = currentStudent()
     const calendar = serverCalendar && serverCalendarStudent === studentId ? serverCalendar : null
@@ -522,7 +565,10 @@ export function mountClassTimetable(
       selector.disabled = true
       previewButton.disabled = true
       downloadButton.disabled = true
+      copyButton.disabled = true
       target.innerHTML = ''
+      conflictStatus.innerHTML = ''
+      reportStatus.innerHTML = ''
       status.innerHTML = `<p class="ct-muted">${isOffline ? '离线模式下不能读取服务端个人课表。' : '读取服务端个人课表后可按周预览。'}</p>`
       return
     }
@@ -532,8 +578,11 @@ export function mountClassTimetable(
       selector.disabled = true
       previewButton.disabled = true
       downloadButton.disabled = true
+      copyButton.disabled = true
       status.innerHTML = '<p class="ct-notice ct-error">服务端返回的学期日期无效，无法选择教学周。</p>'
       target.innerHTML = ''
+      conflictStatus.innerHTML = ''
+      reportStatus.innerHTML = ''
       return
     }
     const previousWeek = Number(selector.value)
@@ -550,8 +599,11 @@ export function mountClassTimetable(
     const cached = weeklyPreviewCache.get(key)
     const loading = weeklyLoadingKey === key
     const error = weeklyError?.key === key ? weeklyError.message : ''
+    const conflictResult = weeklyConflictCache.get(key)
     previewButton.disabled = !canRead || !range || loading
     downloadButton.disabled = !cached || !range || cached.key !== key
+    copyButton.disabled = !conflictResult
+    conflictStatus.innerHTML = range ? renderWeeklyConflictReport(studentId, week) : ''
     target.innerHTML = ''
     if (!range) {
       status.innerHTML = '<p class="ct-notice ct-error">所选周次超出当前学期范围。</p>'
@@ -570,16 +622,149 @@ export function mountClassTimetable(
       status.innerHTML = `${summary}<p class="ct-muted">点击“预览所选周”读取服务端课程安排。</p>`
       return
     }
-    status.innerHTML = `${summary}<p class="ct-notice">共 ${cached.events.length} 门课程。</p>`
+    status.innerHTML = `${summary}<p class="ct-notice">共 ${cached.events.length} 项课程安排。</p>`
     target.innerHTML = cached.events.length
       ? `<ul class="ct-week-preview-list">${cached.events.map((event) => `<li><time>${clean(event.start)}–${clean(event.end)}</time><strong>${clean(event.title)}</strong>${event.location ? `<span>${clean(event.location)}</span>` : ''}</li>`).join('')}</ul>`
       : '<p class="ct-notice">所选日期范围内没有可导出的课程。</p>'
   }
   const clearWeeklyPreview = () => {
     weeklyCalendarRequest += 1
+    weeklyConflictRequest += 1
     weeklyPreviewCache.clear()
+    weeklyConflictCache.clear()
     weeklyLoadingKey = ''
+    weeklyConflictLoadingKey = ''
     weeklyError = null
+    weeklyConflictError = null
+  }
+  const loadWeeklyCalendar = async () => {
+    const requestId = ++weeklyCalendarRequest
+    const selector = find<HTMLSelectElement>('ct-server-week')
+    const studentId = currentStudent()
+    const calendar = serverCalendar && serverCalendarStudent === studentId ? serverCalendar : null
+    const week = Number(selector.value)
+    const range = calendar ? teachingWeekRange(calendar.semester.start, calendar.semester.end, week) : null
+    const key = weeklyKey(studentId, week)
+    const cached = weeklyPreviewCache.get(key)
+    weeklyLoadingKey = ''
+    if (!calendar || !range || isOffline) {
+      renderWeekExport()
+      return
+    }
+    if (cached) {
+      weeklyError = null
+      renderWeekExport()
+      return
+    }
+    weeklyLoadingKey = key
+    weeklyError = null
+    renderWeekExport()
+    try {
+      const ics = await getCourseCalendarWeek(studentId, week)
+      if (requestId !== weeklyCalendarRequest || studentId !== currentStudent() || Number(selector.value) !== week) return
+      const events = parseWeeklyCalendar(ics, range)
+      weeklyPreviewCache.set(key, { key, studentId, week, range, ics, events })
+      weeklyLoadingKey = ''
+      weeklyError = null
+    } catch (error) {
+      if (requestId !== weeklyCalendarRequest || studentId !== currentStudent() || Number(selector.value) !== week) return
+      weeklyLoadingKey = ''
+      weeklyError = { key, message: error instanceof Error ? error.message : '无法读取所选周课程。' }
+    }
+    renderWeekExport()
+  }
+  const loadWeeklyConflicts = async () => {
+    const requestId = ++weeklyConflictRequest
+    const selector = find<HTMLSelectElement>('ct-server-week')
+    const studentId = currentStudent()
+    const calendar = serverCalendar && serverCalendarStudent === studentId ? serverCalendar : null
+    const week = Number(selector.value)
+    const range = calendar ? teachingWeekRange(calendar.semester.start, calendar.semester.end, week) : null
+    const key = weeklyKey(studentId, week)
+    weeklyConflictLoadingKey = ''
+    if (!calendar || !range || isOffline) {
+      renderWeekExport()
+      return
+    }
+    if (weeklyConflictCache.has(key)) {
+      weeklyConflictError = null
+      renderWeekExport()
+      return
+    }
+    weeklyConflictLoadingKey = key
+    weeklyConflictError = null
+    renderWeekExport()
+    try {
+      const result = await getCourseCalendarConflicts(studentId, week)
+      if (requestId !== weeklyConflictRequest || studentId !== currentStudent() || Number(selector.value) !== week) return
+      weeklyConflictCache.set(key, result)
+      weeklyConflictLoadingKey = ''
+      weeklyConflictError = null
+    } catch (error) {
+      if (requestId !== weeklyConflictRequest || studentId !== currentStudent() || Number(selector.value) !== week) return
+      weeklyConflictLoadingKey = ''
+      weeklyConflictError = { key, message: error instanceof Error ? error.message : '无法读取所选周的冲突结果。' }
+    }
+    renderWeekExport()
+  }
+  const weeklyReportText = (week: number, result: CourseCalendarWeeklyConflicts) => {
+    const lines = [`课程冲突周报`, `教学周：第 ${week} 周`, `日期范围：${result.week_start} 至 ${result.week_end}`]
+    if (!result.conflicts.length) {
+      lines.push(result.course_count ? `冲突状态：本周有 ${result.course_count} 项课程安排，未发现冲突` : '冲突状态：本周无课，未发现冲突')
+    } else {
+      lines.push(`冲突状态：发现 ${result.conflict_count} 组冲突`)
+      for (const conflict of result.conflicts) {
+        const weekday = days[conflict.weekday - 1] ?? `星期${conflict.weekday}`
+        lines.push('', `${conflict.date} · ${weekday}`, `重叠时段：${conflict.overlap_start}–${conflict.overlap_end}`)
+        for (const course of conflict.courses) {
+          lines.push(`- ${course.title}：${course.start}–${course.end}，地点：${course.location || '未提供地点'}`)
+        }
+        if (!conflict.courses.length) lines.push('- 服务端未返回涉及课程的详细信息')
+      }
+    }
+    return lines.join('\n')
+  }
+  const copyWeeklyReport = async () => {
+    const selector = find<HTMLSelectElement>('ct-server-week')
+    const studentId = currentStudent()
+    const week = Number(selector.value)
+    const key = weeklyKey(studentId, week)
+    const result = weeklyConflictCache.get(key)
+    const status = find('ct-week-report-status')
+    if (!result) return
+    const report = weeklyReportText(week, result)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(report)
+      } else {
+        const textarea = document.createElement('textarea')
+        textarea.value = report
+        textarea.setAttribute('readonly', '')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.append(textarea)
+        textarea.select()
+        const copied = document.execCommand('copy')
+        textarea.remove()
+        if (!copied) throw new Error('浏览器未能访问剪贴板。')
+      }
+      status.innerHTML = '<p class="ct-notice">中文周报已复制。</p>'
+    } catch (error) {
+      status.innerHTML = `<p class="ct-notice ct-error">${clean(error instanceof Error ? error.message : '复制周报失败。')}</p>`
+    }
+  }
+  const downloadWeeklyCalendar = () => {
+    const selector = find<HTMLSelectElement>('ct-server-week')
+    const studentId = currentStudent()
+    const week = Number(selector.value)
+    const cached = weeklyPreviewCache.get(weeklyKey(studentId, week))
+    if (!cached) return
+    const url = URL.createObjectURL(new Blob([cached.ics], { type: 'text/calendar;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `course-week-${week}.ics`
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const renderPersonalPreview = () => {
     const hasCalendar = Boolean(serverCalendar && serverCalendarStudent === currentStudent())
@@ -596,6 +781,7 @@ export function mountClassTimetable(
   const loadPersonalCalendar = async () => {
     const requestId = ++personalCalendarRequest
     const studentId = currentStudent()
+    clearWeeklyPreview()
     serverCalendar = null
     serverCalendarStudent = ''
     personalConflicts = null
@@ -655,6 +841,10 @@ export function mountClassTimetable(
     }
     renderPersonalPreview()
     renderPersonalConflicts()
+    if (serverCalendarStudent === studentId) {
+      void loadWeeklyCalendar()
+      void loadWeeklyConflicts()
+    }
     const failures = [
       calendarResult.status === 'rejected' ? '个人课表读取失败。' : '',
       conflictsResult.status === 'rejected' ? '课表冲突读取失败。' : '',
@@ -669,6 +859,17 @@ export function mountClassTimetable(
     }
   }
   find<HTMLButtonElement>('ct-conflicts-refresh').addEventListener('click', () => void loadPersonalCalendar())
+  find<HTMLSelectElement>('ct-server-week').addEventListener('change', () => {
+    find('ct-week-report-status').innerHTML = ''
+    void loadWeeklyCalendar()
+    void loadWeeklyConflicts()
+  })
+  find<HTMLButtonElement>('ct-week-preview-button').addEventListener('click', () => {
+    void loadWeeklyCalendar()
+    void loadWeeklyConflicts()
+  })
+  find<HTMLButtonElement>('ct-week-download').addEventListener('click', downloadWeeklyCalendar)
+  find<HTMLButtonElement>('ct-week-report-copy').addEventListener('click', () => void copyWeeklyReport())
   const escapeStatus = (message: string, error = false) => {
     const target = find('ct-import-status')
     target.innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
@@ -1090,6 +1291,7 @@ export function mountClassTimetable(
   renderPersonalConflicts()
   const studentInput = document.querySelector<HTMLInputElement>('#student')
   studentInput?.addEventListener('input', () => {
+    clearWeeklyPreview()
     serverCalendar = null
     serverCalendarStudent = ''
     personalConflicts = null
@@ -1103,6 +1305,7 @@ export function mountClassTimetable(
     find<HTMLButtonElement>('ct-export').disabled = true
     find('ct-personal-content').setAttribute('hidden', '')
     renderPersonalConflicts()
+    renderWeekExport()
     personalStatus('学号已更改，请读取对应课表。')
   })
   const refresh = async (course = '') => {

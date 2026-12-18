@@ -27,7 +27,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("PRAGMA foreign_keys = ON")
     db.execute(
         "INSERT INTO course_calendar_terms VALUES (?, ?, ?, ?, ?)",
-        (sys.argv[2], "浏览器冲突测试学期", "2026-09-07", "2026-09-18", "Asia/Shanghai"),
+        (sys.argv[2], "浏览器冲突测试学期", "2026-09-07", "2026-09-25", "Asia/Shanghai"),
     )
     for title, classroom_id, start, end in [
         ("重叠课程甲", "orbit-101", "09:00", "10:00"),
@@ -91,6 +91,46 @@ with sqlite3.connect(sys.argv[1]) as db:
     await expect(pageContent).toContainText('当前学期课表无冲突。')
     await expect(pageContent.locator('.ct-conflict-item')).toHaveCount(0)
     await expect(page.locator('#ct-personal-courses')).not.toContainText('重叠课程乙')
+
+    const weekSelector = page.locator('#ct-server-week')
+    await expect(weekSelector).toBeEnabled()
+    const weeklyConflictResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return response.request().method() === 'GET'
+        && url.pathname === '/api/course-calendar/conflicts'
+        && url.searchParams.get('student_id') === studentId
+        && url.searchParams.get('week') === '3'
+    })
+    const weeklyCalendarResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return response.request().method() === 'GET'
+        && url.pathname === '/api/course-calendar/export'
+        && url.searchParams.get('student_id') === studentId
+        && url.searchParams.get('week') === '3'
+    })
+    await weekSelector.selectOption('3')
+    const [weeklyConflicts, weeklyCalendar] = await Promise.all([weeklyConflictResponse, weeklyCalendarResponse])
+    expect(weeklyConflicts.status()).toBe(200)
+    expect(await weeklyConflicts.json()).toMatchObject({
+      week: 3,
+      week_start: '2026-09-21',
+      week_end: '2026-09-27',
+      course_count: 0,
+      conflict_count: 0,
+      conflicts: [],
+    })
+    expect(weeklyCalendar.status()).toBe(422)
+    await expect(page.locator('#ct-week-conflict-status')).toContainText('本周无课，且未发现课程时间冲突。')
+    await expect(page.locator('#ct-week-preview-status')).toContainText('所选日期范围内没有可导出的课程。')
+
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+    const copyButton = page.locator('#ct-week-report-copy')
+    await expect(copyButton).toBeEnabled()
+    await copyButton.click()
+    await expect(page.locator('#ct-week-report-status')).toContainText('中文周报已复制。')
+    const copiedReport = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copiedReport).toContain('日期范围：2026-09-21 至 2026-09-27')
+    expect(copiedReport).toContain('冲突状态：本周无课，未发现冲突')
     expect(pageErrors).toEqual([])
     expect(consoleErrors).toEqual([])
     expect(serverErrors).toEqual([])
