@@ -57,6 +57,20 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 - API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
 - 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
 
+### 前端构建与启动冒烟
+
+准备 Python 3.12、Node.js 22、npm，以及已安装的 Web 依赖和 Playwright Chromium。依赖尚未安装时，在仓库根目录执行 `npm --prefix web-h5 ci`；若 Chromium 缓存在非默认位置，可设置 `PLAYWRIGHT_BROWSERS_PATH`。然后在仓库根目录运行：
+
+```bash
+python3 scripts/smoke_web_build_recovery.py
+```
+
+脚本会执行生产构建、启动 Vite 预览服务，并检查 SPA 页面、构建资源及 Chromium 中的首页和课表导航；不会启动 API，也不会自动下载浏览器。
+
+### CI 构建故障复盘
+
+官方 CI 运行 `50264699950`（失败提交 `86363a4`）曾在 `npm run build` 的 TypeScript 检查阶段失败，错误为 `Property 'name' does not exist on type ...`：课表 API 返回的学期对象包含 `name`，但前端 `CourseCalendar.semester` 类型只声明了开始日期、结束日期和时区，导致页面读取学期名称时类型检查报错。修复是在前端接口类型中补齐 `semester.name`；没有删除或放宽测试、断言及 CI 检查。当前提交的官方验收状态以对应 PR 检查结果为准，并应核对成功运行的提交 SHA 与待验收提交一致。
+
 ### 冷环境启动与课程页面实跑
 
 在新克隆的仓库中，准备 Python 3.12、Node.js 22 和 npm，并使用 Bash（macOS、Linux 或 WSL）。在第一个终端的仓库根目录安装并启动 API；首次启动会在 `.campus-data/` 创建 SQLite 数据库：
