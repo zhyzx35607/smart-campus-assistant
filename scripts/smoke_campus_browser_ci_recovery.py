@@ -34,6 +34,7 @@ const artifactDirectory = process.env.SMOKE_ARTIFACT_DIRECTORY
 const timeout = Number(process.env.SMOKE_TIMEOUT_MS)
 const diagnosticsPath = `${artifactDirectory}/browser-diagnostics.json`
 const screenshotPath = `${artifactDirectory}/campus-events.png`
+const screenshotNames = []
 const pageErrors = []
 const consoleErrors = []
 const failedResponses = []
@@ -44,6 +45,8 @@ const diagnostics = {
   apiUrl,
   webUrl,
   event: null,
+  favoriteStates: [],
+  screenshots: screenshotNames,
   pageErrors,
   consoleErrors,
   failedResponses,
@@ -54,8 +57,32 @@ const diagnostics = {
 let browser
 let page
 let failure
+let eventId
+let eventDate
 
 expect.configure({ timeout: Math.min(timeout, 30_000) })
+
+async function recordFavoriteState(stage) {
+  const response = await fetch(
+    `${apiUrl}/api/campus-events?student_id=${encodeURIComponent(studentId)}` +
+    `&from_date=${encodeURIComponent(eventDate)}&to_date=${encodeURIComponent(eventDate)}`,
+    { signal: AbortSignal.timeout(Math.min(timeout, 30_000)) },
+  )
+  if (!response.ok) throw new Error(`Favorite state check returned HTTP ${response.status}.`)
+  const items = (await response.json()).items
+  const item = items.find(candidate => candidate.id === eventId)
+  if (!item || typeof item.is_favorite !== 'boolean') {
+    throw new Error('The API did not return a boolean favorite state for the selected event.')
+  }
+  diagnostics.favoriteStates.push({ stage, is_favorite: item.is_favorite })
+  return item.is_favorite
+}
+
+async function captureScreenshot(name) {
+  const path = `${artifactDirectory}/campus-events-${name}.png`
+  await page.screenshot({ path, fullPage: true, timeout: 5_000 })
+  screenshotNames.push(path.split('/').at(-1))
+}
 
 try {
   const browserOptions = { headless: true }
@@ -94,6 +121,8 @@ try {
   const events = (await eventsResponse.json()).items
   if (!Array.isArray(events) || events.length === 0) throw new Error('Campus events API returned no sample events.')
   const event = events[0]
+  eventId = event.id
+  eventDate = event.date
   diagnostics.event = {
     id: event.id,
     title: event.title,
@@ -111,6 +140,8 @@ try {
   await form.locator('[name="to_date"]').fill(event.date)
   await form.getByRole('button', { name: '筛选活动' }).click()
   await expect(filteredCards).toHaveCount(expectedCount)
+  expect(await recordFavoriteState('initial')).toBe(false)
+  await captureScreenshot('before-favorite')
 
   const favoriteButton = page.locator(`button[data-campus-event-favorite="${event.id}"]`)
   const card = favoriteButton.locator('xpath=ancestor::article')
@@ -122,6 +153,8 @@ try {
   await expect(favoriteButton).toHaveAccessibleName(`收藏：${event.title}`)
   await favoriteButton.click()
   await expect(favoriteButton).toHaveAttribute('aria-pressed', 'true')
+  expect(await recordFavoriteState('after-favorite')).toBe(true)
+  await captureScreenshot('favorited')
 
   await page.reload()
   await form.locator('[name="from_date"]').fill(event.date)
@@ -130,21 +163,13 @@ try {
   await expect(filteredCards).toHaveCount(expectedCount)
   await expect(favoriteButton).toHaveAttribute('aria-pressed', 'true')
   await expect(favoriteButton).toHaveAccessibleName(`取消收藏：${event.title}`)
+  expect(await recordFavoriteState('after-reload')).toBe(true)
+  await captureScreenshot('favorite-persisted-after-reload')
   await favoriteButton.click()
   await expect(favoriteButton).toHaveAttribute('aria-pressed', 'false')
   await expect(favoriteButton).toHaveAccessibleName(`收藏：${event.title}`)
-
-  const finalResponse = await fetch(
-    `${apiUrl}/api/campus-events?student_id=${encodeURIComponent(studentId)}` +
-    `&from_date=${encodeURIComponent(event.date)}&to_date=${encodeURIComponent(event.date)}`,
-    { signal: AbortSignal.timeout(Math.min(timeout, 30_000)) },
-  )
-  if (!finalResponse.ok) throw new Error(`Final campus events API check returned HTTP ${finalResponse.status}.`)
-  const finalItems = (await finalResponse.json()).items
-  const finalEvent = finalItems.find(item => item.id === event.id)
-  if (!finalEvent || finalEvent.is_favorite !== false) {
-    throw new Error('The API did not report the event as unfavorited after the browser flow.')
-  }
+  expect(await recordFavoriteState('after-unfavorite')).toBe(false)
+  await captureScreenshot('unfavorited')
 
   if (pageErrors.length || consoleErrors.length || failedResponses.length || requestFailures.length) {
     throw new Error('Browser diagnostics contain page errors, console errors, failed responses, or failed requests.')
@@ -156,6 +181,7 @@ try {
   if (page) {
     try {
       await page.screenshot({ path: screenshotPath, fullPage: true, timeout: 5_000 })
+      screenshotNames.push('campus-events.png')
     } catch (error) {
       diagnostics.screenshotError = error instanceof Error ? error.message : String(error)
     }
