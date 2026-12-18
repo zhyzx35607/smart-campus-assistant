@@ -337,7 +337,7 @@ export interface CourseCalendarAdjustment {
 }
 
 export interface CourseCalendar {
-  semester: { start: string; end: string; time_zone: string }
+  semester: { name: string; start: string; end: string; time_zone: string }
   courses: CourseCalendarCourse[]
   adjustments: CourseCalendarAdjustment[]
 }
