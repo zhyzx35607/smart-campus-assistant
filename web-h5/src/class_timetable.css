@@ -42,6 +42,18 @@
 .ct-coursework-detail p { margin: .25rem 0; white-space: pre-line; }
 .ct-coursework-detail a { color: #2453c9; }
 .ct-personal-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.ct-week-export { padding-top: .7rem; margin-top: .7rem; border-top: 1px solid var(--border); }
+.ct-week-export > h4 { margin-bottom: .35rem; }
+.ct-week-export-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .55rem; }
+.ct-week-export-actions label { display: grid; width: min(100%, 12rem); gap: .25rem; font-size: .84rem; font-weight: 650; }
+.ct-week-export-actions select { min-height: 2.45rem; padding: .45rem .6rem; font: inherit; font-size: .86rem; }
+.ct-week-export-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.ct-week-preview-summary { margin: .45rem 0 0; color: #465875; font-size: .85rem; }
+.ct-week-preview-list { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .5rem 0 0; }
+.ct-week-preview-list li { display: grid; grid-template-columns: minmax(8.5rem, auto) minmax(8rem, 1fr); gap: .2rem .65rem; padding: .5rem .6rem; border: 1px solid #d8e2f3; border-radius: .55rem; background: #f8faff; }
+.ct-week-preview-list time { color: #465875; font-size: .82rem; }
+.ct-week-preview-list span { grid-column: 2; color: var(--muted); font-size: .8rem; }
+.ct-week-preview-list strong { overflow-wrap: anywhere; font-size: .86rem; }
 .ct-file { display: grid; gap: .3rem; max-width: 32rem; font-size: .88rem; font-weight: 650; }
 .ct-options { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid var(--border); }
 .ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: .65rem; margin: .5rem 0 .7rem; }
@@ -106,4 +118,6 @@
   .ct-class-form, .ct-exclusion-form { grid-template-columns: minmax(0, 1fr); }
   .ct-class-actions { grid-column: auto; }
   .ct-meeting { align-items: flex-start; flex-direction: column; }
+  .ct-week-preview-list li { grid-template-columns: minmax(0, 1fr); }
+  .ct-week-preview-list span { grid-column: auto; }
 }

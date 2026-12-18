@@ -95,3 +95,129 @@ def test_user_weekly_ics_export_explains_when_class_time_is_missing(client):
     assert response.status_code == 422
     detail = response.json()["detail"]
     assert any(phrase in detail for phrase in ("开始时间", "结束时间", "上课时间", "课程时间"))
+
+
+def test_get_weekly_ics_export_filters_selected_week_and_honors_week_parity(client):
+    student_id = "weekly-ics-get-weeks"
+    _insert_calendar(
+        client,
+        student_id,
+        [
+            (1301, "每周课程", 1, "09:00", "10:00", "A101"),
+            (1302, "单周课程", 2, "10:00", "11:00", "B202"),
+            (1303, "双周课程", 3, "13:00", "14:00", "C303"),
+        ],
+        term_end="2026-09-27",
+    )
+    with client.app.state.store.connection(write=True) as db:
+        db.executemany(
+            "INSERT INTO course_week_patterns VALUES (?, ?, ?)",
+            [(1301, "weekly", None), (1302, "odd", "odd"), (1303, "even", "even")],
+        )
+
+    first_week = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+    second_week = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 2}
+    )
+
+    assert first_week.status_code == 200
+    assert second_week.status_code == 200
+    assert "week-1.ics" in first_week.headers["content-disposition"]
+    assert "week-2.ics" in second_week.headers["content-disposition"]
+    first_events = _events(first_week.text)
+    second_events = _events(second_week.text)
+    assert len(first_events) == 2
+    assert any("SUMMARY:每周课程\r\n" in event and "DTSTART;TZID=Asia/Shanghai:20260907T090000\r\n" in event for event in first_events)
+    assert any("SUMMARY:单周课程\r\n" in event and "DTSTART;TZID=Asia/Shanghai:20260908T100000\r\n" in event for event in first_events)
+    assert all("双周课程" not in event for event in first_events)
+    assert len(second_events) == 2
+    assert any("SUMMARY:每周课程\r\n" in event and "DTSTART;TZID=Asia/Shanghai:20260914T090000\r\n" in event for event in second_events)
+    assert any("SUMMARY:双周课程\r\n" in event and "DTSTART;TZID=Asia/Shanghai:20260916T130000\r\n" in event for event in second_events)
+    assert all("单周课程" not in event for event in second_events)
+    assert all("20260907" not in event and "20260908" not in event for event in second_events)
+
+
+def test_get_weekly_ics_export_explains_when_selected_week_is_empty(client):
+    student_id = "weekly-ics-get-empty-week"
+    _insert_calendar(client, student_id, [(1304, "单周课程", 2, "10:00", "11:00", "B202")])
+    with client.app.state.store.connection(write=True) as db:
+        db.execute(
+            "INSERT INTO course_week_patterns VALUES (?, ?, ?)",
+            (1304, "odd", "odd"),
+        )
+
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 2}
+    )
+
+    assert response.status_code == 422
+    assert "所选日期范围内没有可导出的课程" in response.json()["detail"]
+
+
+def test_get_weekly_ics_export_explains_when_adjustment_date_is_missing(client):
+    student_id = "weekly-ics-get-missing-date"
+    _insert_calendar(client, student_id, [(1305, "调课课程", 1, "09:00", "10:00", "A101")])
+    with client.app.state.store.connection(write=True) as db:
+        db.execute(
+            """INSERT INTO course_schedule_adjustments
+               (id, student_id, schedule_id, action, date, reason)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (1305, student_id, 1305, "move", "2026-09-08", "测试缺少原日期"),
+        )
+
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+
+    assert response.status_code == 422
+    assert "停课或调课记录需要填写原上课日期" in response.json()["detail"]
+
+
+def test_get_weekly_ics_export_explains_when_class_time_is_missing(client):
+    student_id = "weekly-ics-get-missing-time"
+    _insert_calendar(client, student_id, [(1306, "缺少时间的课程", 1, "", "10:00", "A101")])
+
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any(phrase in detail for phrase in ("开始时间", "结束时间", "上课时间", "课程时间"))
+
+
+def test_get_weekly_ics_export_does_not_modify_timetable(client):
+    student_id = "demo-001"
+    store = client.app.state.store
+
+    def timetable_state():
+        with store.connection() as db:
+            return (
+                tuple(tuple(row) for row in db.execute(
+                    "SELECT * FROM course_calendar_terms WHERE student_id = ?", (student_id,)
+                )),
+                tuple(tuple(row) for row in db.execute(
+                    "SELECT * FROM schedule WHERE student_id = ? ORDER BY id", (student_id,)
+                )),
+                tuple(tuple(row) for row in db.execute(
+                    """SELECT p.* FROM course_week_patterns AS p
+                       JOIN schedule AS s ON s.id = p.schedule_id
+                       WHERE s.student_id = ? ORDER BY p.schedule_id""",
+                    (student_id,),
+                )),
+                tuple(tuple(row) for row in db.execute(
+                    "SELECT * FROM course_schedule_adjustments WHERE student_id = ? ORDER BY id",
+                    (student_id,),
+                )),
+            )
+
+    before = timetable_state()
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+    after = timetable_state()
+
+    assert response.status_code == 200
+    assert before == after
