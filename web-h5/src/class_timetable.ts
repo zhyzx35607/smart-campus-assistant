@@ -2,6 +2,7 @@ import {
   expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
+import { findFreeStudySlots } from './study_time_slots'
 import { exportCourseCalendar, getCourseCalendar, getCourseCalendarConflicts, getCourseCalendarWeek, isOffline, listCoursework, listExamItinerary } from './api'
 import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarConflicts, CourseCalendarCourse, ExamItineraryItem } from './api'
 import { courseworkProgressMarkup, formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
@@ -388,6 +389,15 @@ export function mountClassTimetable(
           </div>
           <label id="ct-week-label">教学周<select id="ct-week"></select></label>
         </div>
+        <form id="ct-study-form" class="ct-study-form">
+          <label>自习日期<select id="ct-study-date" required></select></label>
+          <label>查询开始<input id="ct-study-start" type="time" value="08:00" required></label>
+          <label>查询结束<input id="ct-study-end" type="time" value="22:00" required></label>
+          <label>最短时长（分钟）<input id="ct-study-minutes" type="number" min="1" step="1" value="60" required></label>
+          <button id="ct-study-search" type="submit">查找自习时段</button>
+        </form>
+        <p class="ct-study-disclaimer">结果仅根据本地课表的课程时间计算空档，不代表图书馆、教室等场地实时开放或可用。</p>
+        <div id="ct-study-results" class="ct-study-results" role="status" aria-live="polite"><p class="ct-muted">选择日期和查询范围后，查找符合最短时长的课表空档。</p></div>
         <div id="ct-calendar" aria-live="polite"></div>
       </section>
     </div>`
@@ -410,6 +420,8 @@ export function mountClassTimetable(
   let personalExamsStudent = ''
   let personalCoursework: CourseworkItem[] = []
   let personalCourseworkStudent = ''
+  let selectedStudyDate = ''
+  let studySearchStarted = false
   const personalStatus = (message: string, error = false) => {
     find('ct-personal-status').innerHTML = `<p class="ct-notice${error ? ' ct-error' : ''}">${clean(message)}</p>`
   }
@@ -684,6 +696,64 @@ export function mountClassTimetable(
     const excluded = new Set(state.exclusions.map(({ date }) => date))
     return expandSemester(state.meetings, state.options).filter(({ date }) => !excluded.has(date))
   }
+  const studyDatesForWeek = (week: number): string[] => {
+    if (!Number.isInteger(week) || week < 1 || week > state.options.teachingWeeks) return []
+    const monday = addDays(weekStart(state.options.termStart), (week - 1) * 7)
+    return days.map((_day, index) => addDays(monday, index))
+      .filter((date) => date >= state.options.termStart && date <= state.options.termEnd)
+  }
+  const renderStudyResults = () => {
+    const target = find('ct-study-results')
+    if (!studySearchStarted) return
+    const date = find<HTMLSelectElement>('ct-study-date').value
+    if (!date) {
+      target.innerHTML = '<p class="ct-notice ct-error">所选教学周没有处于学期范围内的日期，请检查学期设置。</p>'
+      return
+    }
+    const hasActualSchedule = state.meetings.some(({ start, end }) => validTime(start) && validTime(end) && start < end)
+    if (!state.meetings.length || !hasActualSchedule) {
+      target.innerHTML = '<p class="ct-notice ct-error">尚无可用的本地课程时间，不能将整段时间视为自习空档。请先导入或添加课程，并填写实际开始与结束时间（HH:mm）。</p>'
+      return
+    }
+    const dateEvents = occurrences().filter((event) => event.date === date)
+    if (dateEvents.some(({ start, end }) => !validTime(start) || !validTime(end) || start >= end)) {
+      target.innerHTML = '<p class="ct-notice ct-error">本日有课程缺少有效的开始或结束时间，请先在课程列表中补全实际 HH:mm 时间；补全前不会推算自习空档。</p>'
+      return
+    }
+    const rangeStart = find<HTMLInputElement>('ct-study-start').value
+    const rangeEnd = find<HTMLInputElement>('ct-study-end').value
+    const minimumMinutes = Number(find<HTMLInputElement>('ct-study-minutes').value)
+    if (!validTime(rangeStart) || !validTime(rangeEnd) || rangeEnd <= rangeStart) {
+      target.innerHTML = '<p class="ct-notice ct-error">请填写有效的查询开始和结束时间，并确保结束时间晚于开始时间。</p>'
+      return
+    }
+    if (!Number.isInteger(minimumMinutes) || minimumMinutes < 1) {
+      target.innerHTML = '<p class="ct-notice ct-error">最短时长须为大于 0 的整数分钟。</p>'
+      return
+    }
+    try {
+      const slots = findFreeStudySlots(dateEvents, date, rangeStart, rangeEnd, minimumMinutes)
+      const summary = `<p class="ct-study-summary">${clean(date)} · ${clean(rangeStart)}–${clean(rangeEnd)} · 最短 ${minimumMinutes} 分钟</p>`
+      target.innerHTML = slots.length
+        ? `${summary}<ul class="ct-study-slot-list">${slots.map(({ start, end, durationMinutes }) => `<li><strong>${clean(start)}–${clean(end)}</strong><span>共 ${durationMinutes} 分钟</span></li>`).join('')}</ul>`
+        : `${summary}<p class="ct-muted">此日期和范围内没有达到最短时长的课表空档。</p>`
+    } catch {
+      target.innerHTML = '<p class="ct-notice ct-error">无法查询自习时段，请检查课程时间和查询范围。</p>'
+    }
+  }
+  const renderStudyDateOptions = () => {
+    const dateSelect = find<HTMLSelectElement>('ct-study-date')
+    const dates = studyDatesForWeek(state.week)
+    if (!dates.includes(selectedStudyDate)) selectedStudyDate = dates[0] ?? ''
+    dateSelect.innerHTML = dates.length
+      ? dates.map((date) => {
+        const weekday = Number(new Date(`${date}T00:00:00Z`).getUTCDay() || 7)
+        return `<option value="${date}" ${date === selectedStudyDate ? 'selected' : ''}>${days[weekday - 1]} · ${date}</option>`
+      }).join('')
+      : '<option value="">所选教学周无学期内日期</option>'
+    dateSelect.disabled = dates.length === 0
+    if (studySearchStarted) renderStudyResults()
+  }
   const renderExclusions = () => {
     const target = find('ct-exclusions')
     target.innerHTML = state.exclusions.length ? `<ul class="ct-exclusion-list">${state.exclusions.slice().sort((a, b) => a.date.localeCompare(b.date)).map(({ date, reason }) =>
@@ -736,6 +806,7 @@ export function mountClassTimetable(
     find<HTMLSelectElement>('ct-week').innerHTML = Array.from({ length: state.options.teachingWeeks }, (_, index) =>
       `<option value="${index + 1}" ${state.week === index + 1 ? 'selected' : ''}>第 ${index + 1} 周</option>`,
     ).join('')
+    renderStudyDateOptions()
     if (!state.meetings.length) {
       target.innerHTML = '<p class="ct-muted">导入或添加课程后，这里会显示完整学期的每周课表和日程。</p>'
       return
@@ -946,9 +1017,24 @@ export function mountClassTimetable(
     renderCalendar()
   }))
   find<HTMLSelectElement>('ct-week').addEventListener('change', (event) => {
+    const currentDate = find<HTMLSelectElement>('ct-study-date').value
+    const weekday = currentDate ? Number(new Date(`${currentDate}T00:00:00Z`).getUTCDay() || 7) : 1
     state.week = Number((event.currentTarget as HTMLSelectElement).value)
+    const monday = addDays(weekStart(state.options.termStart), (state.week - 1) * 7)
+    const matchingDate = addDays(monday, weekday - 1)
+    const availableDates = studyDatesForWeek(state.week)
+    selectedStudyDate = availableDates.includes(matchingDate) ? matchingDate : availableDates[0] ?? ''
     save()
     renderCalendar()
+  })
+  find<HTMLSelectElement>('ct-study-date').addEventListener('change', (event) => {
+    selectedStudyDate = (event.currentTarget as HTMLSelectElement).value
+    if (studySearchStarted) renderStudyResults()
+  })
+  find<HTMLFormElement>('ct-study-form').addEventListener('submit', (event) => {
+    event.preventDefault()
+    studySearchStarted = true
+    renderStudyResults()
   })
   find<HTMLButtonElement>('ct-export').addEventListener('click', async (event) => {
     const button = event.currentTarget as HTMLButtonElement
