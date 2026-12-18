@@ -12,7 +12,18 @@ test('真实课表显示冲突双方、日期、地点和重叠时段，刷新�
   const serverErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
+    if (message.type() !== 'error') return
+    const expectedEmptyWeekExportError = message.text()
+      === 'Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)'
+    if (expectedEmptyWeekExportError) {
+      try {
+        const url = new URL(message.location().url)
+        if (url.pathname === '/api/course-calendar/export'
+          && url.searchParams.get('student_id') === studentId
+          && url.searchParams.get('week') === '3') return
+      } catch {}
+    }
+    consoleErrors.push(message.text())
   })
   page.on('response', (response) => {
     if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`)
