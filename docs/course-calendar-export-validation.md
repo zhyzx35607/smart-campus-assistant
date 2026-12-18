@@ -7,4 +7,4 @@
 - 远端 CI：基线提交 `fe45672b8f1198b5822762a585df700abb2ca8c1` 对应的 run `49644961797`（2026 年 12 月 15 日）全部成功。另一次历史失败运行的日志读取返回 HTTP 403，无法确认该次首个失败步骤或根因；下列故障为本地复现结果，不代表远端失败原因。
 - 本地故障与修复：缺失的 `/favicon.ico` 请求返回 HTTP 404，触发浏览器测试的控制台错误断言；页面现显式加载项目图标并保留原有断言。另复现了不同 Python 环境导致的 API 启动失败，现由冒烟脚本传递当前解释器，确保 Playwright 启动 API 时使用同一环境。
 - 故障恢复：先确认 API 健康检查可访问，并让前端 `VITE_API_BASE_URL` 指向该 API；用同一 Python 解释器安装 `server/requirements.txt` 和 `scripts/requirements-course-calendar-smoke.txt` 并运行冒烟脚本，在 `web-h5` 执行 `npm ci`。浏览器需有兼容的 Playwright Chromium 缓存（可在 `web-h5` 执行 `npx playwright install chromium` 准备），或通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指定已安装的兼容 Chromium / `chrome-headless-shell` 可执行文件。
-- 本地后端检查最终结果：待补充。
+- 课表导出相关本地后端检查：`python -m pytest -q server/tests/test_timetable_ics_export.py smart_campus_assistant/course_calendar_export/test_export.py`，8 项通过（2026 年 12 月 18 日）。输出包含 pytest-asyncio 的 fixture loop scope 配置提醒，以及 Starlette/AnyIO 弃用警告；均未导致测试失败。

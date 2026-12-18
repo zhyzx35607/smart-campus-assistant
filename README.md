@@ -56,15 +56,15 @@ API 文档地址为 `http://localhost:8000/docs`。也可在仓库根目录运�
 - API 或浏览器意外关闭后，重新运行原启动命令即可继续。API 数据默认保存在 `.campus-data/campus.sqlite3`，浏览器演示数据保存在当前浏览器的站点存储中；使用相同数据库文件、浏览器和站点地址可以继续使用已有数据。
 - 浏览器演示无需 API 即可使用。API 暂时不可用时，连接 API 的课程笔记等功能会无法读取或保存，恢复 API 后可继续使用。
 
-如需回放自习空档和课程资料的网页操作，请在仓库根目录运行以下命令。首次运行前先安装 Python 与 Node 依赖，并将 `PLAYWRIGHT_BROWSERS_PATH` 指向已存在且与锁定版 Playwright 兼容的 Chromium 缓存；脚本使用临时数据库并保留运行日志、失败截图和追踪文件。
+如需回放空档自习计划与课程资料上传、关联的网页操作，请在仓库根目录运行以下命令。首次运行前安装 API 和 Web 依赖，并准备与锁定版 Playwright 兼容的 Chromium。已有 `PLAYWRIGHT_BROWSERS_PATH` 或 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 配置会直接复用，无需重复下载浏览器；自定义缓存目录或可执行文件请使用绝对路径并导出对应环境变量。
 
 ```bash
 python -m pip install -r server/requirements.txt
-cd web-h5 && npm ci
-cd .. && python scripts/smoke_campus_browser_ci_recovery.py
+npm --prefix web-h5 ci
+python scripts/smoke_campus_browser_ci_recovery.py
 ```
 
-浏览器测试会启动真实 API 和网页服务，结束后自动关闭；失败时终端会显示日志与截图所在目录。
+脚本会启动真实 API 和网页服务，使用独立临时数据库与浏览器上下文，实际操作空档自习计划和课程资料上传、作业关联两条页面路径，核验 API 与浏览器本地存储数据，并要求浏览器错误为零。结束后自动关闭服务；成功时默认清理临时数据和产物，添加 `--keep-artifacts` 可保留日志、截图和 Playwright trace；失败时总会保留已生成的产物并显示目录。缺少依赖或兼容浏览器时会以非零状态退出，不会跳过浏览器验收。运行证据与验证边界见[浏览器恢复验收记录](docs/campus-browser-ci-recovery.md)。
 
 ### 冷环境启动与课程页面实跑
 
@@ -85,15 +85,28 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5
 
 打开 `http://127.0.0.1:5173`，在学号栏使用示例身份 `demo-001`。进入“我的课表”，在“数据素养”课程卡片中打开“课程笔记”，新建笔记并保存；随后编辑笔记、按关键词搜索并重新打开，确认修改后的正文仍显示。再从课程卡片打开“课程资料”，选择本地文件并添加资料；进入“课程作业”新建该课程的作业，在“关联课程资料”中勾选刚添加的文件并保存。课程资料保存在当前浏览器，笔记保存在 API 的本地 SQLite 数据库；清除浏览器站点数据会清除前者，删除数据库会清除后者。
 
-要在本机用真实 Chromium 重跑 CI 中保留的课程 E2E，请先安装 API 依赖和 Web 依赖，并准备与锁定版 Playwright 兼容的 Chromium。在 `web-h5` 目录运行原有五项测试；已有浏览器缓存时直接设置 `PLAYWRIGHT_BROWSERS_PATH` 复用即可：
+要在本机用真实 Chromium 重跑 CI 中保留的浏览器 E2E，请先安装 API 依赖和 Web 依赖，并复用前面配置的兼容浏览器；使用自定义缓存时，`PLAYWRIGHT_BROWSERS_PATH` 应为绝对路径，避免切换目录后失效。以下命令从仓库根目录运行，为测试数据库创建独立临时目录，不重新下载浏览器：
 
 ```bash
-PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:?请先设置兼容的 Chromium 缓存目录}" \
-CAMPUS_DB_PATH="${TMPDIR:?请先设置可写的临时目录}/campus-playwright.sqlite3" \
-npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts
+python -m pip install -r server/requirements.txt
+cd web-h5
+npm ci
+TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/campus-playwright.XXXXXX")"
+CAMPUS_DB_PATH="$TEST_TMP/campus-playwright.sqlite3" \
+npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/campus-events.spec.ts e2e/timetable-conflicts.spec.ts
 ```
 
-测试会自行启动 API 和前端，并使用 `CAMPUS_DB_PATH` 指定的 SQLite 数据库；测试结束后数据库不会自动删除。五项测试覆盖空档自习与课程冲突、课程资料上传及关联、课堂笔记编辑与筛选、成绩试算及保存恢复，以及考试复习计划的创建和更新。测试保留全部断言，不会跳过检查。
+测试会自行启动 API 和前端，并使用 `CAMPUS_DB_PATH` 指定的 SQLite 数据库；测试结束后，数据库会留在 `TEST_TMP` 指向的临时目录中。七项测试覆盖空档自习、课程资料、课堂笔记、成绩规划、考试复习计划、校园活动筛选与收藏，以及课表冲突检查。测试保留全部断言，不会跳过检查。
+
+若只复跑本次恢复的两条页面路径，在 `web-h5` 目录执行：
+
+```bash
+TEST_TMP="$(mktemp -d "${TMPDIR:-/tmp}/campus-playwright.XXXXXX")"
+CAMPUS_DB_PATH="$TEST_TMP/campus-playwright.sqlite3" \
+npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts
+```
+
+本地执行结果不等于官方 CI 通过，也不能单独确认历史失败根因；两者均需核对对应的原始运行日志。
 
 ## 使用作业看板
 

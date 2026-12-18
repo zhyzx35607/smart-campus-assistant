@@ -2,7 +2,7 @@
 
 ## 历史提交
 
-- 当前检出的基线为 `e38c8c61dadf1bbb2e4f56b97b2a0cb9500d2ed5`，本地 `main` 与 `origin/main` 均指向该提交。
+- 当前检出的基线为 `31631bc63c86ba4fd145bb6212eeb08f987a266a`（2026 年 12 月 18 日）。
 - 历史恢复提交为 `4203d2cff53aa1f7665963122504991d0eb1d518`，提交说明为“彻底修复 CI 报红”，并标记 `Closes #7`。其父提交为 `1a98deb7fab1875a4338bb4e806f75bec4016970`。
 - 恢复提交修改了 [CI 工作流](../.github/workflows/ci.yml)、[考试日历端到端测试](../web-h5/e2e/exam-itinerary.spec.ts)、[作业截止时间冒烟脚本](../scripts/smoke-coursework-deadlines.py)，还修改了小程序启动代码和 README。
 
@@ -24,7 +24,7 @@
 
 ## 复现命令
 
-下面的命令覆盖当前 CI Web job 的主要步骤，可在修复后的基线检查这些流程是否通过：
+下面的命令按当前 CI Web job 的顺序覆盖构建、七项浏览器 E2E、作业日历预览和各项冒烟检查，可在当前基线检查这些流程是否通过：
 
 ```bash
 python -m pip install -r server/requirements.txt
@@ -33,9 +33,13 @@ cd web-h5
 npm ci
 npm test
 PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
-PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/campus-events.spec.ts e2e/timetable-conflicts.spec.ts
 npm run build
 cd ..
+ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT="$(mktemp -d "${TMPDIR:-/tmp}/assignment-calendar-preview.XXXXXX")" \
+ASSIGNMENT_CALENDAR_PREVIEW_REUSE_PREPARED=1 \
+PLAYWRIGHT_BROWSERS_PATH="$PWD/web-h5/.playwright-cache" \
+bash scripts/smoke_assignment_calendar_preview.sh
 PLAYWRIGHT_BROWSERS_PATH="$PWD/web-h5/.playwright-cache" python scripts/smoke_course_calendar_export.py
 cd web-h5
 npm run smoke:exam-itinerary
