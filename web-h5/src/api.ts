@@ -516,6 +516,17 @@ export async function exportCourseCalendar(
   return response.text()
 }
 
+export async function getCourseCalendarWeek(student_id: string, week: number): Promise<string> {
+  if (isOffline) throw Error('连接校园服务后才能读取服务端个人课表。')
+  const params = new URLSearchParams({ student_id, week: String(week) })
+  const response = await fetch(`${baseUrl}/api/course-calendar/export?${params}`)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw Error(typeof problem?.detail === 'string' ? problem.detail : `日历读取失败（${response.status}）。`)
+  }
+  return response.text()
+}
+
 const examItineraryStorageKey = (student_id: string) => `nebula-exam-itinerary-v1:${encodeURIComponent(student_id)}`
 
 function localExamItinerary(student_id: string): ExamItineraryItem[] {

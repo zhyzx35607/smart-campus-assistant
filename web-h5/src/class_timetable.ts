@@ -2,7 +2,7 @@ import {
   expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks, validateSemesterOptions,
 } from './semester_calendar'
 import type { CalendarMeeting, CalendarOccurrence, ColumnMapping, SemesterOptions } from './semester_calendar'
-import { exportCourseCalendar, getCourseCalendar, getCourseCalendarConflicts, isOffline, listCoursework, listExamItinerary } from './api'
+import { exportCourseCalendar, getCourseCalendar, getCourseCalendarConflicts, getCourseCalendarWeek, isOffline, listCoursework, listExamItinerary } from './api'
 import type { CourseworkItem, CourseCalendar, CourseCalendarAdjustment, CourseCalendarConflicts, CourseCalendarCourse, ExamItineraryItem } from './api'
 import { courseworkProgressMarkup, formatCourseworkDeadline, safeSubmitUrl } from './coursework_deadlines'
 import './class_timetable.css'
@@ -15,6 +15,16 @@ interface SavedTimetable {
   exclusions: Exclusion[]
   view: View
   week: number
+}
+interface TeachingWeekRange { start: string; end: string }
+interface WeeklyCalendarEvent { start: string; end: string; title: string; location: string }
+interface WeeklyCalendarPreview {
+  key: string
+  studentId: string
+  week: number
+  range: TeachingWeekRange
+  ics: string
+  events: WeeklyCalendarEvent[]
 }
 
 const storageKey = 'nebula-class-timetable-v1'
@@ -50,6 +60,98 @@ function weekStart(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7
   return addDays(date, 1 - weekday)
+}
+
+function teachingWeekCount(start: string, end: string): number {
+  const firstMonday = weekStart(start)
+  return Math.floor((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${firstMonday}T00:00:00Z`)) / (7 * 24 * 60 * 60 * 1000)) + 1
+}
+
+function teachingWeekRange(start: string, end: string, week: number): TeachingWeekRange | null {
+  const count = teachingWeekCount(start, end)
+  if (!Number.isInteger(week) || week < 1 || week > count) return null
+  const firstMonday = weekStart(start)
+  const weekStartDate = addDays(firstMonday, (week - 1) * 7)
+  return { start: weekStartDate, end: addDays(weekStartDate, 6) }
+}
+
+function decodeIcsText(value: string): string {
+  return value.replace(/\\([nN,;\\])/g, (_match, escaped: string) => {
+    if (escaped.toLowerCase() === 'n') return '\n'
+    return escaped
+  }).replace(/\\(.)/g, '$1')
+}
+
+function parseIcsDateTime(value: string): { date: string; time: string; stamp: number } {
+  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/.exec(value)
+  if (!match) throw new Error('服务端返回的课程日历时间格式无效。')
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText] = match
+  const [year, month, day, hour, minute, second] = [yearText, monthText, dayText, hourText, minuteText, secondText].map(Number)
+  const stamp = Date.UTC(year, month - 1, day, hour, minute, second)
+  const parsed = new Date(stamp)
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() + 1 !== month || parsed.getUTCDate() !== day
+    || hour > 23 || minute > 59 || second > 59) {
+    throw new Error('服务端返回的课程日历时间格式无效。')
+  }
+  return { date: `${yearText}-${monthText}-${dayText}`, time: `${hourText}:${minuteText}`, stamp }
+}
+
+function parseWeeklyCalendar(ics: string, range: TeachingWeekRange): WeeklyCalendarEvent[] {
+  const lines = ics.replace(/\r\n?/g, '\n').split('\n')
+  const unfolded: string[] = []
+  for (const line of lines) {
+    if (/^[ \t]/.test(line)) {
+      if (!unfolded.length) throw new Error('服务端返回的课程日历格式无效。')
+      unfolded[unfolded.length - 1] += line.slice(1)
+    } else if (line) {
+      unfolded.push(line)
+    }
+  }
+  if (unfolded[0] !== 'BEGIN:VCALENDAR' || unfolded[unfolded.length - 1] !== 'END:VCALENDAR') {
+    throw new Error('服务端返回的课程日历格式无效。')
+  }
+  const events: WeeklyCalendarEvent[] = []
+  let properties: Map<string, { params: string[]; value: string }[]> | null = null
+  for (const line of unfolded) {
+    if (line === 'BEGIN:VEVENT') {
+      if (properties) throw new Error('服务端返回的课程日历格式无效。')
+      properties = new Map()
+      continue
+    }
+    if (line === 'END:VEVENT') {
+      if (!properties) throw new Error('服务端返回的课程日历格式无效。')
+      const one = (name: string) => {
+        const found = properties!.get(name) ?? []
+        if (found.length !== 1) throw new Error('服务端返回的课程日历缺少必要课程信息。')
+        return found[0]
+      }
+      const startProperty = one('DTSTART')
+      const endProperty = one('DTEND')
+      const title = decodeIcsText(one('SUMMARY').value)
+      const location = decodeIcsText((properties.get('LOCATION') ?? [])[0]?.value ?? '')
+      const startZone = startProperty.params.find((parameter) => parameter.startsWith('TZID='))
+      const endZone = endProperty.params.find((parameter) => parameter.startsWith('TZID='))
+      if (!startZone || startZone !== endZone || !title.trim()) {
+        throw new Error('服务端返回的课程日历缺少必要课程信息。')
+      }
+      const start = parseIcsDateTime(startProperty.value)
+      const end = parseIcsDateTime(endProperty.value)
+      if (start.stamp >= end.stamp || start.date < range.start || start.date > range.end) {
+        throw new Error('服务端返回的课程日期与所选周次不匹配。')
+      }
+      events.push({ start: `${start.date} ${start.time}`, end: `${end.date} ${end.time}`, title, location })
+      properties = null
+      continue
+    }
+    if (!properties) continue
+    const separator = line.indexOf(':')
+    if (separator < 1) throw new Error('服务端返回的课程日历格式无效。')
+    const [name, ...params] = line.slice(0, separator).split(';')
+    const key = name.toUpperCase()
+    properties.set(key, [...(properties.get(key) ?? []), { params, value: line.slice(separator + 1) }])
+  }
+  if (properties) throw new Error('服务端返回的课程日历格式无效。')
+  return events
 }
 
 function defaults(): SavedTimetable {
@@ -206,6 +308,16 @@ export function mountClassTimetable(
           <button id="ct-export" type="button" ${isOffline ? 'disabled' : ''}>导出日历 (.ics)</button>
         </div>
         <div id="ct-personal-export-status" role="status" aria-live="polite"></div>
+        <section class="ct-week-export" aria-labelledby="ct-week-export-title">
+          <h4 id="ct-week-export-title">按周预览与导出</h4>
+          <div class="ct-week-export-actions">
+            <label>服务端教学周<select id="ct-server-week" disabled></select></label>
+            <button id="ct-week-preview-button" class="ct-secondary" type="button" disabled>预览所选周</button>
+            <button id="ct-week-download" type="button" disabled>下载所选周 (.ics)</button>
+          </div>
+          <div id="ct-week-preview-status" role="status" aria-live="polite"></div>
+          <div id="ct-week-preview-events"></div>
+        </section>
       </section>
       <section class="ct-card" aria-labelledby="ct-import-title">
         <div class="ct-heading"><div><h3 id="ct-import-title">导入或更新课表</h3><p>课程、星期、开始和结束时间、教室为必填列；CSV 空白教学周必须明确选择，不会默认按每周生成。</p></div>
@@ -285,6 +397,10 @@ export function mountClassTimetable(
   const classForm = find<HTMLFormElement>('ct-class-form')
   const currentStudent = () => document.querySelector<HTMLInputElement>('#student')?.value.trim() || 'demo-001'
   let personalCalendarRequest = 0
+  let weeklyCalendarRequest = 0
+  const weeklyPreviewCache = new Map<string, WeeklyCalendarPreview>()
+  let weeklyLoadingKey = ''
+  let weeklyError: { key: string; message: string } | null = null
   let serverCalendar: CourseCalendar | null = null
   let serverCalendarStudent = ''
   let personalConflicts: CourseCalendarConflicts | null = null
@@ -379,6 +495,80 @@ export function mountClassTimetable(
       : '<p class="ct-muted">暂无近期未完成作业。</p>'}</section>`
     find('ct-personal-content').removeAttribute('hidden')
   }
+  const weeklyKey = (studentId: string, week: number) => `${studentId}\u0000${week}`
+  const renderWeekExport = () => {
+    const selector = find<HTMLSelectElement>('ct-server-week')
+    const previewButton = find<HTMLButtonElement>('ct-week-preview-button')
+    const downloadButton = find<HTMLButtonElement>('ct-week-download')
+    const status = find('ct-week-preview-status')
+    const target = find('ct-week-preview-events')
+    const studentId = currentStudent()
+    const calendar = serverCalendar && serverCalendarStudent === studentId ? serverCalendar : null
+    const canRead = Boolean(calendar && !isOffline)
+    if (!calendar) {
+      selector.innerHTML = ''
+      selector.disabled = true
+      previewButton.disabled = true
+      downloadButton.disabled = true
+      target.innerHTML = ''
+      status.innerHTML = `<p class="ct-muted">${isOffline ? '离线模式下不能读取服务端个人课表。' : '读取服务端个人课表后可按周预览。'}</p>`
+      return
+    }
+    const count = teachingWeekCount(calendar.semester.start, calendar.semester.end)
+    if (count < 1) {
+      selector.innerHTML = ''
+      selector.disabled = true
+      previewButton.disabled = true
+      downloadButton.disabled = true
+      status.innerHTML = '<p class="ct-notice ct-error">服务端返回的学期日期无效，无法选择教学周。</p>'
+      target.innerHTML = ''
+      return
+    }
+    const previousWeek = Number(selector.value)
+    const selectedWeek = previousWeek >= 1 && previousWeek <= count
+      ? previousWeek
+      : state.week >= 1 && state.week <= count ? state.week : 1
+    selector.innerHTML = Array.from({ length: count }, (_, index) =>
+      `<option value="${index + 1}" ${selectedWeek === index + 1 ? 'selected' : ''}>第 ${index + 1} 周</option>`,
+    ).join('')
+    selector.disabled = !canRead
+    const week = Number(selector.value)
+    const range = teachingWeekRange(calendar.semester.start, calendar.semester.end, week)
+    const key = weeklyKey(studentId, week)
+    const cached = weeklyPreviewCache.get(key)
+    const loading = weeklyLoadingKey === key
+    const error = weeklyError?.key === key ? weeklyError.message : ''
+    previewButton.disabled = !canRead || !range || loading
+    downloadButton.disabled = !cached || !range || cached.key !== key
+    target.innerHTML = ''
+    if (!range) {
+      status.innerHTML = '<p class="ct-notice ct-error">所选周次超出当前学期范围。</p>'
+      return
+    }
+    const summary = `<p class="ct-week-preview-summary">第 ${week} 周 · ${range.start} 至 ${range.end}</p>`
+    if (loading) {
+      status.innerHTML = `${summary}<p class="ct-muted">正在读取第 ${week} 周课程…</p>`
+      return
+    }
+    if (error) {
+      status.innerHTML = `${summary}<p class="ct-notice ct-error">${clean(error)}</p>`
+      return
+    }
+    if (!cached) {
+      status.innerHTML = `${summary}<p class="ct-muted">点击“预览所选周”读取服务端课程安排。</p>`
+      return
+    }
+    status.innerHTML = `${summary}<p class="ct-notice">共 ${cached.events.length} 门课程。</p>`
+    target.innerHTML = cached.events.length
+      ? `<ul class="ct-week-preview-list">${cached.events.map((event) => `<li><time>${clean(event.start)}–${clean(event.end)}</time><strong>${clean(event.title)}</strong>${event.location ? `<span>${clean(event.location)}</span>` : ''}</li>`).join('')}</ul>`
+      : '<p class="ct-notice">所选日期范围内没有可导出的课程。</p>'
+  }
+  const clearWeeklyPreview = () => {
+    weeklyCalendarRequest += 1
+    weeklyPreviewCache.clear()
+    weeklyLoadingKey = ''
+    weeklyError = null
+  }
   const renderPersonalPreview = () => {
     const hasCalendar = Boolean(serverCalendar && serverCalendarStudent === currentStudent())
     const hasExams = personalExamsStudent === currentStudent()
@@ -389,6 +579,7 @@ export function mountClassTimetable(
     } else {
       find('ct-personal-content').setAttribute('hidden', '')
     }
+    renderWeekExport()
   }
   const loadPersonalCalendar = async () => {
     const requestId = ++personalCalendarRequest
