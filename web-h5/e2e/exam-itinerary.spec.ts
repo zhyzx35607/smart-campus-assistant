@@ -138,8 +138,10 @@ test('真实后端保存考试，并更新首页倒计时与个人日历', async
   await expectSmoke(calendarExam).toContainText(examDate)
   await expectSmoke(page.locator('#ct-personal-exams')).toContainText('携带学生证')
 
-  const downloadPromise = page.waitForEvent('download')
   await page.locator('#ct-export').click()
+  await expect(page.locator('#ct-personal-export-status')).toContainText('已准备')
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('#ct-export-download').click()
   const download = await downloadPromise
   const calendarPath = await download.path()
   if (!calendarPath) throw new Error('未能读取个人日历文件。')

@@ -42,8 +42,10 @@ test('离线保存的考试在刷新后显示首页倒计时并导出到个人�
 
   const exportButton = page.locator('#ct-export')
   await expect(exportButton).toBeEnabled()
-  const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
+  await expect(page.locator('#ct-personal-export-status')).toContainText('已准备')
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('#ct-export-download').click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('个人课表.ics')
   const contents = await readFile((await download.path())!, 'utf8')

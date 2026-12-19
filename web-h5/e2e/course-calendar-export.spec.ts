@@ -38,9 +38,8 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
     return url.pathname === '/api/course-calendar/export'
       && response.request().method() === 'POST'
   })
-  const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
-  const [exportResponse, download] = await Promise.all([exportResponsePromise, downloadPromise])
+  const exportResponse = await exportResponsePromise
   expect(exportResponse.ok()).toBeTruthy()
   expect(exportResponse.headers()['content-type']).toMatch(/^text\/calendar(?:;|$)/i)
   expect(exportResponse.request().postDataJSON()).toEqual({
@@ -49,9 +48,21 @@ test('学生可从真实个人课表导出学期日历', async ({ page }) => {
   })
 
   const responseCalendar = await exportResponse.text()
+  const exportStatus = page.locator('#ct-personal-export-status')
+  await expect(exportStatus).toContainText('已准备')
+  await expect(exportStatus).toContainText('日期范围')
+  await expect(exportStatus).toContainText('时区')
+  const downloadButton = page.locator('#ct-export-download')
+  await expect(downloadButton).toBeEnabled()
+  const downloadPromise = page.waitForEvent('download')
+  await downloadButton.click()
+  const download = await downloadPromise
   await download.saveAs(resolve(outputPath))
   const downloadedCalendar = await (await import('node:fs/promises')).readFile(outputPath, 'utf8')
   expect(downloadedCalendar).toBe(responseCalendar)
   expect(download.suggestedFilename()).toMatch(/\.ics$/)
+
+  await reminder.selectOption('10')
+  await expect(downloadButton).toBeDisabled()
   expect(pageErrors).toEqual([])
 })

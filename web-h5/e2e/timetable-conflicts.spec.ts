@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 
 test('真实课表显示冲突双方、日期、地点和重叠时段，刷新后显示无冲突状态', async ({ page }) => {
   const databasePath = process.env.CAMPUS_DB_PATH
@@ -61,8 +62,18 @@ with sqlite3.connect(sys.argv[1]) as db:
         && url.pathname === '/api/course-calendar/conflicts'
         && url.searchParams.get('student_id') === studentId
     })
+    const firstWeekCalendarResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return response.request().method() === 'GET'
+        && url.pathname === '/api/course-calendar/export'
+        && url.searchParams.get('student_id') === studentId
+        && url.searchParams.get('week') === '1'
+    })
     await page.goto(`/?route=class-timetable#student_id=${studentId}`)
     expect((await firstResponse).status()).toBe(200)
+    const firstWeekCalendar = await firstWeekCalendarResponse
+    expect(firstWeekCalendar.status()).toBe(200)
+    const weeklyCalendarIcs = await firstWeekCalendar.text()
 
     const pageContent = page.locator('#ct-personal-conflicts')
     await expect(pageContent.locator('.ct-conflict-item')).toHaveCount(2)
@@ -82,6 +93,23 @@ with sqlite3.connect(sys.argv[1]) as db:
         await expect(course).toContainText(location)
       }
     }
+
+    const weeklyPreview = page.locator('#ct-week-preview-events')
+    await expect(page.locator('#ct-server-week')).toHaveValue('1')
+    await expect(page.locator('#ct-week-preview-status')).toContainText('第 1 周')
+    await expect(page.locator('#ct-week-preview-status')).toContainText('2026-09-07 至 2026-09-13')
+    await expect(page.locator('#ct-week-preview-status')).toContainText('Asia/Shanghai')
+    await expect(weeklyPreview).toContainText('重叠课程甲')
+    await expect(weeklyPreview).toContainText('重叠课程乙')
+    await expect(weeklyPreview).toContainText('相邻课程')
+    await expect(weeklyPreview).toContainText('星轨教学楼 101')
+    const weekDownloadButton = page.locator('#ct-week-download')
+    await expect(weekDownloadButton).toBeEnabled()
+    const weekDownloadPromise = page.waitForEvent('download')
+    await weekDownloadButton.click()
+    const weekDownload = await weekDownloadPromise
+    expect(weekDownload.suggestedFilename()).toBe('course-week-1.ics')
+    expect(await readFile((await weekDownload.path())!, 'utf8')).toBe(weeklyCalendarIcs)
 
     execFileSync(pythonExecutable, ['-c', `
 import sqlite3

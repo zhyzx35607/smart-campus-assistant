@@ -439,6 +439,13 @@ python scripts/smoke_schedule_ics_export.py
 
 脚本会启动绑定本机回环地址的真实 API，在系统临时目录创建隔离的 SQLite 数据库和虚构测试课表，调用助手导出并核验返回的下载地址及 ICS 内容；不需要启动已有 API、Web H5 或安装浏览器。测试结束后 API 会关闭，临时目录及其中数据会自动清理，不会改动 `.campus-data/` 中的个人数据。
 
+若只需验证服务端按指定教学周导出个人课表，可运行轻量周导出冒烟脚本。它会用真实 API 导出第 1、2 周，核验单双周和指定周课程、ICS 日期/时间/地点/时区、下载文件名、空周提示及导出前后的课表数据一致性；测试数据库保存在临时目录中：
+
+```bash
+python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
+python scripts/smoke_course_calendar_week_export.py
+```
+
 完整课表日历冒烟检查会启动真实的本地 API 和浏览器页面，通过界面下载 `.ics` 文件，并核对课程日期、单双周和指定周次、调课与停课、课程名称、时段、地点及时区；API 导出另核对提前 30 分钟提醒。该检查使用临时数据库和临时导出文件，不会覆盖本地演示数据。在仓库根目录执行以下命令；已有兼容的浏览器缓存或已配置下述可执行文件路径时，可跳过浏览器安装命令：
 
 ```bash
