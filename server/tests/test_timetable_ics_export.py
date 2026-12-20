@@ -188,6 +188,44 @@ def test_get_weekly_ics_export_explains_when_class_time_is_missing(client):
     assert any(phrase in detail for phrase in ("开始时间", "结束时间", "上课时间", "课程时间"))
 
 
+def test_get_weekly_ics_export_rejects_invalid_times_without_modifying_timetable(client):
+    student_id = "weekly-ics-invalid-time"
+    _insert_calendar(client, student_id, [(1307, "无效时间课程", 1, "9:00", "10:00", "A101")])
+    store = client.app.state.store
+
+    def scheduled_course():
+        with store.connection() as db:
+            return tuple(db.execute("SELECT * FROM schedule WHERE student_id = ?", (student_id,)).fetchone())
+
+    before = scheduled_course()
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+
+    assert response.status_code == 422
+    assert "HH:MM" in response.json()["detail"]
+    assert scheduled_course() == before
+
+
+def test_get_weekly_ics_export_rejects_reversed_times_without_modifying_timetable(client):
+    student_id = "weekly-ics-reversed-time"
+    _insert_calendar(client, student_id, [(1308, "倒序时间课程", 1, "10:00", "09:00", "A101")])
+    store = client.app.state.store
+
+    def scheduled_course():
+        with store.connection() as db:
+            return tuple(db.execute("SELECT * FROM schedule WHERE student_id = ?", (student_id,)).fetchone())
+
+    before = scheduled_course()
+    response = client.get(
+        "/api/course-calendar/export", params={"student_id": student_id, "week": 1}
+    )
+
+    assert response.status_code == 422
+    assert "开始时间必须早于结束时间" in response.json()["detail"]
+    assert scheduled_course() == before
+
+
 def test_get_weekly_ics_export_does_not_modify_timetable(client):
     student_id = "demo-001"
     store = client.app.state.store

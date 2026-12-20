@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
 
@@ -12,6 +13,8 @@ from smart_campus_assistant.class_timetable.timetable import (
     expand_timetable,
     parse_week_selection,
 )
+
+_TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 def _record(row) -> Mapping:
@@ -46,8 +49,10 @@ def _as_time(value: time | str | None, label: str) -> str:
     if isinstance(value, time):
         if value.tzinfo is not None or value.second or value.microsecond:
             raise ValueError(f"{label} 必须是整分钟的本地时间。")
-        return value.strftime("%H:%M")
-    return str(value or "")
+        value = value.strftime("%H:%M")
+    if not isinstance(value, str) or not _TIME.fullmatch(value):
+        raise ValueError(f"{label} 必须使用 HH:MM。")
+    return value
 
 
 def _week_selection(row: Mapping) -> tuple[frozenset[int] | None, str | None]:
@@ -156,11 +161,15 @@ def _meeting(row: Mapping) -> ClassMeeting:
         weekday = int(row["weekday"])
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError("每条重复课程都必须包含 1 到 7 的 weekday。") from error
+    start = _as_time(row.get("start"), "课程开始时间")
+    end = _as_time(row.get("end"), "课程结束时间")
+    if start >= end:
+        raise ValueError("课程开始时间必须早于结束时间。")
     return ClassMeeting(
         course=_course_name(row),
         weekday=weekday,
-        start=_as_time(row.get("start"), "课程开始时间"),
-        end=_as_time(row.get("end"), "课程结束时间"),
+        start=start,
+        end=end,
         room=_location(row),
         teaching_weeks=weeks,
         week_parity=parity,
@@ -253,7 +262,6 @@ def _expand_course_events_with_teachers(
     last = _as_date(semester_end, "学期结束日期")
     if first > last:
         raise ValueError("学期开始日期不能晚于结束日期。")
-
     source_courses = [_record(course) for course in courses]
     exceptions = [_record(adjustment) for adjustment in adjustments]
     _validate_adjustments(exceptions)

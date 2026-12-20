@@ -116,6 +116,26 @@ def test_adjustments_need_an_original_date():
         )
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("start", "9:00", "HH:MM"),
+        ("start", "09:00:00", "HH:MM"),
+        ("start", "24:00", "HH:MM"),
+        ("end", "10:60", "HH:MM"),
+        ("end", "", "HH:MM"),
+        ("start", "10:30", "早于"),
+        ("start", "11:00", "早于"),
+    ],
+)
+def test_rejects_invalid_or_reversed_course_times(field, value, error):
+    course = _courses()[0].copy()
+    course[field] = value
+
+    with pytest.raises(ValueError, match=error):
+        expand_course_events([course], "2026-09-07", "2026-09-07")
+
+
 def test_identical_moved_event_is_deduplicated_but_other_time_is_kept():
     events = expand_course_events(
         [_courses()[0]],

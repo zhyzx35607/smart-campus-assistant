@@ -1,8 +1,8 @@
-"""Exercise local timetable ICS export through the real H5 interface."""
+"""Verify seeded course-calendar API and H5 ICS exports end to end."""
 
 from __future__ import annotations
 
-import csv
+import json
 import os
 import shutil
 import signal
@@ -11,31 +11,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
-from zoneinfo import ZoneInfo
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_ROOT = ROOT / "web-h5"
-STUDENT_ID = "smoke-timetable-ics"
-TERM_START = "2026-09-07"
-TERM_END = "2026-09-20"
-TEACHING_WEEKS = 3
+STUDENT_ID = "demo-001"
 TIME_ZONE = "Asia/Shanghai"
-STORAGE_KEY = "nebula-class-timetable-v1"
-
-EXPECTED_EVENTS = {
-    1: {
-        "每周课程": ("2026-09-07", "09:00", "10:30", "星轨教学楼 A101"),
-        "单周课程": ("2026-09-08", "11:00", "12:00", "星轨教学楼 A102"),
-    },
-    2: {
-        "每周课程": ("2026-09-14", "09:00", "10:30", "星轨教学楼 A101"),
-        "双周课程": ("2026-09-16", "13:00", "14:00", "晨光教学楼 B202"),
-        "指定周课程": ("2026-09-17", "15:00", "16:00", "晨光教学楼 B203"),
-    },
-}
+WEEK = 2
 
 
 def load_dependencies():
@@ -76,17 +62,132 @@ def available_port() -> int:
         return int(listener.getsockname()[1])
 
 
-def require_frontend_prerequisites() -> str:
-    npm = shutil.which("npm")
-    if not npm:
-        raise RuntimeError("找不到 npm；请安装 Node.js/npm 后再运行该冒烟脚本。")
-    vite_entry = WEB_ROOT / "node_modules" / "vite" / "package.json"
-    if not vite_entry.is_file():
-        raise RuntimeError(
-            "找不到 web-h5 的 Vite 依赖；请先在 `web-h5` 目录运行 `npm ci`。"
-            "冒烟脚本不会自动安装前端依赖。"
-        )
-    return npm
+def request_bytes(url: str, method: str = "GET", body: bytes | None = None):
+    request = Request(url, data=body, method=method)
+    if body is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urlopen(request, timeout=10) as response:
+            headers = {name.casefold(): value for name, value in response.headers.items()}
+            return response.read(), headers
+    except HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"{method} {url} 返回 HTTP {error.code}：{detail}") from error
+    except (OSError, URLError, TimeoutError) as error:
+        raise RuntimeError(f"请求失败：{method} {url}：{error}") from error
+
+
+def read_calendar(api_base_url: str) -> dict:
+    payload, _ = request_bytes(f"{api_base_url}/api/course-calendar?student_id={STUDENT_ID}")
+    return json.loads(payload)
+
+
+def read_export(api_base_url: str, evidence_path: Path, *, week: int | None = None) -> bytes:
+    if week is None:
+        url = f"{api_base_url}/api/course-calendar/export"
+        body = json.dumps(
+            {"student_id": STUDENT_ID, "reminder_minutes": 30},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        payload, headers = request_bytes(url, "POST", body)
+        output_path = evidence_path / "api-full-term.ics"
+    else:
+        url = f"{api_base_url}/api/course-calendar/export?student_id={STUDENT_ID}&week={week}"
+        payload, headers = request_bytes(url)
+        output_path = evidence_path / f"api-week-{week}.ics"
+    if not headers.get("content-type", "").lower().startswith("text/calendar"):
+        raise RuntimeError(f"ICS API 返回错误 Content-Type：{headers.get('content-type')}")
+    output_path.write_bytes(payload)
+    return payload
+
+
+def verify_seeded_calendar(schedule: dict) -> None:
+    term = schedule.get("semester", {})
+    if (term.get("start"), term.get("end"), term.get("time_zone")) != (
+        "2026-09-07", "2026-12-25", TIME_ZONE
+    ):
+        raise RuntimeError(f"demo-001 学期信息不符：{term}")
+    courses = schedule.get("courses", [])
+    if {course.get("title") for course in courses} != {"数据素养", "星图设计", "协作写作", "数字叙事"}:
+        raise RuntimeError("demo-001 课表课程不符合预期。")
+    adjustments = schedule.get("adjustments", [])
+    if [item.get("action") for item in adjustments] != ["move", "cancel"]:
+        raise RuntimeError("demo-001 应返回一条调课和一条停课记录。")
+
+
+def parse_ics(Calendar, payload: bytes, label: str):
+    try:
+        return Calendar.from_ical(payload)
+    except Exception as error:
+        raise RuntimeError(f"{label} 不是可解析的 iCalendar 文件。") from error
+
+
+def event_start(event) -> datetime:
+    value = event.decoded("DTSTART")
+    if not isinstance(value, datetime):
+        raise RuntimeError(f"课程 DTSTART 不是日期时间：{event.get('SUMMARY')}")
+    return value
+
+
+def validate_calendar_header(calendar, label: str) -> list:
+    zones = [str(item.get("TZID", "")) for item in calendar.walk("VTIMEZONE")]
+    if TIME_ZONE not in zones or str(calendar.get("X-WR-TIMEZONE", "")) != TIME_ZONE:
+        raise RuntimeError(f"{label} 缺少 {TIME_ZONE} 时区定义。")
+    events = calendar.walk("VEVENT")
+    for event in events:
+        for property_name in ("DTSTART", "DTEND"):
+            value = event.get(property_name)
+            if value is None or value.params.get("TZID") != TIME_ZONE:
+                raise RuntimeError(f"{label} 事件缺少 {TIME_ZONE} 时区：{event.get('SUMMARY')}")
+            if event.decoded(property_name).utcoffset() != timedelta(hours=8):
+                raise RuntimeError(f"{label} 事件时区偏移不正确：{event.get('SUMMARY')}")
+    return events
+
+
+def verify_full_term_ics(Calendar, payload: bytes) -> None:
+    calendar = parse_ics(Calendar, payload, "学期 ICS")
+    events = validate_calendar_header(calendar, "学期 ICS")
+    if len(events) != 39:
+        raise RuntimeError(f"学期 ICS 应包含 39 场课程，实际为 {len(events)} 场。")
+    counts: dict[str, int] = {}
+    by_title: dict[str, list] = {}
+    for event in events:
+        title = str(event.get("SUMMARY", ""))
+        counts[title] = counts.get(title, 0) + 1
+        by_title.setdefault(title, []).append(event)
+    expected = {"数据素养": 15, "星图设计": 8, "协作写作": 8, "数字叙事": 8}
+    if counts != expected:
+        raise RuntimeError(f"学期 ICS 课程计数不符：{counts}")
+    alarms = [alarm for event in events for alarm in event.walk("VALARM")]
+    if len(alarms) != len(events) or any(
+        alarm.decoded("TRIGGER") != timedelta(minutes=-30) for alarm in alarms
+    ):
+        raise RuntimeError("学期 ICS 未为每场课程设置提前 30 分钟提醒。")
+    dates = {(str(event.get("SUMMARY")), event_start(event).date()) for event in events}
+    if ("数据素养", date(2026, 10, 5)) in dates or ("数据素养", date(2026, 11, 2)) in dates:
+        raise RuntimeError("学期 ICS 未正确应用调课或停课日期。")
+    if ("数据素养", date(2026, 10, 6)) not in dates:
+        raise RuntimeError("学期 ICS 缺少 2026-10-06 调课后的数据素养课程。")
+
+
+def verify_week_ics(Calendar, payload: bytes) -> None:
+    calendar = parse_ics(Calendar, payload, f"第 {WEEK} 周 ICS")
+    events = validate_calendar_header(calendar, f"第 {WEEK} 周 ICS")
+    actual = {
+        (str(event.get("SUMMARY")), event_start(event).strftime("%Y-%m-%d %H:%M"))
+        for event in events
+    }
+    expected = {
+        ("数据素养", "2026-09-14 09:00"),
+        ("数字叙事", "2026-09-15 13:00"),
+        ("协作写作", "2026-09-18 10:00"),
+    }
+    if actual != expected:
+        raise RuntimeError(f"第 {WEEK} 周 ICS 课程不符：{actual}")
+
+
+def read_log(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
 
 
 def wait_for_http(process: subprocess.Popen, url: str, log_path: Path, label: str) -> None:
@@ -102,22 +203,6 @@ def wait_for_http(process: subprocess.Popen, url: str, log_path: Path, label: st
         except (OSError, URLError, TimeoutError):
             time.sleep(0.2)
     raise RuntimeError(f"等待 {label} 服务超时：\n{read_log(log_path)}")
-
-
-def read_log(path: Path) -> str:
-    return path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-
-
-def write_fixture(path: Path) -> None:
-    rows = [
-        ("course", "weekday", "start", "end", "room", "weeks"),
-        ("每周课程", "1", "09:00", "10:30", "星轨教学楼 A101", "每周"),
-        ("单周课程", "2", "11:00", "12:00", "星轨教学楼 A102", "单周"),
-        ("双周课程", "3", "13:00", "14:00", "晨光教学楼 B202", "双周"),
-        ("指定周课程", "4", "15:00", "16:00", "晨光教学楼 B203", "2"),
-    ]
-    with path.open("w", encoding="utf-8-sig", newline="") as fixture:
-        csv.writer(fixture, lineterminator="\n").writerows(rows)
 
 
 def stop_process(process: subprocess.Popen | None) -> None:
@@ -142,205 +227,177 @@ def stop_process(process: subprocess.Popen | None) -> None:
         process.wait()
 
 
-def local_storage_value(page) -> str:
-    value = page.evaluate("(key) => localStorage.getItem(key)", STORAGE_KEY)
-    if not value:
-        raise RuntimeError("UI 导入后没有在浏览器 localStorage 保存课表。")
-    return value
+def require_frontend_prerequisites() -> str:
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeError("找不到 npm；请安装 Node.js/npm 后再运行该冒烟脚本。")
+    if not (WEB_ROOT / "node_modules" / "vite" / "package.json").is_file():
+        raise RuntimeError("找不到 web-h5 的依赖；请先在 `web-h5` 目录运行 `npm ci`。")
+    return npm
 
 
-def screenshot_timetable(page, evidence: Path, filename: str) -> None:
-    page.locator("#class-calendar").screenshot(path=str(evidence / filename))
-
-
-def prepare_timetable(page, frontend_url: str, fixture: Path, evidence: Path, screenshot: str) -> None:
-    page.goto(frontend_url, wait_until="domcontentloaded", timeout=30_000)
-    page.locator("#ct-file").wait_for(state="visible", timeout=20_000)
-
-    options = page.locator("#ct-options")
-    options.locator('[name="termStart"]').fill(TERM_START)
-    options.locator('[name="termEnd"]').fill(TERM_END)
-    options.locator('[name="teachingWeeks"]').fill(str(TEACHING_WEEKS))
-    options.locator('[name="timeZone"]').select_option(TIME_ZONE)
-    options.locator('button[type="submit"]').click()
-    page.locator("#ct-import-status").get_by_text("学期设置已保存").wait_for(timeout=5_000)
-
-    page.locator("#ct-file").set_input_files(str(fixture))
-    page.locator("#ct-mapping-area").wait_for(state="visible", timeout=5_000)
-    page.locator("#ct-import").click()
-    page.locator("#ct-import-status").get_by_text("已导入 4 门课程").wait_for(timeout=5_000)
-    page.locator("#ct-calendar .ct-event").first.wait_for(state="visible", timeout=5_000)
-    screenshot_timetable(page, evidence, screenshot)
-
-
-def check_download(Calendar, downloaded_path: Path, selected_week: int) -> None:
-    try:
-        calendar = Calendar.from_ical(downloaded_path.read_bytes())
-    except Exception as error:
-        raise RuntimeError(f"下载文件不是可解析的 iCalendar：{downloaded_path.name}") from error
-
-    if str(calendar.get("X-WR-TIMEZONE")) != TIME_ZONE:
-        raise RuntimeError("ICS 的 X-WR-TIMEZONE 不是 Asia/Shanghai。")
-    timezones = calendar.walk("VTIMEZONE")
-    if len(timezones) != 1 or str(timezones[0].get("TZID")) != TIME_ZONE:
-        raise RuntimeError("ICS 缺少正确的 Asia/Shanghai VTIMEZONE 定义。")
-
-    events = calendar.walk("VEVENT")
-    expected = EXPECTED_EVENTS[selected_week]
-    actual_by_title = {}
-    timezone = ZoneInfo(TIME_ZONE)
-    for event in events:
-        title = str(event.get("SUMMARY"))
-        if title in actual_by_title:
-            raise RuntimeError(f"ICS 中出现重复课程事件：{title}")
-        start_property = event.get("DTSTART")
-        end_property = event.get("DTEND")
-        if start_property.params.get("TZID") != TIME_ZONE or end_property.params.get("TZID") != TIME_ZONE:
-            raise RuntimeError(f"ICS 事件未使用 {TIME_ZONE} 时区：{title}")
-        start = start_property.dt
-        end = end_property.dt
-        if start.tzinfo is None or end.tzinfo is None:
-            raise RuntimeError(f"ICS 事件缺少明确时区：{title}")
-        actual_by_title[title] = (
-            start.astimezone(timezone).strftime("%Y-%m-%d"),
-            start.astimezone(timezone).strftime("%H:%M"),
-            end.astimezone(timezone).strftime("%H:%M"),
-            str(event.get("LOCATION", "")),
-        )
-
-    if actual_by_title != expected:
-        raise RuntimeError(
-            f"第 {selected_week} 周 ICS 事件不符合预期。\n"
-            f"预期：{expected}\n实际：{actual_by_title}"
-        )
-
-
-def export_week(page, evidence: Path, week: int, Calendar) -> None:
-    page.locator("#ct-week").select_option(str(week))
-    expected = EXPECTED_EVENTS[week]
-    visible_events = page.locator("#ct-calendar .ct-event")
-    if visible_events.count() != len(expected):
-        raise RuntimeError(f"UI 第 {week} 周显示的课程数量不正确。")
-    storage_before = local_storage_value(page)
-
-    try:
-        with page.expect_download(timeout=15_000) as download_info:
-            page.locator("#ct-local-export").click()
-    except Exception as error:
-        raise RuntimeError(f"第 {week} 周点击导出后没有下载 ICS 文件。") from error
-    download = download_info.value
-    if not download.suggested_filename.casefold().endswith(".ics"):
-        raise RuntimeError(f"浏览器下载文件扩展名错误：{download.suggested_filename}")
-    downloaded_path = evidence / f"week-{week}.ics"
-    download.save_as(str(downloaded_path))
-    if download.failure():
-        raise RuntimeError(f"浏览器下载失败：{download.failure()}")
-
-    status = page.locator("#ct-local-export-status")
-    status.get_by_text(f"已下载 {len(expected)} 个本地课程事件，时区为 {TIME_ZONE}。").wait_for(timeout=5_000)
-    storage_after = local_storage_value(page)
-    if storage_after != storage_before:
-        raise RuntimeError(f"导出第 {week} 周课表时 localStorage 内容发生变化。")
-    check_download(Calendar, downloaded_path, week)
-    screenshot_timetable(page, evidence, f"week-{week}-exported.png")
-
-
-def verify_empty_week(browser, frontend_url: str, fixture: Path, evidence: Path) -> None:
-    context = browser.new_context(accept_downloads=True)
-    page = context.new_page()
-    downloads = []
-    page.on("download", downloads.append)
-    try:
-        prepare_timetable(page, frontend_url, fixture, evidence, "empty-week-imported.png")
-        page.locator("#ct-week").select_option("3")
-        if page.locator("#ct-calendar .ct-event").count() != 0:
-            raise RuntimeError("第 3 周应没有课程，但 UI 显示了课程。")
-        storage_before = local_storage_value(page)
-        page.locator("#ct-local-export").click()
-        error_status = page.locator("#ct-local-export-status .ct-error")
-        error_status.get_by_text("当前没有可导出的课程日期").wait_for(timeout=5_000)
-        page.wait_for_timeout(500)
-        if downloads:
-            raise RuntimeError("空课表周错误提示后不应产生 ICS 下载。")
-        if local_storage_value(page) != storage_before:
-            raise RuntimeError("空课表周导出失败时 localStorage 内容发生变化。")
-        screenshot_timetable(page, evidence, "week-3-empty-error.png")
-    finally:
-        context.close()
+def is_api_response(response, path: str, method: str, week: int | None = None) -> bool:
+    parsed = urlparse(response.url)
+    query = parse_qs(parsed.query)
+    return (
+        parsed.path == path
+        and response.request.method == method
+        and (week is None or query.get("week") == [str(week)])
+    )
 
 
 def run_smoke(evidence: Path, dependencies) -> None:
     Calendar, PlaywrightError, PlaywrightTimeoutError, sync_playwright = dependencies
     npm = require_frontend_prerequisites()
-    fixture = evidence / "timetable-fixture.csv"
-    write_fixture(fixture)
-
     api_port = available_port()
+    web_port = available_port()
+    while web_port == api_port:
+        web_port = available_port()
     api_base_url = f"http://127.0.0.1:{api_port}"
-    vite_port = available_port()
-    while vite_port == api_port:
-        vite_port = available_port()
-    frontend_url = f"http://127.0.0.1:{vite_port}/?route=class-timetable#student_id={STUDENT_ID}"
-    database_path = evidence / "campus.sqlite3"
+    web_base_url = f"http://127.0.0.1:{web_port}"
+    frontend_url = f"{web_base_url}/?route=class-timetable#student_id={STUDENT_ID}"
     environment = {
         **os.environ,
-        "CAMPUS_DB_PATH": str(database_path),
-        "CAMPUS_CORS_ORIGINS": f"http://127.0.0.1:{vite_port}",
+        "CAMPUS_CORS_ORIGINS": web_base_url,
         "OPENAI_API_KEY": "",
         "VITE_API_BASE_URL": api_base_url,
     }
     api_log_path = evidence / "uvicorn.log"
     vite_log_path = evidence / "vite.log"
-    api_log = api_log_path.open("w", encoding="utf-8")
-    vite_log = vite_log_path.open("w", encoding="utf-8")
     api_process = None
     vite_process = None
-    try:
-        api_process = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(api_port)],
-            cwd=ROOT,
-            env=environment,
-            stdout=api_log,
-            stderr=subprocess.STDOUT,
-            start_new_session=os.name == "posix",
-        )
-        wait_for_http(api_process, f"{api_base_url}/api/health", api_log_path, "FastAPI")
 
-        vite_process = subprocess.Popen(
-            [npm, "run", "dev", "--", "--host", "127.0.0.1", "--port", str(vite_port), "--strictPort"],
-            cwd=WEB_ROOT,
-            env=environment,
-            stdout=vite_log,
-            stderr=subprocess.STDOUT,
-            start_new_session=os.name == "posix",
-        )
-        wait_for_http(vite_process, f"http://127.0.0.1:{vite_port}/", vite_log_path, "Vite")
+    with tempfile.TemporaryDirectory(prefix="course-calendar-smoke-db-") as directory:
+        environment["CAMPUS_DB_PATH"] = str(Path(directory) / "campus.sqlite3")
+        with api_log_path.open("w", encoding="utf-8") as api_log, vite_log_path.open(
+            "w", encoding="utf-8"
+        ) as vite_log:
+            try:
+                api_process = subprocess.Popen(
+                    [sys.executable, "-m", "uvicorn", "server.main:app", "--host", "127.0.0.1", "--port", str(api_port)],
+                    cwd=ROOT,
+                    env=environment,
+                    stdout=api_log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=os.name == "posix",
+                )
+                wait_for_http(api_process, f"{api_base_url}/api/health", api_log_path, "FastAPI")
+                vite_process = subprocess.Popen(
+                    [npm, "run", "dev", "--", "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],
+                    cwd=WEB_ROOT,
+                    env=environment,
+                    stdout=vite_log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=os.name == "posix",
+                )
+                wait_for_http(vite_process, web_base_url, vite_log_path, "Vite")
 
-        with sync_playwright() as playwright:
-            try:
-                browser = playwright.chromium.launch(headless=True)
-            except PlaywrightError as error:
-                raise RuntimeError(
-                    "Playwright Chromium 不可用；请单独运行 `python -m playwright install chromium`。"
-                    "冒烟脚本不会自动安装浏览器。"
-                ) from error
-            try:
-                context = browser.new_context(accept_downloads=True, viewport={"width": 1440, "height": 1000})
-                page = context.new_page()
-                prepare_timetable(page, frontend_url, fixture, evidence, "after-ui-import.png")
-                export_week(page, evidence, 1, Calendar)
-                export_week(page, evidence, 2, Calendar)
-                context.close()
-                verify_empty_week(browser, frontend_url, fixture, evidence)
-            except PlaywrightTimeoutError as error:
-                raise RuntimeError(f"浏览器 UI 冒烟步骤超时：{error}") from error
+                schedule_before = read_calendar(api_base_url)
+                verify_seeded_calendar(schedule_before)
+                (evidence / "api-calendar-before.json").write_text(
+                    json.dumps(schedule_before, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
+                full_term_api = read_export(api_base_url, evidence)
+                weekly_api = read_export(api_base_url, evidence, week=WEEK)
+                verify_full_term_ics(Calendar, full_term_api)
+                verify_week_ics(Calendar, weekly_api)
+
+                with sync_playwright() as playwright:
+                    try:
+                        browser = playwright.chromium.launch(headless=True)
+                    except PlaywrightError as error:
+                        raise RuntimeError(
+                            "Playwright Chromium 不可用；请单独运行 `python -m playwright install chromium`。"
+                            "冒烟脚本不会自动安装浏览器。"
+                        ) from error
+                    try:
+                        context = browser.new_context(accept_downloads=True, viewport={"width": 1440, "height": 1000})
+                        page = context.new_page()
+                        page_errors: list[str] = []
+                        page.on("pageerror", lambda error: page_errors.append(error.message))
+                        with page.expect_response(
+                            lambda response: is_api_response(response, "/api/course-calendar", "GET")
+                        ) as schedule_response_info:
+                            page.goto(frontend_url, wait_until="domcontentloaded", timeout=30_000)
+                        schedule_response = schedule_response_info.value
+                        if not schedule_response.ok or schedule_response.json() != schedule_before:
+                            raise RuntimeError("H5 读取的课表与真实 API 返回的课表不一致。")
+                        page.locator("#ct-personal-status").get_by_text(
+                            "已读取当前学期 4 门课程"
+                        ).wait_for(timeout=15_000)
+                        page.locator("#ct-reminder").select_option("30")
+                        with page.expect_response(
+                            lambda response: is_api_response(response, "/api/course-calendar/export", "POST")
+                        ) as full_response_info:
+                            with page.expect_download(timeout=15_000) as full_download_info:
+                                page.locator("#ct-export").click()
+                        full_response = full_response_info.value
+                        full_download = full_download_info.value
+                        if not full_response.ok or full_response.text().encode("utf-8") != full_term_api:
+                            raise RuntimeError("H5 学期导出 API 响应与直接 API 响应不一致。")
+                        if full_response.request.post_data_json != {
+                            "student_id": STUDENT_ID,
+                            "reminder_minutes": 30,
+                        }:
+                            raise RuntimeError("H5 学期导出未使用 demo-001 和 30 分钟提醒。")
+                        full_h5_path = evidence / "h5-full-term.ics"
+                        full_download.save_as(str(full_h5_path))
+                        if full_download.failure():
+                            raise RuntimeError(f"H5 学期 ICS 下载失败：{full_download.failure()}")
+                        if full_h5_path.read_bytes() != full_term_api:
+                            raise RuntimeError("H5 学期 ICS 下载内容与 API 响应不一致。")
+                        if not full_download.suggested_filename.casefold().endswith(".ics"):
+                            raise RuntimeError(f"H5 学期下载文件名错误：{full_download.suggested_filename}")
+
+                        week_selector = page.locator("#ct-server-week")
+                        week_selector.wait_for(state="visible", timeout=10_000)
+                        page.wait_for_function(
+                            "() => { const select = document.querySelector('#ct-server-week'); return select && !select.disabled && select.options.length >= 2; }",
+                            timeout=10_000,
+                        )
+                        week_selector.evaluate(f"(select) => {{ select.value = '{WEEK}' }}")
+                        with page.expect_response(
+                            lambda response: is_api_response(
+                                response, "/api/course-calendar/export", "GET", WEEK
+                            ),
+                            timeout=15_000,
+                        ) as week_response_info:
+                            page.locator("#ct-week-preview-button").click()
+                        week_response = week_response_info.value
+                        if not week_response.ok or week_response.text().encode("utf-8") != weekly_api:
+                            raise RuntimeError("H5 周预览 API 响应与直接 API 响应不一致。")
+                        page.locator("#ct-week-preview-status").get_by_text(
+                            "共 3 项课程安排。"
+                        ).wait_for(timeout=10_000)
+                        with page.expect_download(timeout=15_000) as week_download_info:
+                            page.locator("#ct-week-download").click()
+                        week_download = week_download_info.value
+                        week_h5_path = evidence / f"h5-week-{WEEK}.ics"
+                        week_download.save_as(str(week_h5_path))
+                        if week_download.failure():
+                            raise RuntimeError(f"H5 第 {WEEK} 周 ICS 下载失败：{week_download.failure()}")
+                        if week_h5_path.read_bytes() != weekly_api:
+                            raise RuntimeError(f"H5 第 {WEEK} 周 ICS 与 API 响应不一致。")
+                        if not week_download.suggested_filename.casefold().endswith(".ics"):
+                            raise RuntimeError(f"H5 周下载文件名错误：{week_download.suggested_filename}")
+                        page.screenshot(path=str(evidence / "h5-class-timetable.png"), full_page=True)
+                        if page_errors:
+                            raise RuntimeError(f"H5 页面出现 JavaScript 错误：{page_errors}")
+                        context.close()
+                    except PlaywrightTimeoutError as error:
+                        raise RuntimeError(f"H5 课表导出步骤超时：{error}") from error
+                    finally:
+                        browser.close()
+
+                schedule_after = read_calendar(api_base_url)
+                (evidence / "api-calendar-after.json").write_text(
+                    json.dumps(schedule_after, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
+                if schedule_after != schedule_before:
+                    raise RuntimeError("导出 ICS 前后，demo-001 的课表 API 数据发生变化。")
             finally:
-                browser.close()
-    finally:
-        stop_process(vite_process)
-        stop_process(api_process)
-        vite_log.close()
-        api_log.close()
+                stop_process(vite_process)
+                stop_process(api_process)
 
 
 def main() -> None:
@@ -350,14 +407,14 @@ def main() -> None:
         run_smoke(evidence, dependencies)
     except Exception as error:
         for log_name in ("uvicorn.log", "vite.log"):
-            log = evidence / log_name
-            if log.exists() and log.stat().st_size:
-                print(f"\n{log_name}:\n{read_log(log)}", file=sys.stderr)
-        raise SystemExit(f"课表 ICS UI 冒烟失败：{error}\n证据目录：{evidence}") from error
+            log_path = evidence / log_name
+            if log_path.exists() and log_path.stat().st_size:
+                print(f"\n{log_name}:\n{read_log(log_path)}", file=sys.stderr)
+        raise SystemExit(f"真实课表 ICS 冒烟失败：{error}\n证据目录：{evidence}") from error
 
     print(
-        "真实 H5 课表 ICS 冒烟通过：CSV UI 导入、每周/单周/双周/指定周映射、"
-        "第 1/2 周下载解析、空周错误提示、时区及导出前后 localStorage 均符合预期。"
+        "真实 demo-001 课表 ICS 冒烟通过：API 学期/第 2 周导出、H5 下载内容、"
+        "课程事件、调课停课、时区提醒及导出前后课表数据均符合预期。"
     )
 
 
