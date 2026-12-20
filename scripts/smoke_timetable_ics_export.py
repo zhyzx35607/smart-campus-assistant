@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -122,6 +123,14 @@ def parse_ics(Calendar, payload: bytes, label: str):
         raise RuntimeError(f"{label} 不是可解析的 iCalendar 文件。") from error
 
 
+def normalize_ics_dtstamp(payload: bytes) -> bytes:
+    return re.sub(
+        rb"(?m)^DTSTAMP:[0-9]{8}T[0-9]{6}Z",
+        b"DTSTAMP:00000000T000000Z",
+        payload,
+    )
+
+
 def event_start(event) -> datetime:
     value = event.decoded("DTSTART")
     if not isinstance(value, datetime):
@@ -174,13 +183,18 @@ def verify_week_ics(Calendar, payload: bytes) -> None:
     calendar = parse_ics(Calendar, payload, f"第 {WEEK} 周 ICS")
     events = validate_calendar_header(calendar, f"第 {WEEK} 周 ICS")
     actual = {
-        (str(event.get("SUMMARY")), event_start(event).strftime("%Y-%m-%d %H:%M"))
+        (
+            str(event.get("SUMMARY")),
+            event_start(event).strftime("%Y-%m-%d %H:%M"),
+            event.decoded("DTEND").strftime("%Y-%m-%d %H:%M"),
+            str(event.get("LOCATION", "")),
+        )
         for event in events
     }
     expected = {
-        ("数据素养", "2026-09-14 09:00"),
-        ("数字叙事", "2026-09-15 13:00"),
-        ("协作写作", "2026-09-18 10:00"),
+        ("数据素养", "2026-09-14 09:00", "2026-09-14 10:30", "星轨教学楼 101"),
+        ("数字叙事", "2026-09-15 13:00", "2026-09-15 14:30", "晨光教学楼 302"),
+        ("协作写作", "2026-09-18 10:00", "2026-09-18 11:30", "晨光教学楼 201"),
     }
     if actual != expected:
         raise RuntimeError(f"第 {WEEK} 周 ICS 课程不符：{actual}")
@@ -333,7 +347,9 @@ def run_smoke(evidence: Path, dependencies) -> None:
                                 page.locator("#ct-export").click()
                         full_response = full_response_info.value
                         full_download = full_download_info.value
-                        if not full_response.ok or full_response.text().encode("utf-8") != full_term_api:
+                        if not full_response.ok or normalize_ics_dtstamp(
+                            full_response.body()
+                        ) != normalize_ics_dtstamp(full_term_api):
                             raise RuntimeError("H5 学期导出 API 响应与直接 API 响应不一致。")
                         if full_response.request.post_data_json != {
                             "student_id": STUDENT_ID,
@@ -344,8 +360,10 @@ def run_smoke(evidence: Path, dependencies) -> None:
                         full_download.save_as(str(full_h5_path))
                         if full_download.failure():
                             raise RuntimeError(f"H5 学期 ICS 下载失败：{full_download.failure()}")
-                        if full_h5_path.read_bytes() != full_term_api:
+                        full_h5_payload = full_h5_path.read_bytes()
+                        if full_h5_payload != full_response.body():
                             raise RuntimeError("H5 学期 ICS 下载内容与 API 响应不一致。")
+                        verify_full_term_ics(Calendar, full_h5_payload)
                         if not full_download.suggested_filename.casefold().endswith(".ics"):
                             raise RuntimeError(f"H5 学期下载文件名错误：{full_download.suggested_filename}")
 
@@ -364,7 +382,9 @@ def run_smoke(evidence: Path, dependencies) -> None:
                         ) as week_response_info:
                             page.locator("#ct-week-preview-button").click()
                         week_response = week_response_info.value
-                        if not week_response.ok or week_response.text().encode("utf-8") != weekly_api:
+                        if not week_response.ok or normalize_ics_dtstamp(
+                            week_response.body()
+                        ) != normalize_ics_dtstamp(weekly_api):
                             raise RuntimeError("H5 周预览 API 响应与直接 API 响应不一致。")
                         page.locator("#ct-week-preview-status").get_by_text(
                             "共 3 项课程安排。"
@@ -376,8 +396,22 @@ def run_smoke(evidence: Path, dependencies) -> None:
                         week_download.save_as(str(week_h5_path))
                         if week_download.failure():
                             raise RuntimeError(f"H5 第 {WEEK} 周 ICS 下载失败：{week_download.failure()}")
-                        if week_h5_path.read_bytes() != weekly_api:
+                        week_h5_payload = week_h5_path.read_bytes()
+                        if week_h5_payload != week_response.body():
                             raise RuntimeError(f"H5 第 {WEEK} 周 ICS 与 API 响应不一致。")
+                        verify_week_ics(Calendar, week_h5_payload)
+                        downloaded_week = parse_ics(Calendar, week_h5_payload, "H5 下载的周 ICS")
+                        print(f"H5 实际下载文件：{week_h5_path.name}")
+                        for event in sorted(
+                            downloaded_week.walk("VEVENT"), key=lambda item: event_start(item)
+                        ):
+                            print(
+                                "  "
+                                f"{event.get('SUMMARY')} | "
+                                f"{event_start(event):%Y-%m-%d %H:%M}–"
+                                f"{event.decoded('DTEND'):%Y-%m-%d %H:%M} | "
+                                f"{event.get('LOCATION')}"
+                            )
                         if not week_download.suggested_filename.casefold().endswith(".ics"):
                             raise RuntimeError(f"H5 周下载文件名错误：{week_download.suggested_filename}")
                         page.screenshot(path=str(evidence / "h5-class-timetable.png"), full_page=True)
@@ -395,6 +429,7 @@ def run_smoke(evidence: Path, dependencies) -> None:
                 )
                 if schedule_after != schedule_before:
                     raise RuntimeError("导出 ICS 前后，demo-001 的课表 API 数据发生变化。")
+                print("demo-001 课表 API 导出前后快照一致；使用仓库应用自带课表入口。")
             finally:
                 stop_process(vite_process)
                 stop_process(api_process)
