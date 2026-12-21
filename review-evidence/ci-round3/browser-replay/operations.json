@@ -1,0 +1,179 @@
+[
+  {
+    "timestamp": "2026-12-21T09:31:29.880Z",
+    "name": "浏览器上下文启动",
+    "status": "passed",
+    "trace": "trace-before-restart.zip",
+    "browserVersion": "159.0.8154.112",
+    "executablePath": "/opt/google/chrome/chrome",
+    "profileDirectory": "/tmp/c3-browser-profile.r9w9yC"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:29.881Z",
+    "name": "学习空档：打开课表规划",
+    "status": "started",
+    "expected": "显示示例学生周一课程和空档"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:33.762Z",
+    "name": "学习空档：打开课表规划",
+    "status": "passed",
+    "expected": "显示示例学生周一课程和空档",
+    "observed": "2026-12-14 数据素养 09:00–10:30"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:34.621Z",
+    "name": "学习空档：保存自习安排",
+    "status": "started",
+    "expected": "保存后安排出现在课程空档列表"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:36.437Z",
+    "name": "学习空档：保存自习安排",
+    "status": "passed",
+    "expected": "保存后安排出现在课程空档列表",
+    "observed": "完成算法习题 10:30–22:00",
+    "studySessionId": "1"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:37.522Z",
+    "name": "学习空档：编辑为冲突时段",
+    "status": "started",
+    "expected": "与数据素养重叠时明确提示冲突"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:38.933Z",
+    "name": "学习空档：编辑为冲突时段",
+    "status": "passed",
+    "expected": "与数据素养重叠时明确提示冲突",
+    "observed": "冲突提示包含数据素养；安排改为 09:30–10:00"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:40.116Z",
+    "name": "学习空档：改为无冲突并刷新复核",
+    "status": "started",
+    "expected": "无冲突安排保存后刷新保持"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:43.472Z",
+    "name": "学习空档：改为无冲突并刷新复核",
+    "status": "passed",
+    "expected": "无冲突安排保存后刷新保持",
+    "observed": "刷新后仍为完成算法习题 10:30–11:30，冲突为空"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:44.020Z",
+    "name": "课程资料：建立可关联作业",
+    "status": "started",
+    "expected": "新建数据素养课程作业供资料关联"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:45.609Z",
+    "name": "课程资料：建立可关联作业",
+    "status": "passed",
+    "expected": "新建数据素养课程作业供资料关联",
+    "observed": "课程资料浏览器复验-1797845504707"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:46.561Z",
+    "name": "课程资料：上传讲义并填写备注",
+    "status": "started",
+    "expected": "数据素养资料列表显示文件、类型和备注"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:48.621Z",
+    "name": "课程资料：上传讲义并填写备注",
+    "status": "passed",
+    "expected": "数据素养资料列表显示文件、类型和备注",
+    "observed": "source-course-file.txt / 讲义 / 第二章重点",
+    "fileId": "0cf636c2-4461-4a83-8534-57b96c208977"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:49.225Z",
+    "name": "课程资料：关联到课程作业",
+    "status": "started",
+    "expected": "资料关联保存成功且作业显示 1 个关联资料"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:50.626Z",
+    "name": "课程资料：关联到课程作业",
+    "status": "passed",
+    "expected": "资料关联保存成功且作业显示 1 个关联资料",
+    "observed": "关联课程资料（1）"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:54.352Z",
+    "name": "浏览器上下文启动",
+    "status": "passed",
+    "trace": "trace-after-restart.zip",
+    "browserVersion": "159.0.8154.112",
+    "executablePath": "/opt/google/chrome/chrome",
+    "profileDirectory": "/tmp/c3-browser-profile.r9w9yC"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:54.352Z",
+    "name": "课程资料：重启同一 Chromium profile 后恢复文件",
+    "status": "started",
+    "expected": "同一 profile 的 IndexedDB 资料重启后保留"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:56.550Z",
+    "name": "课程资料：重启同一 Chromium profile 后恢复文件",
+    "status": "passed",
+    "expected": "同一 profile 的 IndexedDB 资料重启后保留",
+    "observed": "重启后文件、讲义、第二章重点均恢复，下载内容匹配"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:57.212Z",
+    "name": "课程资料：重启后核对作业关联及下载",
+    "status": "started",
+    "expected": "作业关联在重启后保留并可打开原文件"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:57.715Z",
+    "name": "课程资料：重启后核对作业关联及下载",
+    "status": "passed",
+    "expected": "作业关联在重启后保留并可打开原文件",
+    "observed": "作业关联数量为 1，关联文件下载内容匹配"
+  },
+  {
+    "timestamp": "2026-12-21T09:31:58.191Z",
+    "name": "课程笔记：创建并编辑数据素养笔记",
+    "status": "started",
+    "expected": "数据素养课堂笔记可创建、编辑并显示正确课程归属"
+  },
+  {
+    "timestamp": "2026-12-21T09:32:00.460Z",
+    "name": "课程笔记：创建并编辑数据素养笔记",
+    "status": "passed",
+    "expected": "数据素养课堂笔记可创建、编辑并显示正确课程归属",
+    "observed": "课堂笔记浏览器复验-1797845519318；修订记录：数据清洗、缺失值处理和字段校验。",
+    "title": "课堂笔记浏览器复验-1797845519318"
+  },
+  {
+    "timestamp": "2026-12-21T09:32:00.918Z",
+    "name": "课程笔记：按课程和关键词筛选并重新打开",
+    "status": "started",
+    "expected": "课程筛选、关键词筛选和笔记重开均正确"
+  },
+  {
+    "timestamp": "2026-12-21T09:32:02.033Z",
+    "name": "课程笔记：按课程和关键词筛选并重新打开",
+    "status": "passed",
+    "expected": "课程筛选、关键词筛选和笔记重开均正确",
+    "observed": "星图设计为空；数据素养+缺失值处理返回 1 条并可重新打开"
+  },
+  {
+    "timestamp": "2026-12-21T09:32:02.360Z",
+    "name": "课程笔记：返回课表核对课程焦点",
+    "status": "started",
+    "expected": "从笔记返回时保留正确课程归属"
+  },
+  {
+    "timestamp": "2026-12-21T09:32:02.752Z",
+    "name": "课程笔记：返回课表核对课程焦点",
+    "status": "passed",
+    "expected": "从笔记返回时保留正确课程归属",
+    "observed": "返回课表后焦点位于数据素养课程"
+  }
+]

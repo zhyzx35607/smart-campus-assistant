@@ -1,0 +1,29 @@
+{
+  "timezone": "Pacific/Kiritimati",
+  "browser": "Chromium 141.0.7390.37",
+  "servedBuildArtifact": "web-h5/dist/index.html via vite preview",
+  "fixtureCount": 3,
+  "selectedExportCount": 2,
+  "missingDeadlineDownloadBlocked": "disabled",
+  "batchExportEntry": "passed",
+  "assignmentCardExportEntry": "passed",
+  "cancellation": "passed",
+  "timedStartUtc": "DTSTART:20300601T103000Z",
+  "allDayStart": "DTSTART;VALUE=DATE:20300603",
+  "downloads": [
+    {
+      "entry": "assignment-list batch export",
+      "events": 2,
+      "file": "batch-coursework-deadlines.ics"
+    },
+    {
+      "entry": "assignment-card detail export",
+      "events": 1,
+      "file": "detail-coursework-deadlines.ics"
+    }
+  ],
+  "screenshots": [
+    "/data/factory-workspaces/auto-20261221-campus-browser-learning-flow-repair/review-evidence/ci-round3/assignment-calendar-preview/assignment-calendar-preview.redacted.png",
+    "/data/factory-workspaces/auto-20261221-campus-browser-learning-flow-repair/review-evidence/ci-round3/assignment-calendar-preview/assignment-calendar-download.redacted.png"
+  ]
+}
