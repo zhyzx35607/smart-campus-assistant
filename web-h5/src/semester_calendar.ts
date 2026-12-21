@@ -30,6 +30,14 @@ export interface SemesterOptions {
   timeZone: string
 }
 
+export interface StudyGapCalendarPlan {
+  id: number
+  task: string
+  date: string
+  start: string
+  end: string
+}
+
 export function parseCsv(source: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
@@ -234,35 +242,47 @@ function compactDateTime(parts: ZoneParts): string {
   return `${String(parts.year).padStart(4, '0')}${String(parts.month).padStart(2, '0')}${String(parts.day).padStart(2, '0')}T${String(parts.hour).padStart(2, '0')}${String(parts.minute).padStart(2, '0')}${String(parts.second).padStart(2, '0')}`
 }
 
-function vtimezoneLines(options: SemesterOptions): string[] {
+function vtimezoneLines(
+  options: Pick<SemesterOptions, 'termStart' | 'termEnd' | 'timeZone'>,
+  eventDates?: string[],
+): string[] {
   const startYear = Number(options.termStart.slice(0, 4)) - 1
   const endYear = Number(options.termEnd.slice(0, 4)) + 1
-  const start = Date.UTC(startYear, 0, 1)
-  const end = Date.UTC(endYear + 1, 0, 1)
+  const years = eventDates?.length
+    ? [...new Set(eventDates.flatMap((date) => {
+      const year = Number(date.slice(0, 4))
+      return [year - 1, year, year + 1]
+    }))].sort((first, second) => first - second)
+    : Array.from({ length: endYear - startYear + 1 }, (_, index) => startYear + index)
   const step = 6 * 60 * 60 * 1000
-  let previousInstant = start
-  let previousOffset = offsetAt(previousInstant, options.timeZone)
   const transitions: { instant: number; from: number; to: number }[] = []
-  for (let sample = start + step; sample <= end; sample += step) {
-    const nextOffset = offsetAt(sample, options.timeZone)
-    if (nextOffset !== previousOffset) {
-      let low = previousInstant
-      let high = sample
-      while (high - low > 1000) {
-        const middle = Math.floor((low + high) / 2000) * 1000
-        if (offsetAt(middle, options.timeZone) === previousOffset) low = middle
-        else high = middle
+  for (const year of years) {
+    const start = Date.UTC(year, 0, 1)
+    const end = Date.UTC(year + 1, 0, 1)
+    let previousInstant = start
+    let previousOffset = offsetAt(previousInstant, options.timeZone)
+    for (let sample = start + step; sample <= end; sample += step) {
+      const nextOffset = offsetAt(sample, options.timeZone)
+      if (nextOffset !== previousOffset) {
+        let low = previousInstant
+        let high = sample
+        while (high - low > 1000) {
+          const middle = Math.floor((low + high) / 2000) * 1000
+          if (offsetAt(middle, options.timeZone) === previousOffset) low = middle
+          else high = middle
+        }
+        const instant = Math.ceil(high / 1000) * 1000
+        const from = offsetAt(instant - 1000, options.timeZone)
+        const to = offsetAt(instant, options.timeZone)
+        if (!transitions.some((transition) => transition.instant === instant)) transitions.push({ instant, from, to })
+        previousOffset = nextOffset
       }
-      const instant = Math.ceil(high / 1000) * 1000
-      const from = offsetAt(instant - 1000, options.timeZone)
-      const to = offsetAt(instant, options.timeZone)
-      transitions.push({ instant, from, to })
-      previousOffset = nextOffset
+      previousInstant = sample
     }
-    previousInstant = sample
   }
   const lines = ['BEGIN:VTIMEZONE', `TZID:${escapeIcs(options.timeZone)}`, `X-LIC-LOCATION:${escapeIcs(options.timeZone)}`]
   if (!transitions.length) {
+    const start = Date.UTC(years[0], 0, 1)
     const parts = zonePartsAt(start, options.timeZone)
     const offset = offsetAt(start, options.timeZone)
     lines.push('BEGIN:STANDARD', `DTSTART:${compactDateTime(parts)}`, `TZOFFSETFROM:${offsetText(offset)}`, `TZOFFSETTO:${offsetText(offset)}`, 'END:STANDARD')
@@ -292,7 +312,7 @@ function localDateTime(date: string, time: string): string {
 }
 
 function escapeIcs(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
+  return value.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
 }
 
 function foldLine(line: string): string[] {
@@ -335,6 +355,47 @@ export function exportSemesterCalendar(
     )
     if (event.room) lines.push(`LOCATION:${escapeIcs(event.room)}`)
     lines.push('END:VEVENT')
+  }
+  lines.push('END:VCALENDAR')
+  return `${lines.flatMap(foldLine).join('\r\n')}\r\n`
+}
+
+export function exportStudyGapPlansCalendar(plans: StudyGapCalendarPlan[], timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    throw new Error('请选择有效的时区。')
+  }
+  for (const plan of plans) {
+    const parsedDate = new Date(`${plan.date}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plan.date) || Number.isNaN(parsedDate.getTime())
+      || parsedDate.toISOString().slice(0, 10) !== plan.date) {
+      throw new Error('自习计划日期无效。')
+    }
+    if (!Number.isSafeInteger(plan.id)) throw new Error('自习计划 ID 无效。')
+    if (!timeIsValid(plan.start) || !timeIsValid(plan.end) || plan.start >= plan.end) {
+      throw new Error('自习计划时间无效。')
+    }
+  }
+  const dates = plans.map(({ date }) => date).sort()
+  const firstDate = dates[0] ?? '2000-01-01'
+  const lastDate = dates[dates.length - 1] ?? firstDate
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula University//Study Gap Plan Calendar//EN',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:自习计划',
+    `X-WR-TIMEZONE:${escapeIcs(timeZone)}`,
+    ...vtimezoneLines({ termStart: firstDate, termEnd: lastDate, timeZone }, dates),
+  ]
+  for (const plan of plans) {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:study-gap-plan-${plan.id}@smart-campus-assistant`,
+      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}`,
+      `DTSTART;TZID=${timeZone}:${localDateTime(plan.date, plan.start)}`,
+      `DTEND;TZID=${timeZone}:${localDateTime(plan.date, plan.end)}`,
+      `SUMMARY:${escapeIcs(plan.task)}`,
+      'END:VEVENT',
+    )
   }
   lines.push('END:VCALENDAR')
   return `${lines.flatMap(foldLine).join('\r\n')}\r\n`

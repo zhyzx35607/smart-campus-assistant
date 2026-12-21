@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { expandSemester, exportSemesterCalendar, mapTimetableRows, parseCsv, parseWeeks } from './semester_calendar'
+import {
+  expandSemester, exportSemesterCalendar, exportStudyGapPlansCalendar, mapTimetableRows, parseCsv, parseWeeks,
+} from './semester_calendar'
 
 describe('semester class calendar', () => {
   it('maps CSV columns and expands selected teaching weeks within term boundaries', () => {
@@ -37,6 +39,50 @@ describe('semester class calendar', () => {
     expect(calendar).toContain('X-WR-CALNAME:学期课表')
     expect(calendar).toContain('LOCATION:Science 204')
     expect(calendar).toContain('X-WR-TIMEZONE:America/New_York')
+  })
+
+  it('exports every study-gap plan with stable UIDs and escaped task text', () => {
+    const plans = [
+      { id: 17, task: '论文,复习;计划\\检查\n续行', date: '2020-01-02', start: '09:15', end: '10:00' },
+      { id: 28, task: '未来计划', date: '2035-12-31', start: '18:00', end: '19:30' },
+    ]
+    const calendar = exportStudyGapPlansCalendar(plans, 'Asia/Shanghai')
+
+    expect(calendar.match(/BEGIN:VEVENT/g)).toHaveLength(2)
+    expect(calendar).toContain('UID:study-gap-plan-17@smart-campus-assistant')
+    expect(calendar).toContain('UID:study-gap-plan-28@smart-campus-assistant')
+    expect(calendar).toContain('DTSTART;TZID=Asia/Shanghai:20200102T091500')
+    expect(calendar).toContain('DTEND;TZID=Asia/Shanghai:20351231T193000')
+    expect(calendar).toContain('SUMMARY:论文\\,复习\\;计划\\\\检查\\n续行')
+    expect(calendar).toContain('TZID:Asia/Shanghai')
+    expect(calendar).toContain('X-WR-TIMEZONE:Asia/Shanghai')
+    expect(calendar).not.toMatch(/\r\nLOCATION:/)
+    expect(calendar).not.toMatch(/\r\nDESCRIPTION:/)
+    expect(exportStudyGapPlansCalendar([...plans].reverse(), 'Asia/Shanghai'))
+      .toContain('UID:study-gap-plan-17@smart-campus-assistant')
+  })
+
+  it('folds long UTF-8 study-gap task lines and supports an empty calendar', () => {
+    const task = '复习'.repeat(40)
+    const calendar = exportStudyGapPlansCalendar([
+      { id: 9, task, date: '2026-02-03', start: '08:00', end: '09:00' },
+    ], 'America/New_York')
+    const summaryLines = calendar.split('\r\n').filter((line) => line.startsWith('SUMMARY:') || line.startsWith(' '))
+
+    expect(summaryLines.length).toBeGreaterThan(1)
+    expect(summaryLines.every((line) => new TextEncoder().encode(line).length <= 75)).toBe(true)
+    expect(calendar).toContain('BEGIN:DAYLIGHT')
+    expect(calendar).toContain('TZOFFSETFROM:-0500')
+    expect(exportStudyGapPlansCalendar([], 'America/New_York')).toContain('END:VCALENDAR')
+    expect(exportStudyGapPlansCalendar([], 'America/New_York')).not.toContain('BEGIN:VEVENT')
+  })
+
+  it('rejects invalid study-gap dates, times, and timezones', () => {
+    const plan = { id: 9, task: 'Review', date: '2026-02-03', start: '08:00', end: '09:00' }
+
+    expect(() => exportStudyGapPlansCalendar([{ ...plan, date: '2026-02-30' }], 'America/New_York')).toThrow('日期无效')
+    expect(() => exportStudyGapPlansCalendar([{ ...plan, end: '08:00' }], 'America/New_York')).toThrow('时间无效')
+    expect(() => exportStudyGapPlansCalendar([plan], 'Mars/Olympus')).toThrow('时区')
   })
 
   it('expands an even-week course only on even teaching weeks', () => {
