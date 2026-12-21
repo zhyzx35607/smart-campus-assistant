@@ -62,6 +62,35 @@ describe('semester class calendar', () => {
       .toContain('UID:study-gap-plan-17@smart-campus-assistant')
   })
 
+  it('preserves offsets between sparsely sampled study-plan years', () => {
+    const calendar = exportStudyGapPlansCalendar([
+      { id: 1, task: '旧计划', date: '2010-01-02', start: '09:00', end: '10:00' },
+      { id: 2, task: '新计划', date: '2026-01-02', start: '09:00', end: '10:00' },
+    ], 'Europe/Moscow')
+
+    expect(calendar).toContain('DTSTART;TZID=Europe/Moscow:20100102T090000')
+    expect(calendar).toContain('DTSTART;TZID=Europe/Moscow:20260102T090000')
+    expect(calendar).toContain([
+      'BEGIN:STANDARD',
+      'DTSTART:20250101T040000',
+      'TZOFFSETFROM:+0400',
+      'TZOFFSETTO:+0300',
+      'TZNAME:GMT+3',
+      'END:STANDARD',
+    ].join('\r\n'))
+  })
+
+  it('exports study plans in years before 0100 with four-digit timezone dates', () => {
+    const calendar = exportStudyGapPlansCalendar([
+      { id: 3, task: '早期计划', date: '0001-01-02', start: '09:00', end: '10:00' },
+    ], 'Asia/Shanghai')
+
+    expect(calendar).toContain('DTSTART;TZID=Asia/Shanghai:00010102T090000')
+    expect(calendar).toContain('DTSTART:00010101T080543')
+    expect(calendar).toContain('TZOFFSETFROM:+080543')
+    expect(calendar).not.toContain('1901')
+  })
+
   it('folds long UTF-8 study-gap task lines and supports an empty calendar', () => {
     const task = '复习'.repeat(40)
     const calendar = exportStudyGapPlansCalendar([

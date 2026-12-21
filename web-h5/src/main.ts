@@ -233,6 +233,7 @@ app.innerHTML = `
           <label>导出结束日期<input id="study-gap-calendar-end" type="date" value="${dateInWeek(today, 6)}" required></label>
           <button type="button" id="study-gap-calendar-download">导出自习计划日历 (.ics)</button>
         </div>
+        <p class="planner-intro" id="study-gap-calendar-timezone">自习计划的日期和时间按浏览器时区 ${text(Intl.DateTimeFormat().resolvedOptions().timeZone)} 导出。</p>
         <div id="study-gap-calendar-status" role="status" aria-live="polite"></div>
         <div id="study-gap-status" role="status" aria-live="polite"></div>
         <div id="study-session-conflict" role="status" aria-live="polite"></div>
@@ -661,6 +662,8 @@ find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click',
 
   const requestId = ++studyGapCalendarRequest
   const owner = student()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  find('study-gap-calendar-timezone').textContent = `自习计划的日期和时间按浏览器时区 ${timeZone} 导出。`
   button.disabled = true
   status('study-gap-calendar-status', '正在读取所选日期范围内的自习计划…')
   try {
@@ -676,7 +679,7 @@ find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click',
       return
     }
 
-    const calendar = exportStudyGapPlansCalendar(items, Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const calendar = exportStudyGapPlansCalendar(items, timeZone)
     const downloadUrl = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = downloadUrl
@@ -688,7 +691,7 @@ find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click',
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
     status(
       'study-gap-calendar-status',
-      `已导出 ${items.length} 条自习计划。这是一次性快照；后续安排不会自动同步，日历客户端去重或更新不作保证。`,
+      `已导出 ${items.length} 条自习计划，时区为 ${timeZone}。这是一次性快照，后续安排不会自动同步，日历客户端去重或更新不作保证。`,
     )
   } catch (error) {
     if (requestId !== studyGapCalendarRequest || owner !== student()) return

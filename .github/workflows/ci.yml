@@ -92,6 +92,11 @@ jobs:
         working-directory: .
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+      - run: python scripts/smoke_campus_study_calendar.py
+        working-directory: .
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/web-h5/.playwright-cache
+          CAMPUS_STUDY_CALENDAR_SMOKE_EVIDENCE_DIR: ${{ runner.temp }}/campus-study-calendar-evidence
       - run: npm run smoke:exam-itinerary
       - run: npm run smoke:coursework-deadlines
       - run: npm run smoke:study-sessions
@@ -100,6 +105,13 @@ jobs:
         with:
           name: assignment-calendar-preview-evidence
           path: ${{ runner.temp }}/assignment-calendar-preview-evidence
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-study-calendar-evidence
+          path: ${{ runner.temp }}/campus-study-calendar-evidence
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-pages-artifact@v3

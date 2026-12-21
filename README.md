@@ -276,18 +276,18 @@ VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5
 - **Android**：在“文件”或“下载内容”中点开 `.ics`；如果系统提供应用选择，使用支持导入的日历应用并按提示确认。手机日历应用不支持文件导入时，可改用下方 Google 日历网页版导入。
 - **Google 日历**：在电脑浏览器打开 Google 日历，进入“设置 → 导入和导出”，选择 `.ics` 文件及目标日历并导入；手机端登录同一 Google 账号、开启日历同步并勾选该日历即可查看。导入不需要校园账号。
 
-导入后请核对首节课的日期、时间和地点，并确认目标日历的时区显示正确；若目标日历时区不同，课程时间可能按目标时区换算显示。`.ics` 是一次性导入，不会自动同步后续调课；建议使用单独的课表日历，重新导入前先删除旧课表中的对应日程，避免重复。手机、系统和日历应用的导入选项可能略有不同。
+导入后请核对日程的日期、时间和目标日历的时区。课程日程还应核对地点。时区不同时，客户端可能按目标时区换算显示。`.ics` 文件记录导出时的日程，后续变更需要重新导出并手工导入。可使用单独的日历并在重新导入前删除旧日程，以免重复。
 
 ### 按日期范围导出在线自习安排
 
-此功能读取 API 中按当前学号保存的自习安排，与下方不需要 API 的“按周导出本地课程与自习”不同。首次从干净环境使用时，准备 Python 3.12、Node.js 22 和 npm；在仓库根目录安装 API 运行依赖并启动服务：
+此功能导出 Web H5 的“自习计划”中按当前学号保存到 API 的安排。首次运行需 Python 3.12、Node.js 22 和 npm。在仓库根目录安装 API 运行依赖并启动服务。API 默认使用 `.campus-data/campus.sqlite3`，也可通过 `CAMPUS_DB_PATH` 指定数据库路径。
 
 ```bash
 python -m pip install -r server/requirements.txt
 python -m uvicorn server.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-另开终端安装前端依赖并启动连接该 API 的 Web H5：
+另开终端，从仓库根目录进入 `web-h5`，安装锁定的前端依赖并启动连接该 API 的 Web H5。
 
 ```bash
 cd web-h5
@@ -295,19 +295,28 @@ npm ci
 VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-打开 `http://127.0.0.1:5173`，填写当前学号（示例身份可用 `demo-001`）并进入“自习计划”。先在“安排自习”表单中填写任务、日期和起止时间，点击“保存计划”；只有已保存到 API 的安排会被导出，尚未保存的表单内容不会包含在文件中。然后填写“导出开始日期”和“导出结束日期”，点击“导出已保存安排 (.ics)”。日期范围包含起止日期，导出时间按浏览器当前时区写入日历文件。
+1. 打开 `http://127.0.0.1:5173`，在页面顶部填写学号。新数据库可使用示例身份 `demo-001`。从导航栏打开“自习计划”。
+2. 在“安排自习”表单中填写任务、日期、开始时间和结束时间，再点击“保存计划”。看到保存成功后即可导出这条安排。
+3. 填写“导出开始日期”和“导出结束日期”，点击“导出自习计划日历 (.ics)”。日期范围包含首尾两天，下载文件名为 `study-plans-<开始日期>-<结束日期>.ics`。页面显示写入文件的浏览器时区，例如 `Asia/Shanghai`。空范围会显示“所选日期范围内没有自习计划，未生成日历文件。”
+4. 下载后，按手机或 Google 日历客户端的步骤添加日程。详见[导入 `.ics` 文件](#导入-ics-文件)。
 
-若所选日期范围内没有已保存的自习安排，页面会提示该范围没有可导出的安排，不会生成空日历。每条已保存安排使用稳定 UID 标识，但日历客户端是否据此更新或去重由客户端决定；重新导入时仍可能产生重复日程。`.ics` 是下载时安排内容的一次性快照，不会持续同步之后的新增、编辑或删除；如需更新，请重新导出，并在目标日历中自行管理旧日程。下载后可按上方“导入 `.ics` 文件”步骤手动加入 iPhone / iPad 的 Apple 日历，或通过 Google 日历网页版“设置 → 导入和导出”导入并同步到手机。
+同一条安排重新导出时保留原 UID。重复导入时，更新或去重由目标日历客户端决定。
 
-要在本机运行在线自习日历导出冒烟检查，准备 Python 3.12、Node.js 22 和 npm，并在仓库根目录安装 API 与冒烟脚本依赖、前端依赖。冒烟脚本复用环境中预装的 Chromium，不需要重复下载浏览器：
+#### 在线自习日历导出冒烟
+
+在仓库根目录使用 Python 3.12 在 `$TMPDIR`（未设置时为 `/tmp`）创建虚拟环境，并在同一环境中安装 API 与冒烟依赖、运行脚本；再用 Node.js 22 安装 Web H5 依赖。`PLAYWRIGHT_BROWSERS_PATH` 指向与锁定版 Playwright 兼容的 Chromium 缓存。示例使用 Linux 默认缓存，也可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指向已安装的 Chromium 或 `chrome-headless-shell`。
 
 ```bash
-python -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
+export SMOKE_VENV="${TMPDIR:-/tmp}/campus-study-calendar-venv"
+python3 -m venv "$SMOKE_VENV"
+source "$SMOKE_VENV/bin/activate"
+python3 -m pip install -r server/requirements.txt -r scripts/requirements-course-calendar-smoke.txt
 npm --prefix web-h5 ci
-PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright python3 scripts/smoke_campus_study_calendar.py
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" \
+  python3 scripts/smoke_campus_study_calendar.py
 ```
 
-Python 依赖安装和脚本运行应使用同一个 Python 环境。若预装浏览器缓存位于其他位置，运行脚本前设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该缓存目录；不要在冒烟过程中重复安装 Chromium。
+脚本启动本地 FastAPI 和 Vite，在 `$TMPDIR`（Linux 默认为 `/tmp`）下创建独立的 SQLite 数据库，结束时删除其临时目录。脚本通过 Chromium 在真实页面保存三条不同日期的安排，筛选并下载其中两条，另检查空范围不下载；再用 `icalendar` 核对中文任务、起止时间、时区和稳定 UID，并确认导出前后 API 记录不变。截图、两个 `.ics` 文件和完整执行/API/Vite 日志保存在控制台打印的 `campus-study-calendar-smoke-*` 目录，默认也位于 `$TMPDIR` 下。可设置 `CAMPUS_STUDY_CALENDAR_SMOKE_EVIDENCE_DIR` 自定义证据目录。
 
 ### 按周导出本地课程与自习
 
@@ -513,16 +522,50 @@ python scripts/smoke_course_calendar_export.py
 
 2026 年 12 月 16 日的真实应用验收结果为 `2 passed`：真实课表接口导出的 39 场课程，以及本地导入课表导出的 58 场课程，均通过 ICS 解析、课程内容、开始与结束时间、地点及 `Asia/Shanghai` 时区校验；仅 API 导出的 39 场课程校验了提前 30 分钟提醒，本地 58 场课程未做提醒校验。CI 基线提交 `fe45672b8f1198b5822762a585df700abb2ca8c1` 对应的 run `49644961797`（2026 年 12 月 15 日）全部成功；另一次历史失败运行的日志读取返回 HTTP 403，因此其首个失败步骤和根因仍未确认。完整验收记录见[课表日历导出验证记录](docs/course-calendar-export-validation.md)。
 
-其他快速检查命令如下。GitHub Actions 还会运行后端 Ruff/pytest 检查、浏览器端到端测试和功能冒烟测试；完整清单见 [CI 工作流](.github/workflows/ci.yml)。
+## CI 要求与本地复现
+
+GitHub Actions 在推送到 `main`、针对 `main` 创建或更新拉取请求时运行，也支持手动触发。CI 使用 Ubuntu 托管运行器、Python 3.12 和 Node.js 22。前端按仓库根目录和 `web-h5` 各自的锁文件运行 `npm ci`，浏览器测试使用 `web-h5/.playwright-cache` 中的 Chromium。完整检查清单见 [CI 工作流](.github/workflows/ci.yml)。
+
+先在仓库根目录安装 Python 依赖并运行后端基础检查和小程序类型检查。`backend` 作业的完整 Ruff 范围、专项 pytest 和冒烟用例见 [CI 工作流](.github/workflows/ci.yml)。
 
 ```bash
-python -m pip install -r server/requirements-dev.txt
+python -m pip install -r server/requirements-dev.txt -r scripts/requirements-course-calendar-smoke.txt
 python -m ruff check server
 python -m pytest -q server/tests
-npm ci && npm run typecheck
+npm ci
+npm run typecheck
+```
+
+进入 `web-h5` 运行 Vitest、CI 中的 Playwright 测试、TypeScript 检查和 Vite 生产构建。Playwright 自动启动 API 和 Vite，默认在 `web-h5/.playwright-data` 下使用按进程命名的 SQLite 文件。可通过 `CAMPUS_DB_PATH` 指定路径。
+
+```bash
 cd web-h5
 npm ci
 npm test
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- \
+  e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts \
+  e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/campus-events.spec.ts \
+  e2e/timetable-conflicts.spec.ts e2e/class-timetable.spec.ts
+npm run build
 ```
+
+构建结束后，从仓库根目录运行日历冒烟。绝对缓存路径可供脚本启动的子进程复用，作业日历预览还会复用已安装的依赖和生产构建。
+
+```bash
+cd ..
+(
+  export PLAYWRIGHT_BROWSERS_PATH="$PWD/web-h5/.playwright-cache"
+  ASSIGNMENT_CALENDAR_PREVIEW_REUSE_PREPARED=1 bash scripts/smoke_assignment_calendar_preview.sh
+  python scripts/smoke_course_calendar_export.py
+  python scripts/smoke_timetable_calendar_export.py
+  python scripts/smoke_campus_study_calendar.py
+)
+npm --prefix web-h5 run smoke:exam-itinerary
+npm --prefix web-h5 run smoke:coursework-deadlines
+npm --prefix web-h5 run smoke:study-sessions
+```
+
+`web` 作业在成功或失败后都会尝试上传 `assignment-calendar-preview-evidence` 和 `campus-study-calendar-evidence`，证据产物保留 7 天。推送到 `main` 或在 `main` 手动触发时，`web` 作业通过检查后上传 `web-h5/dist`，`pages` 作业在 `backend`、`miniprogram` 和 `web` 全部成功后部署该产物。
 
 项目采用 MIT 许可证，见 [LICENSE](LICENSE)。

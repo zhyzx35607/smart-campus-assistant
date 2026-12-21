@@ -42,8 +42,8 @@ def list_plans(db, student_id, start_date=None, end_date=None):
         plans_by_date.setdefault(plan.date, []).append(plan)
 
     days = []
-    day = first
-    while day <= last:
+    for offset in range((last - first).days + 1):
+        day = first + timedelta(days=offset)
         classes = events_by_date.get(day, [])
         day_plans = plans_by_date.get(day, [])
         days.append({
@@ -69,7 +69,6 @@ def list_plans(db, student_id, start_date=None, end_date=None):
                 for slot in find_free_slots(classes, day, plans=day_plans)
             ],
         })
-        day += timedelta(days=1)
 
     return {"items": items, "days": days}
 
