@@ -103,6 +103,8 @@ describe('planner app flow', () => {
           : { items: sourcePlans, days: [] }
       } else if (parsed.pathname === '/api/study-gap-plans' && method === 'POST') {
         body = { item: { id: 13, ...JSON.parse(String(init?.body)) }, conflicts: [] }
+      } else if (parsed.pathname === '/api/assignment-focus') {
+        body = { recent_items: [], today_items: [] }
       }
       return new Response(JSON.stringify(body), {
         status: 200,
