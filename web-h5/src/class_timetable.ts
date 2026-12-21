@@ -199,6 +199,13 @@ function readOptions(form: HTMLFormElement): SemesterOptions {
   }
 }
 
+function validateLocalSemesterOptions(options: SemesterOptions): void {
+  validateSemesterOptions(options)
+  if (weekStart(options.termStart) !== options.termStart) {
+    throw new Error('学期开始日期必须是第 1 教学周的周一。')
+  }
+}
+
 function makeId(): string {
   return `class-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -346,7 +353,9 @@ export function mountClassTimetable(
         <form id="ct-options" class="ct-options">
           <h4>学期设置</h4>
           <div class="ct-fields">
-            <label>学期开始<input name="termStart" type="date" required></label>
+            <label>第 1 教学周周一（学期开始）<input name="termStart" type="date" aria-describedby="ct-term-start-help" required>
+              <small id="ct-term-start-help" class="ct-muted">课程周次从此日期起算；必须选择周一，系统不会自动调整日期。</small>
+            </label>
             <label>学期结束<input name="termEnd" type="date" required></label>
             <label>教学周数<input name="teachingWeeks" type="number" min="1" max="52" required></label>
             <label>时区<select name="timeZone" required>${zones.map((zone) => `<option value="${clean(zone)}">${clean(zone)}</option>`).join('')}</select></label>
@@ -384,6 +393,7 @@ export function mountClassTimetable(
       <section class="ct-card" aria-labelledby="ct-calendar-title">
         <div class="ct-heading"><div><h3 id="ct-calendar-title">学期预览</h3><p id="ct-boundaries"></p></div>
           <button id="ct-local-export" type="button">下载本地课表 (.ics)</button></div>
+        <p id="ct-local-export-summary" class="ct-muted" aria-live="polite"></p>
         <div id="ct-local-export-status" role="status" aria-live="polite"></div>
         <div class="ct-toolbar">
           <div class="ct-view-switch" aria-label="课表视图">
@@ -994,6 +1004,10 @@ export function mountClassTimetable(
   const renderCalendar = () => {
     const target = find('ct-calendar')
     const all = occurrences()
+    const courseCount = new Set(state.meetings.map(({ course }) => course.trim()).filter(Boolean)).size
+    const occurrenceDates = all.map(({ date }) => date).sort()
+    const dateRange = occurrenceDates.length ? `${occurrenceDates[0]} 至 ${occurrenceDates[occurrenceDates.length - 1]}` : '暂无'
+    find('ct-local-export-summary').textContent = `本地课表：${courseCount} 门课程 · ${all.length} 个实际课程事件 · 实际日期范围：${dateRange}`
     const selected = all.filter((event) => event.week === state.week)
     const overlaps = overlapPairs(all)
     const overlapTarget = find('ct-overlaps')
@@ -1070,7 +1084,7 @@ export function mountClassTimetable(
         ? find<HTMLInputElement>('ct-missing-weeks-value').value
         : ({ weekly: '每周', odd: '单周', even: '双周' }[missingWeeksChoice] ?? '')
       const options = readOptions(optionForm)
-      validateSemesterOptions(options)
+      validateLocalSemesterOptions(options)
       const meetings = mapTimetableRows(csvRows, mapping, missingWeeksValue)
       expandSemester(meetings, options)
       state.meetings = meetings
@@ -1090,7 +1104,7 @@ export function mountClassTimetable(
     event.preventDefault()
     try {
       const options = readOptions(optionForm)
-      validateSemesterOptions(options)
+      validateLocalSemesterOptions(options)
       expandSemester(state.meetings, options)
       state.options = options
       state.week = Math.min(state.week, options.teachingWeeks)
