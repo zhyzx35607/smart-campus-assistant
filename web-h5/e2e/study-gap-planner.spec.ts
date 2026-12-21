@@ -73,3 +73,32 @@ test('学生查看课表空档、保存自习并在编辑时收到课程冲突�
   await expect(page.locator('#study-session-conflict')).toBeEmpty()
   expect(pageErrors).toEqual([])
 })
+
+test('自习日历导出显示浏览器时区并校验日期范围', async ({ page }) => {
+  const downloads: string[] = []
+  page.on('download', (download) => downloads.push(download.suggestedFilename()))
+
+  await page.goto('/')
+  await page.locator('#student').fill('demo-001')
+  await page.locator('[data-tab="planner"]').click()
+
+  const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const timeZoneNotice = page.locator('#study-gap-calendar-timezone')
+  await expect(timeZoneNotice).toBeVisible()
+  await expect(timeZoneNotice).toContainText(`浏览器时区 ${timeZone}`)
+
+  const start = page.getByLabel('导出开始日期')
+  const end = page.getByLabel('导出结束日期')
+  const download = page.getByRole('button', { name: '导出自习计划日历 (.ics)' })
+  const status = page.locator('#study-gap-calendar-status')
+
+  await end.fill('2026-12-14')
+  await start.fill('')
+  await download.click()
+  await expect(status).toContainText('请选择有效的开始和结束日期')
+
+  await start.fill('2026-12-15')
+  await download.click()
+  await expect(status).toContainText('结束日期不能早于开始日期')
+  expect(downloads).toEqual([])
+})

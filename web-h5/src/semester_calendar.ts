@@ -30,6 +30,14 @@ export interface SemesterOptions {
   timeZone: string
 }
 
+export interface StudyGapCalendarPlan {
+  id: number
+  task: string
+  date: string
+  start: string
+  end: string
+}
+
 export function parseCsv(source: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
@@ -149,14 +157,29 @@ export function mapTimetableRows(rows: string[][], mapping: ColumnMapping, missi
   })
 }
 
-function addDays(date: string, days: number): string {
+function utcTimestamp(year: number, month: number, day: number, hour = 0, minute = 0, second = 0): number {
+  const timestamp = new Date(0)
+  timestamp.setUTCFullYear(year, month, day)
+  timestamp.setUTCHours(hour, minute, second, 0)
+  return timestamp.getTime()
+}
+
+function dateTimestamp(date: string): number {
   const [year, month, day] = date.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+  return utcTimestamp(year, month - 1, day)
+}
+
+function dateText(timestamp: number): string {
+  const date = new Date(timestamp)
+  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+}
+
+function addDays(date: string, days: number): string {
+  return dateText(dateTimestamp(date) + days * 24 * 60 * 60 * 1000)
 }
 
 export function mondayOf(date: string): string {
-  const [year, month, day] = date.split('-').map(Number)
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7
+  const weekday = new Date(dateTimestamp(date)).getUTCDay() || 7
   return addDays(date, 1 - weekday)
 }
 
@@ -179,6 +202,8 @@ export function validateSemesterOptions(options: SemesterOptions): void {
 export function expandSemester(meetings: CalendarMeeting[], options: SemesterOptions): CalendarOccurrence[] {
   validateSemesterOptions(options)
   const firstMonday = mondayOf(options.termStart)
+  const termStart = dateTimestamp(options.termStart)
+  const termEnd = dateTimestamp(options.termEnd)
   for (const meeting of meetings) {
     if (meeting.weeks?.some((week) => week > options.teachingWeeks)) {
       throw new Error(`${meeting.course} 的教学周超出本学期设置的 ${options.teachingWeeks} 周。`)
@@ -191,7 +216,7 @@ export function expandSemester(meetings: CalendarMeeting[], options: SemesterOpt
       const date = addDays(firstMonday, (week - 1) * 7 + meeting.weekday - 1)
       const parity = meeting.parity
       if ((weeks && !weeks.includes(week)) || (parity === 'odd' && week % 2 === 0) || (parity === 'even' && week % 2 === 1)
-        || date < options.termStart || date > options.termEnd) continue
+        || dateTimestamp(date) < termStart || dateTimestamp(date) > termEnd) continue
       occurrences.push({ ...eventDetails, parity, date, week })
     }
   }
@@ -216,7 +241,7 @@ function zonePartsAt(instant: number, timeZone: string): ZoneParts {
 
 function offsetAt(instant: number, timeZone: string): number {
   const parts = zonePartsAt(instant, timeZone)
-  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+  return utcTimestamp(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
     - Math.floor(instant / 1000) * 1000
 }
 
@@ -234,35 +259,57 @@ function compactDateTime(parts: ZoneParts): string {
   return `${String(parts.year).padStart(4, '0')}${String(parts.month).padStart(2, '0')}${String(parts.day).padStart(2, '0')}T${String(parts.hour).padStart(2, '0')}${String(parts.minute).padStart(2, '0')}${String(parts.second).padStart(2, '0')}`
 }
 
-function vtimezoneLines(options: SemesterOptions): string[] {
+function vtimezoneLines(
+  options: Pick<SemesterOptions, 'termStart' | 'termEnd' | 'timeZone'>,
+  eventDates?: string[],
+): string[] {
   const startYear = Number(options.termStart.slice(0, 4)) - 1
   const endYear = Number(options.termEnd.slice(0, 4)) + 1
-  const start = Date.UTC(startYear, 0, 1)
-  const end = Date.UTC(endYear + 1, 0, 1)
+  const years = eventDates?.length
+    ? [...new Set(eventDates.flatMap((date) => {
+      const year = Number(date.slice(0, 4))
+      return [year - 1, year, year + 1]
+    }))].filter((year) => year >= 1 && year <= 9999).sort((first, second) => first - second)
+    : Array.from({ length: endYear - startYear + 1 }, (_, index) => startYear + index)
+      .filter((year) => year >= 1 && year <= 9999)
   const step = 6 * 60 * 60 * 1000
-  let previousInstant = start
-  let previousOffset = offsetAt(previousInstant, options.timeZone)
   const transitions: { instant: number; from: number; to: number }[] = []
-  for (let sample = start + step; sample <= end; sample += step) {
-    const nextOffset = offsetAt(sample, options.timeZone)
-    if (nextOffset !== previousOffset) {
-      let low = previousInstant
-      let high = sample
-      while (high - low > 1000) {
-        const middle = Math.floor((low + high) / 2000) * 1000
-        if (offsetAt(middle, options.timeZone) === previousOffset) low = middle
-        else high = middle
-      }
-      const instant = Math.ceil(high / 1000) * 1000
-      const from = offsetAt(instant - 1000, options.timeZone)
-      const to = offsetAt(instant, options.timeZone)
-      transitions.push({ instant, from, to })
-      previousOffset = nextOffset
+  let previousEnd: number | undefined
+  let previousOffsetAtEnd: number | undefined
+  for (const year of years) {
+    const start = utcTimestamp(year, 0, 1)
+    const end = utcTimestamp(year + 1, 0, 1)
+    const startOffset = offsetAt(start, options.timeZone)
+    if (previousEnd !== undefined && previousOffsetAtEnd !== undefined && start > previousEnd
+      && startOffset !== previousOffsetAtEnd) {
+      transitions.push({ instant: start, from: previousOffsetAtEnd, to: startOffset })
     }
-    previousInstant = sample
+    let previousInstant = start
+    let previousOffset = startOffset
+    for (let sample = start + step; sample < end || (sample === end && year < 9999); sample += step) {
+      const nextOffset = offsetAt(sample, options.timeZone)
+      if (nextOffset !== previousOffset) {
+        let low = previousInstant
+        let high = sample
+        while (high - low > 1000) {
+          const middle = Math.floor((low + high) / 2000) * 1000
+          if (offsetAt(middle, options.timeZone) === previousOffset) low = middle
+          else high = middle
+        }
+        const instant = Math.ceil(high / 1000) * 1000
+        const from = offsetAt(instant - 1000, options.timeZone)
+        const to = offsetAt(instant, options.timeZone)
+        if (!transitions.some((transition) => transition.instant === instant)) transitions.push({ instant, from, to })
+        previousOffset = nextOffset
+      }
+      previousInstant = sample
+    }
+    previousEnd = end
+    previousOffsetAtEnd = offsetAt(end, options.timeZone)
   }
   const lines = ['BEGIN:VTIMEZONE', `TZID:${escapeIcs(options.timeZone)}`, `X-LIC-LOCATION:${escapeIcs(options.timeZone)}`]
   if (!transitions.length) {
+    const start = utcTimestamp(years[0], 0, 1)
     const parts = zonePartsAt(start, options.timeZone)
     const offset = offsetAt(start, options.timeZone)
     lines.push('BEGIN:STANDARD', `DTSTART:${compactDateTime(parts)}`, `TZOFFSETFROM:${offsetText(offset)}`, `TZOFFSETTO:${offsetText(offset)}`, 'END:STANDARD')
@@ -292,7 +339,7 @@ function localDateTime(date: string, time: string): string {
 }
 
 function escapeIcs(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
+  return value.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;')
 }
 
 function foldLine(line: string): string[] {
@@ -335,6 +382,47 @@ export function exportSemesterCalendar(
     )
     if (event.room) lines.push(`LOCATION:${escapeIcs(event.room)}`)
     lines.push('END:VEVENT')
+  }
+  lines.push('END:VCALENDAR')
+  return `${lines.flatMap(foldLine).join('\r\n')}\r\n`
+}
+
+export function exportStudyGapPlansCalendar(plans: StudyGapCalendarPlan[], timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    throw new Error('请选择有效的时区。')
+  }
+  for (const plan of plans) {
+    const parsedDate = new Date(`${plan.date}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plan.date) || Number.isNaN(parsedDate.getTime())
+      || parsedDate.toISOString().slice(0, 10) !== plan.date) {
+      throw new Error('自习计划日期无效。')
+    }
+    if (!Number.isSafeInteger(plan.id)) throw new Error('自习计划 ID 无效。')
+    if (!timeIsValid(plan.start) || !timeIsValid(plan.end) || plan.start >= plan.end) {
+      throw new Error('自习计划时间无效。')
+    }
+  }
+  const dates = plans.map(({ date }) => date).sort()
+  const firstDate = dates[0] ?? '2000-01-01'
+  const lastDate = dates[dates.length - 1] ?? firstDate
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nebula University//Study Gap Plan Calendar//EN',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:自习计划',
+    `X-WR-TIMEZONE:${escapeIcs(timeZone)}`,
+    ...vtimezoneLines({ termStart: firstDate, termEnd: lastDate, timeZone }, dates),
+  ]
+  for (const plan of plans) {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:study-gap-plan-${plan.id}@smart-campus-assistant`,
+      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}`,
+      `DTSTART;TZID=${timeZone}:${localDateTime(plan.date, plan.start)}`,
+      `DTEND;TZID=${timeZone}:${localDateTime(plan.date, plan.end)}`,
+      `SUMMARY:${escapeIcs(plan.task)}`,
+      'END:VEVENT',
+    )
   }
   lines.push('END:VCALENDAR')
   return `${lines.flatMap(foldLine).join('\r\n')}\r\n`

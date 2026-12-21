@@ -22,6 +22,7 @@ import {
   parseAssignmentCsv, validDate, validDateTime,
 } from './assignment_planner'
 import type { Assignment } from './assignment_planner'
+import { exportStudyGapPlansCalendar } from './semester_calendar'
 import {
   exportCalendar, findStudySuggestions, mondayOf, newId, overlappingClasses, parseTimetableCsv,
   validTime,
@@ -227,6 +228,13 @@ app.innerHTML = `
       </div>
       <section id="study-gap-online" ${isOffline ? 'hidden' : ''}>
         <p class="planner-intro">课程来自个人课表，选择空档即可填写自习任务。保存后可编辑或删除，系统会提示课程和计划冲突。</p>
+        <div class="planner-toolbar" aria-label="导出自习计划日历">
+          <label>导出开始日期<input id="study-gap-calendar-start" type="date" value="${today}" required></label>
+          <label>导出结束日期<input id="study-gap-calendar-end" type="date" value="${dateInWeek(today, 6)}" required></label>
+          <button type="button" id="study-gap-calendar-download">导出自习计划日历 (.ics)</button>
+        </div>
+        <p class="planner-intro" id="study-gap-calendar-timezone">自习计划的日期和时间按浏览器时区 ${text(Intl.DateTimeFormat().resolvedOptions().timeZone)} 导出。</p>
+        <div id="study-gap-calendar-status" role="status" aria-live="polite"></div>
         <div id="study-gap-status" role="status" aria-live="polite"></div>
         <div id="study-session-conflict" role="status" aria-live="polite"></div>
         <div id="study-gap-days" class="study-gap-days" aria-label="课程、空档和自习计划" aria-live="polite"></div>
@@ -553,11 +561,18 @@ let studyGapDays: StudyGapDay[] = []
 let studyGapPlans: StudyGapPlan[] = []
 let editingStudyPlanId: number | null = null
 let studyGapRequest = 0
+let studyGapCalendarRequest = 0
 let studyGapRange: 'day' | 'week' = 'week'
 
 function dateInWeek(weekStart: string, offset: number): string {
   const [year, month, day] = weekStart.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
+}
+
+function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
 function conflictText(conflict: StudyGapConflict): string {
@@ -631,6 +646,60 @@ async function loadStudyGapPlans(successMessage?: string) {
     status('study-gap-status', error instanceof Error ? error.message : '课表空档加载失败，请稍后重试。', true)
   }
 }
+
+find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click', async (event) => {
+  const button = event.currentTarget as HTMLButtonElement
+  const startDate = find<HTMLInputElement>('study-gap-calendar-start').value
+  const endDate = find<HTMLInputElement>('study-gap-calendar-end').value
+  if (!isValidCalendarDate(startDate) || !isValidCalendarDate(endDate)) {
+    status('study-gap-calendar-status', '请选择有效的开始和结束日期。', true)
+    return
+  }
+  if (startDate > endDate) {
+    status('study-gap-calendar-status', '结束日期不能早于开始日期。', true)
+    return
+  }
+
+  const requestId = ++studyGapCalendarRequest
+  const owner = student()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  find('study-gap-calendar-timezone').textContent = `自习计划的日期和时间按浏览器时区 ${timeZone} 导出。`
+  button.disabled = true
+  status('study-gap-calendar-status', '正在读取所选日期范围内的自习计划…')
+  try {
+    const { items } = await listStudyGapPlans(owner, startDate, endDate)
+    if (requestId !== studyGapCalendarRequest || owner !== student()) return
+    if (find<HTMLInputElement>('study-gap-calendar-start').value !== startDate
+      || find<HTMLInputElement>('study-gap-calendar-end').value !== endDate) {
+      status('study-gap-calendar-status', '日期范围已更改，请重新导出。', true)
+      return
+    }
+    if (!items.length) {
+      status('study-gap-calendar-status', '所选日期范围内没有自习计划，未生成日历文件。')
+      return
+    }
+
+    const calendar = exportStudyGapPlansCalendar(items, timeZone)
+    const downloadUrl = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = `study-plans-${startDate}-${endDate}.ics`
+    link.hidden = true
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0)
+    status(
+      'study-gap-calendar-status',
+      `已导出 ${items.length} 条自习计划，时区为 ${timeZone}。这是一次性快照，后续安排不会自动同步，日历客户端去重或更新不作保证。`,
+    )
+  } catch (error) {
+    if (requestId !== studyGapCalendarRequest || owner !== student()) return
+    status('study-gap-calendar-status', error instanceof Error ? error.message : '自习计划日历导出失败，请稍后重试。', true)
+  } finally {
+    if (requestId === studyGapCalendarRequest) button.disabled = false
+  }
+})
 
 function resetStudySessionForm() {
   const element = find<HTMLFormElement>('study-session-form')
@@ -1335,6 +1404,9 @@ app.addEventListener('click', (event) => {
 })
 
 find('student').addEventListener('change', () => {
+  studyGapCalendarRequest += 1
+  find<HTMLButtonElement>('study-gap-calendar-download').disabled = false
+  find('study-gap-calendar-status').replaceChildren()
   const url = new URL(location.href)
   const hashParams = new URLSearchParams(url.hash.slice(1))
   hashParams.set('student_id', student())
