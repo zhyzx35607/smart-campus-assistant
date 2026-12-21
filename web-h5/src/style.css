@@ -132,6 +132,17 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
 .planner-toolbar { justify-content: space-between; padding: .75rem 0; border-top: 1px solid var(--border); }
 .planner-toolbar label { width: min(100%, 15rem); }
 .planner-toolbar .secondary { color: #1f4aa9; background: #edf3ff; }
+.study-gap-copy-toolbar { margin: .65rem 0 .85rem; }
+.study-gap-copy-toolbar label { flex: 1 1 14rem; width: auto; }
+#study-gap-copy-preview, .study-gap-copy-preview { margin-top: .8rem; padding: .85rem; border: 1px solid var(--border); border-radius: .75rem; background: #fafbff; }
+#study-gap-copy-summary, #study-gap-copy-status { color: var(--muted); }
+#study-gap-copy-items { display: grid; gap: .55rem; margin-top: .7rem; }
+.study-gap-copy-item { display: grid; gap: .6rem; padding: .7rem; border: 1px solid var(--border); border-radius: .65rem; background: white; }
+.study-gap-copy-item-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; }
+.study-gap-copy-item-fields label { min-width: 0; }
+.study-gap-copy-item [data-copy-select] { width: auto; min-width: 1rem; accent-color: var(--blue); }
+.study-gap-copy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+#study-gap-copy-status { margin-top: .6rem; }
 .week-calendar { display: grid; grid-template-columns: repeat(7, minmax(7rem, 1fr)); overflow-x: auto; gap: .45rem; padding-bottom: .35rem; margin-bottom: 1.3rem; }
 .week-day { min-height: 12rem; padding: .55rem; border: 1px solid var(--border); border-radius: .65rem; background: #fafbff; }
 .week-day h4 { display: flex; flex-direction: column; gap: .12rem; padding: .15rem .1rem .45rem; font-size: .84rem; }
@@ -255,4 +266,9 @@ footer { padding: 1.8rem 0; font-size: .83rem; }
   .lf-details { grid-template-columns: 1fr 1fr; }
   .planner-toolbar { align-items: stretch; flex-direction: column; }
   .planner-toolbar label, .planner-toolbar button { width: 100%; }
+  .study-gap-copy-toolbar { align-items: stretch; flex-direction: column; }
+  .study-gap-copy-toolbar label, .study-gap-copy-toolbar button { width: 100%; }
+  .study-gap-copy-item-fields { grid-template-columns: 1fr; }
+  .study-gap-copy-actions { align-items: stretch; flex-direction: column; }
+  .study-gap-copy-actions button { width: 100%; }
 }

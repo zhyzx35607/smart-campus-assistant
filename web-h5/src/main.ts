@@ -235,6 +235,19 @@ app.innerHTML = `
         </div>
         <p class="planner-intro" id="study-gap-calendar-timezone">自习计划的日期和时间按浏览器时区 ${text(Intl.DateTimeFormat().resolvedOptions().timeZone)} 导出。</p>
         <div id="study-gap-calendar-status" role="status" aria-live="polite"></div>
+        <div class="planner-toolbar study-gap-copy-toolbar" aria-label="复制自习计划">
+          <button type="button" class="secondary" id="study-gap-copy-open">复制到下一周</button>
+        </div>
+        <section id="study-gap-copy-preview" class="study-gap-copy-preview" hidden aria-labelledby="study-gap-copy-heading">
+          <h3 id="study-gap-copy-heading">复制到下一周</h3>
+          <p id="study-gap-copy-summary"></p>
+          <div id="study-gap-copy-items" aria-live="polite"></div>
+          <div class="study-gap-copy-actions">
+            <button type="button" id="study-gap-copy-save">统一保存</button>
+            <button type="button" class="secondary" id="study-gap-copy-cancel">取消</button>
+          </div>
+          <div id="study-gap-copy-status" role="status" aria-live="polite"></div>
+        </section>
         <div id="study-gap-status" role="status" aria-live="polite"></div>
         <div id="study-session-conflict" role="status" aria-live="polite"></div>
         <div id="study-gap-days" class="study-gap-days" aria-label="课程、空档和自习计划" aria-live="polite"></div>
@@ -564,6 +577,19 @@ let studyGapRequest = 0
 let studyGapCalendarRequest = 0
 let studyGapRange: 'day' | 'week' = 'week'
 
+interface StudyGapCopyItem {
+  sourceId: number
+  task: string
+  date: string
+  start: string
+  end: string
+}
+
+let studyGapCopyItems: StudyGapCopyItem[] = []
+let studyGapCopySourceStart = ''
+let studyGapCopyTargetStart = ''
+let studyGapCopyRequest = 0
+
 function dateInWeek(weekStart: string, offset: number): string {
   const [year, month, day] = weekStart.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
@@ -647,6 +673,72 @@ async function loadStudyGapPlans(successMessage?: string) {
   }
 }
 
+function resetStudyGapCopyPreview() {
+  studyGapCopyRequest += 1
+  studyGapCopyItems = []
+  studyGapCopySourceStart = ''
+  studyGapCopyTargetStart = ''
+  find('study-gap-copy-preview').hidden = true
+  find('study-gap-copy-summary').replaceChildren()
+  find('study-gap-copy-items').replaceChildren()
+  find('study-gap-copy-status').replaceChildren()
+  find<HTMLButtonElement>('study-gap-copy-save').disabled = false
+}
+
+function renderStudyGapCopyPreview() {
+  const sourceEnd = dateInWeek(studyGapCopySourceStart, 6)
+  const targetEnd = dateInWeek(studyGapCopyTargetStart, 6)
+  const summary = find('study-gap-copy-summary')
+  summary.textContent = `源周 ${studyGapCopySourceStart} 至 ${sourceEnd}，目标周 ${studyGapCopyTargetStart} 至 ${targetEnd}。共 ${studyGapCopyItems.length} 条自习计划，默认全部勾选。`
+  const items = find('study-gap-copy-items')
+  if (!studyGapCopyItems.length) {
+    items.innerHTML = '<p class="study-gap-empty">本周没有可复制的自习计划。</p>'
+  } else {
+    items.innerHTML = studyGapCopyItems.map((plan) => `<article class="study-gap-copy-item" data-copy-plan="${text(plan.sourceId)}" data-copy-plan-id="${text(plan.sourceId)}">
+      <label><input type="checkbox" data-copy-select checked> 复制这条安排</label>
+      <div class="study-gap-copy-item-fields">
+        <label>任务<input type="text" maxlength="120" data-copy-field="task" data-copy-task value="${text(plan.task)}"></label>
+        <label>日期<input type="date" data-copy-field="date" data-copy-date value="${text(plan.date)}" required></label>
+        <label>开始时间<input type="time" data-copy-field="start" data-copy-start value="${text(plan.start)}" required></label>
+        <label>结束时间<input type="time" data-copy-field="end" data-copy-end value="${text(plan.end)}" required></label>
+      </div>
+    </article>`).join('')
+  }
+  find<HTMLButtonElement>('study-gap-copy-save').disabled = !studyGapCopyItems.length
+}
+
+function readSelectedStudyGapCopyItems(): StudyGapCopyItem[] {
+  return Array.from(find('study-gap-copy-items').querySelectorAll<HTMLElement>('[data-copy-plan]'))
+    .filter((row) => row.querySelector<HTMLInputElement>('[data-copy-select]')?.checked)
+    .map((row) => ({
+      sourceId: Number(row.dataset.copyPlanId),
+      task: row.querySelector<HTMLInputElement>('[data-copy-field="task"]')?.value.trim() ?? '',
+      date: row.querySelector<HTMLInputElement>('[data-copy-field="date"]')?.value ?? '',
+      start: row.querySelector<HTMLInputElement>('[data-copy-field="start"]')?.value ?? '',
+      end: row.querySelector<HTMLInputElement>('[data-copy-field="end"]')?.value ?? '',
+    }))
+}
+
+async function reloadStudyGapAfterCopy(owner: string, sourceStart: string, targetStart: string) {
+  const sourceEnd = dateInWeek(sourceStart, 6)
+  const targetEnd = dateInWeek(targetStart, 6)
+  const sourceResult = await listStudyGapPlans(owner, sourceStart, sourceEnd)
+  const targetResult = await listStudyGapPlans(owner, targetStart, targetEnd)
+  const selectedDate = find<HTMLInputElement>('week-start').value
+  const currentStart = studyGapRange === 'week' ? mondayOf(selectedDate) : selectedDate
+  const currentEnd = studyGapRange === 'week' ? dateInWeek(currentStart, 6) : currentStart
+  const currentResult = currentStart === sourceStart && currentEnd === sourceEnd
+    ? sourceResult
+    : await listStudyGapPlans(owner, currentStart, currentEnd)
+  if (owner !== student()) return
+  studyGapDays = currentResult.days
+  studyGapPlans = currentResult.items
+  renderStudyGapDays()
+  // Keep the target response available for the caller's refresh guarantee, even when it
+  // is outside the currently displayed week.
+  void targetResult
+}
+
 find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click', async (event) => {
   const button = event.currentTarget as HTMLButtonElement
   const startDate = find<HTMLInputElement>('study-gap-calendar-start').value
@@ -699,6 +791,102 @@ find<HTMLButtonElement>('study-gap-calendar-download').addEventListener('click',
   } finally {
     if (requestId === studyGapCalendarRequest) button.disabled = false
   }
+})
+
+find<HTMLButtonElement>('study-gap-copy-open').addEventListener('click', async (event) => {
+  const button = event.currentTarget as HTMLButtonElement
+  const selectedDate = find<HTMLInputElement>('week-start').value
+  if (!selectedDate) {
+    find('study-gap-copy-preview').hidden = false
+    status('study-gap-copy-status', '请先选择要复制的周。', true)
+    return
+  }
+
+  const sourceStart = mondayOf(selectedDate)
+  const sourceEnd = dateInWeek(sourceStart, 6)
+  const targetStart = dateInWeek(sourceStart, 7)
+  const owner = student()
+  const requestId = ++studyGapCopyRequest
+  studyGapCopySourceStart = sourceStart
+  studyGapCopyTargetStart = targetStart
+  studyGapCopyItems = []
+  find('study-gap-copy-preview').hidden = false
+  find('study-gap-copy-summary').textContent = `正在读取 ${sourceStart} 至 ${sourceEnd} 的自习计划…`
+  find('study-gap-copy-items').replaceChildren()
+  find<HTMLButtonElement>('study-gap-copy-save').disabled = true
+  status('study-gap-copy-status', '正在读取本周自习计划…')
+  button.disabled = true
+  try {
+    const result = await listStudyGapPlans(owner, sourceStart, sourceEnd)
+    if (requestId !== studyGapCopyRequest || owner !== student()) return
+    studyGapCopyItems = result.items.map((plan) => ({
+      sourceId: plan.id,
+      task: plan.task,
+      date: dateInWeek(plan.date, 7),
+      start: plan.start,
+      end: plan.end,
+    }))
+    renderStudyGapCopyPreview()
+    find('study-gap-copy-status').replaceChildren()
+    if (!studyGapCopyItems.length) status('study-gap-copy-status', '本周没有可复制的自习计划。')
+  } catch (error) {
+    if (requestId !== studyGapCopyRequest || owner !== student()) return
+    renderStudyGapCopyPreview()
+    status('study-gap-copy-status', error instanceof Error ? error.message : '读取自习计划失败，请稍后重试。', true)
+  } finally {
+    if (requestId === studyGapCopyRequest) button.disabled = false
+  }
+})
+
+find<HTMLButtonElement>('study-gap-copy-save').addEventListener('click', async (event) => {
+  const button = event.currentTarget as HTMLButtonElement
+  const selectedItems = readSelectedStudyGapCopyItems()
+  if (!selectedItems.length) {
+    status('study-gap-copy-status', '请至少选择一条自习计划。', true)
+    return
+  }
+  if (selectedItems.some((item) => !item.task || !isValidCalendarDate(item.date)
+    || !validTime(item.start) || !validTime(item.end) || item.start >= item.end)) {
+    status('study-gap-copy-status', '请检查复制条目的任务、日期和时间。', true)
+    return
+  }
+  if (!studyGapCopySourceStart || !studyGapCopyTargetStart) {
+    status('study-gap-copy-status', '复制日期已失效，请重新打开预览。', true)
+    return
+  }
+
+  const owner = student()
+  const sourceStart = studyGapCopySourceStart
+  const targetStart = studyGapCopyTargetStart
+  let saved = 0
+  button.disabled = true
+  find<HTMLButtonElement>('study-gap-copy-cancel').disabled = true
+  status('study-gap-copy-status', `正在保存 ${selectedItems.length} 条自习计划…`)
+  try {
+    for (const item of selectedItems) {
+      await createStudyGapPlan({
+        student_id: owner,
+        task: item.task,
+        date: item.date,
+        start: item.start,
+        end: item.end,
+      })
+      saved += 1
+    }
+    await reloadStudyGapAfterCopy(owner, sourceStart, targetStart)
+    resetStudyGapCopyPreview()
+    status('study-gap-status', `已复制 ${saved} 条自习计划到下一周。`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '保存复制计划失败，请稍后重试。'
+    status('study-gap-copy-status', `${saved ? `已保存 ${saved} 条，` : ''}${message}`, true)
+  } finally {
+    button.disabled = false
+    find<HTMLButtonElement>('study-gap-copy-cancel').disabled = false
+  }
+})
+
+find<HTMLButtonElement>('study-gap-copy-cancel').addEventListener('click', () => {
+  resetStudyGapCopyPreview()
 })
 
 function resetStudySessionForm() {
