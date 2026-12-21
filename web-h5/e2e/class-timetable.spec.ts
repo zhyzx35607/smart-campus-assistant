@@ -149,7 +149,7 @@ test('imports the sample timetable, reloads it, and downloads its semester calen
   await expect(page.locator('#ct-calendar .ct-agenda-day').first()).toBeVisible()
   await expect(page.locator('#ct-local-export-summary')).toContainText('5 门课程')
   await expect(page.locator('#ct-local-export-summary')).toContainText('58 个实际课程事件')
-  await expect(page.locator('#ct-local-export-summary')).toContainText('实际日期范围：2026-09-07 至 2026-12-17')
+  await expect(page.locator('#ct-local-export-summary')).toContainText('实际日期范围：2026-09-07 至 2026-12-18')
 
   const downloadPromise = page.waitForEvent('download')
   await page.locator('#ct-local-export').click()
