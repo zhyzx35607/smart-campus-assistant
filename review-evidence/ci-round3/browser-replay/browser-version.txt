@@ -1,0 +1,3 @@
+browser=159.0.8154.112
+executable=/opt/google/chrome/chrome
+timezone=Etc/GMT
