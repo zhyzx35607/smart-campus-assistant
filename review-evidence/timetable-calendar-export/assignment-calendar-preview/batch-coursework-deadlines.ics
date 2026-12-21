@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Nebula Campus//Coursework Deadlines//ZH
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:assignment-mxwumlmc-ivjaui@nebula-campus
+DTSTAMP:20261221T054300Z
+DTSTART:20300601T103000Z
+SUMMARY:作业截止：SMOKE: 跨 UTC 日期截止
+DESCRIPTION:课程：计算思维\nTimed deadline crosses the UTC date boun
+ dary
+END:VEVENT
+BEGIN:VEVENT
+UID:assignment-mxwumlmc-jfvtlo@nebula-campus
+DTSTAMP:20261221T054300Z
+DTSTART;VALUE=DATE:20300603
+DTEND;VALUE=DATE:20300604
+SUMMARY:作业截止：SMOKE: 全天阅读
+DESCRIPTION:课程：计算思维\nLegacy date-only deadline
+END:VEVENT
+END:VCALENDAR
