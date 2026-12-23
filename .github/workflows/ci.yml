@@ -32,8 +32,10 @@ jobs:
       - run: python -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
       - run: python -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
       - run: python -m pytest -q smart_campus_assistant/notice_digest/test_deadlines.py
+      - run: python -m pytest -q smart_campus_assistant/notice_digest/test_application_guide.py
       - run: python scripts/smoke_campus_notice_digest.py
       - run: python scripts/smoke_campus_deadline_tasks.py
+      - run: python scripts/smoke_campus_application_guide.py
       - run: python -m pytest -q tests/test_room_finder.py
       - run: python3 scripts/smoke-room-finder.py
       - run: python scripts/smoke_timetable_conflicts.py

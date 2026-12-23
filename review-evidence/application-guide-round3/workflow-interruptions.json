@@ -1,0 +1,27 @@
+[
+  {
+    "attempt": 1,
+    "last_started_command_id": "backend-03",
+    "command": "python -m pytest -q server/tests",
+    "started_at": "2026-12-23T04:48:24+00:00",
+    "session_exit_code": 143,
+    "command_exit_code": null,
+    "output_available": false,
+    "explanation": "首次长运行终端会话被外部终止，pytest 未返回结果；保留此前两条成功记录，使用 --resume 持久进程重新执行本条及后续精确工作流命令。未变更工作流、功能实现或测试。"
+  },
+  {
+    "attempt": 2,
+    "command_exit_code": null,
+    "runner_exit_code": 1,
+    "explanation": "首次恢复误用测试虚拟环境启动辅助运行器，该环境没有 PyYAML，运行器在读取工作流前退出；没有执行任何工作流命令。改用原有系统 Python 启动运行器，工作流子命令仍使用固定的测试虚拟环境。"
+  },
+  {
+    "attempt": 3,
+    "last_started_command_id": "backend-03",
+    "command": "python -m pytest -q server/tests",
+    "started_at": "2026-12-23T04:53:14+00:00",
+    "command_exit_code": null,
+    "output_available": false,
+    "explanation": "nohup 恢复进程随后消失，未写入 pytest 退出码或输出，因此不计为测试通过或失败。改用保持开启的交互终端会话恢复；仅跳过已有完整成功记录的前两条命令，未变更命令或测试。"
+  }
+]

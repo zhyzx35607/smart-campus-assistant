@@ -1,0 +1,22 @@
+[
+ {
+  "Description": "Generic API Key",
+  "StartLine": 64,
+  "EndLine": 64,
+  "StartColumn": 31,
+  "EndColumn": 66,
+  "Match": "Key = 'REDACTED'",
+  "Secret": "REDACTED",
+  "File": "web-h5/src/main.ts",
+  "SymlinkFile": "",
+  "Commit": "8d50cf76e0ebf9b2d4910fa5743350c9d1025aaf",
+  "Entropy": 3.7404156,
+  "Author": "REDACTED",
+  "Email": "REDACTED",
+  "Date": "2026-12-17T04:48:04Z",
+  "Message": "feat(continuous_business_upgrades): 查找指定时段可用的教室 (Closes #47)\n\n师生可按日期、节次和人数要求查找没有课程占用的教室，减少临时找教室的时间。结果展示可用教室和容量，并使用本地课程数据通过真实应用入口验证。",
+  "Tags": [],
+  "RuleID": "generic-api-key",
+  "Fingerprint": "8d50cf76e0ebf9b2d4910fa5743350c9d1025aaf:web-h5/src/main.ts:generic-api-key:64"
+ }
+]

@@ -1,0 +1,31 @@
+{
+  "recorded_at": "2026-12-23T04:49:12+00:00",
+  "input_sha256_before": "90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e",
+  "input_sha256_after": "90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e",
+  "runs": [
+    {
+      "file": "cli-output-terminal.txt",
+      "command": "python -m smart_campus_assistant.notice_digest --guide --date 2026-12-23 --file examples/application_guide/notices.json --format terminal",
+      "exit_code": 0,
+      "output_sha256": "eb1ef9bd3873ea4b16082e7c3c620e442c3f0a915d15d10c23840a6fb7f31b37"
+    },
+    {
+      "file": "cli-output-markdown.txt",
+      "command": "python -m smart_campus_assistant.notice_digest --guide --date 2026-12-23 --file examples/application_guide/notices.json --format markdown",
+      "exit_code": 0,
+      "output_sha256": "d9fca8d72cd874c7a0834f89a11583db17c0fd269d85197a10543a09c82a7672"
+    },
+    {
+      "file": "cli-output-empty.txt",
+      "command": "python -m smart_campus_assistant.notice_digest --guide --date 2026-12-23 --file examples/application_guide/notices.json --keyword '新生' --format terminal",
+      "exit_code": 0,
+      "output_sha256": "1c0f72ae7565407809c06b504b29330e1bf4e07488a41a355757dbccfa16e8a7"
+    },
+    {
+      "file": "cli-smoke.txt",
+      "command": "python scripts/smoke_campus_application_guide.py",
+      "exit_code": 0,
+      "output_sha256": "8a03ede9d1a70da19958122748745900b631fe2a95681a1cfe8c04d0725c86d7"
+    }
+  ]
+}

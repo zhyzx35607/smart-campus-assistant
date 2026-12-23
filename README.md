@@ -146,24 +146,25 @@ python3 scripts/smoke_assignment_planner.py
 
 浏览器演示可在本地直接使用，作业数据按学号保存在当前浏览器中。启动 API 并设置 `VITE_API_BASE_URL` 后，课程作业会写入本地 SQLite 数据库，便于验证前后端流程；清除站点数据或更换浏览器后，本地浏览器数据需要重新添加。
 
-## 使用校园通知今日简报
+## 使用校园通知今日简报与办事指南
 
-通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag`、`source`（来源办公室）、`url`（原文链接）和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
+校园通知简报和办事指南默认读取校园服务的共享通知来源 `server/notices.json`。通知 JSON 的顶层为 `notices` 数组，每条通知需要非空字符串 `id` 和 `title`、字符串 `content`，以及 `YYYY-MM-DD` 格式的 `published_at`。可选字符串字段包括 `tag`（标签）、`source`（来源办公室）和 `url`（原文链接）。
 
-```json
-{
-  "notices": [
-    {
-      "id": "notice-2026-12-22-001",
-      "title": "关于2026年春季学期期中教学检查工作的通知",
-      "content": "请各学院于4月15日前提交相关自查报告。",
-      "published_at": "2026-12-22"
-    }
-  ]
-}
+### 一键生成办事指南
+
+使用 Python 3.12，在仓库根目录运行以下命令。命令直接读取仓库中的脱敏示例，使用 Python 标准库即可运行。
+
+```bash
+python3 -m smart_campus_assistant.notice_digest \
+  --guide \
+  --date 2026-12-23 \
+  --file examples/application_guide/notices.json \
+  --format markdown
 ```
 
-在仓库根目录运行下面的命令，可用共享来源中的日期 `2026-12-22` 生成简报。省略 `--file` 时 CLI 直接读取 `server/notices.json`；如需隔离验证，也可以用 `--file path/to/notices.json` 临时指定同样格式的 JSON 文件。`--keyword` 可重复指定，任一关键词出现在标题或正文中即可匹配；不指定关键词时会列出该日期的全部通知。
+### 通知简报与筛选
+
+不加 `--tasks` 或 `--guide` 时，命令只输出筛选后的通知。下面的命令筛选共享来源中发布日期为 `2026-12-22`、标题或正文包含“教学”或“热水”的通知。
 
 ```bash
 python3 -m smart_campus_assistant.notice_digest \
@@ -172,42 +173,103 @@ python3 -m smart_campus_assistant.notice_digest \
   --keyword 热水
 ```
 
-省略 `--date` 时默认使用运行命令当天的日期；需要查看其他日期时，可传入 `--date YYYY-MM-DD`。没有符合日期和关键词条件的通知时，CLI 会明确输出“没有符合条件的校园通知”。启动 API 后，正式 HTTP 入口 `GET /api/notices` 也复用同一来源和筛选逻辑，例如 `GET /api/notices?date=2026-12-22&keyword=教学&keyword=热水`；省略 `date` 时由服务端使用当天日期。
+省略 `--keyword` 时会列出所选日期的全部通知。筛选结果为空时，CLI 会输出 `YYYY-MM-DD 没有符合条件的校园通知。`。
 
-小程序首页在配置 `campusApiBase` 后，会请求 `/api/notices?date=本地日期` 展示今日公告；未配置或请求失败时会显示对应状态，不再维护另一份静态公告列表。
+| 参数 | 作用 |
+| --- | --- |
+| `--file PATH` | 读取指定通知 JSON。省略时读取 `server/notices.json`。 |
+| `--date YYYY-MM-DD` | 按通知的 `published_at` 筛选。省略时使用当天日期。 |
+| `--keyword 关键词` | 可重复指定。任一关键词出现在标题或正文中即可匹配。 |
+| `--tasks` | 从筛选后的通知提取截止事项。 |
+| `--guide` | 提取申请材料、办理步骤、办理入口和截止事项，并附带原文证据。与 `--tasks` 互斥。 |
+| `--format terminal\|markdown` | 选择 `--tasks` 或 `--guide` 的终端或 Markdown 输出，默认是 `terminal`。 |
+| `-h`、`--help` | 显示中文用法和选项说明。 |
 
-快速检查通知简报筛选测试可运行：
+### 从通知生成办事指南
+
+使用 `--guide` 后，每条筛选出的通知都会单独生成一份指南，包含通知标题和编号、申请材料、办理步骤、办理入口、截止事项、来源以及原文片段和字符定位。
+
+- 申请材料来自“申请材料”“所需材料”等明确标题引出的编号条目。
+- 办理步骤来自“办理步骤”“办理流程”等明确标题引出的编号条目。
+- 办理入口来自正文明确标注的申请、报名、提交或办理链接，以及对应的受理地点。`source` 和 `url` 字段标识通知出处。
+- 每个材料、步骤和入口条目都保留原文片段和字符定位，便于用通知 `id` 回查完整正文。终端和 Markdown 输出的定位使用正文字符的 1 起始、含首尾范围。
+- 指南只整理明确写出的内容。未识别到的材料、步骤或入口会分别显示 `未明确说明`。
+
+终端输出适合直接查看，Markdown 输出适合复制到待办或文档。
+
+```bash
+python3 -m smart_campus_assistant.notice_digest \
+  --guide \
+  --date 2026-12-23 \
+  --file examples/application_guide/notices.json \
+  --format terminal
+
+python3 -m smart_campus_assistant.notice_digest \
+  --guide \
+  --date 2026-12-23 \
+  --file examples/application_guide/notices.json \
+  --format markdown \
+  --keyword 奖助 \
+  --keyword 报名
+```
+
+示例 `examples/application_guide/notices.json` 使用虚构的办公室名称，所提供的链接使用 `example.invalid`。奖助申请通知包含两项编号材料、三步办理流程、线上链接、线下地点和 `2026-12-29 17:00` 截止时间。摄影工作坊通知提供步骤和截止日期。阅览室公告演示材料、步骤和入口均显示 `未明确说明` 的情形。
+
+### 截止事项与缺项提示
+
+加上 `--tasks` 可将筛选后的通知整理成截止事项清单。`--guide` 也会在每条通知的指南中列出相应的截止事项。
+
+```bash
+python3 -m smart_campus_assistant.notice_digest \
+  --tasks \
+  --date 2026-12-23 \
+  --file examples/deadline_tasks/notices.json \
+  --format markdown
+```
+
+截止清单保留事项标题、截止日期或时间、来源、原文片段和字符定位。同一通知中的多个截止时间会分别列为独立事项。只有日期时会附“未注明具体时间”。“明天”等相对日期以及缺少明确日期的事项会提示查阅原文。缺少年份的月日使用通知发布日期的年份。示例中的住宿申请于 `2026-12-23` 截止，按其发布日期 `2026-12-22` 筛选即可查看。
+
+### HTTP 办事指南接口
+
+`GET /api/notices` 提供按日期和关键词筛选的通知列表。按通知编号生成指南的接口使用同一份服务端数据 `server/notices.json`。在仓库根目录运行以下命令，虚拟环境和 SQLite 数据库放在临时目录中。
+
+```bash
+CAMPUS_GUIDE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/campus-guide.XXXXXX")"
+python3 -m venv "$CAMPUS_GUIDE_TMP/venv"
+. "$CAMPUS_GUIDE_TMP/venv/bin/activate"
+python3 -m pip install -r server/requirements.txt
+CAMPUS_DB_PATH="$CAMPUS_GUIDE_TMP/campus.sqlite3" python3 -m uvicorn server.main:app --reload
+```
+
+在另一个终端请求共享来源中的一条通知。
+
+```bash
+curl http://127.0.0.1:8000/api/notices/notice-2026-12-22-001/guide
+```
+
+`GET /api/notices/{notice_id}/guide` 成功时返回顶层字段 `notice`、`deadline_tasks`、`materials`、`steps`、`entry_points` 和 `statuses`。`statuses` 中的 `materials`、`steps` 和 `entry` 各自取值为 `已明确说明` 或 `未明确说明`。API 条目的 `start` 和 `end` 表示 `notice.content` 中从 0 开始的半开字符范围，`excerpt` 等于 `notice.content[start:end]`。通知编号不存在时返回 HTTP 404，`detail` 为“未找到该校园通知。”。
+
+小程序首页在配置 `campusApiBase` 后，会请求 `/api/notices?date=本地日期` 展示今日公告。未配置或请求失败时会显示对应状态。
+
+### 原文核对与冒烟检查
+
+办理时限、申请材料、办理入口和流程以学校或来源办公室发布的官方通知为准。提交前请打开 `url` 或通过输入文件和通知 `id` 回查原文，核对材料、步骤、地点、链接和截止时间。遇到 `未明确说明` 或待确认事项时，请向来源办公室核实。
+
+```bash
+python3 -m pip install -r server/requirements-dev.txt
+python3 -m pytest -q smart_campus_assistant/notice_digest server/tests/test_notice_application_guide.py
+python3 scripts/smoke_campus_application_guide.py
+python3 scripts/smoke_campus_deadline_tasks.py
+python3 scripts/smoke_campus_notice_digest.py
+```
+
+旧通知简报筛选测试仍可单独运行。
 
 ```bash
 python3 -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
 ```
 
-### 提取通知截止任务
-
-在正式简报入口加上 `--tasks`，可把筛选后的通知整理成截止任务清单；不传 `--tasks` 时，原有通知简报输出保持不变。仓库提供脱敏、虚构的校园通知示例 `examples/deadline_tasks/notices.json`，包含同一通知的报名、缴费、材料提交三个截止时间，只有日期而没有具体时间的通知、完全没有日期的通知、相对日期提醒，以及其他发布日期的通知。办公室名称均为脱敏示例，链接仅使用 `example.invalid`。
-
-```bash
-python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 --file examples/deadline_tasks/notices.json --format markdown
-```
-
-省略 `--date` 时仍默认筛选今天发布的通知；`--date` 筛选的是通知的 `published_at`，**不是截止日期**。例如示例中的住宿申请于 `2026-12-23` 截止，但发布于 `2026-12-22`，因此不会进入上面指定 `2026-12-23` 的清单。`--keyword` 可重复指定，按 OR（任一命中）匹配标题或正文，例如：
-
-```bash
-python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 \
-  --file examples/deadline_tasks/notices.json --format markdown \
-  --keyword 报名 --keyword 申请
-```
-
-清单保留通知标题、提取到的截止日期或时间、来源 `source`／原文链接 `url`（未提供时可凭输入文件及通知 `id` 回查）、原文片段和字符定位，便于逐项对照通知。没有明确日期的内容会提示自行核对；相对日期（如“明天”）不会被精确换算，没有给出具体时间也不会擅自补成某个时刻。缺少年份的明确月日按通知发布日期的同一年解释，例如示例的“12月30日”为 `2026-12-30`，不会根据运行日期猜测年份，也不会猜测跨年。涉及办理时限时，请始终回看原通知并向来源办公室核实。
-
-截止任务测试与正式命令行入口冒烟检查：
-
-```bash
-python -m pytest -q smart_campus_assistant/notice_digest
-python scripts/smoke_campus_deadline_tasks.py
-```
-
-本功能的完整源码差异、既有测试完整性核对，以及正式 CLI 的命令、退出码和完整输出，见[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)。
+截止任务的源码差异、测试核对和 CLI 运行记录见文档。[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)
 
 ## 使用考试复习计划
 

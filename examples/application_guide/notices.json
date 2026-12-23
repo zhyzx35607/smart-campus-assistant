@@ -1,0 +1,30 @@
+{
+  "notices": [
+    {
+      "id": "guide-scholarship",
+      "title": "关于冬季学习奖助申请的通知",
+      "content": "冬季学习奖助面向符合条件的在校学生。\n申请材料：\n1. 奖助申请表\n2. 在读证明\n办理步骤：\n1. 登录学生资助平台填写奖助申请表。\n2. 上传在读证明并提交申请。\n3. 携原件到资助窗口核验。\n办理入口：https://example.invalid/forms/student-support\n办理地点：学生服务大厅二层资助窗口。\n申请截止时间为2026年12月29日17:00。",
+      "tag": "学生资助",
+      "published_at": "2026-12-23",
+      "source": "学生资助事务办公室",
+      "url": "https://example.invalid/notices/student-support"
+    },
+    {
+      "id": "guide-event",
+      "title": "关于校园摄影工作坊报名的通知",
+      "content": "校园摄影工作坊按场次开放报名。\n办理步骤：\n1. 选择参加场次。\n2. 确认报名信息。\n报名截止日期为2026年12月27日。",
+      "tag": "校园活动",
+      "published_at": "2026-12-23",
+      "source": "校园活动服务中心",
+      "url": "https://example.invalid/notices/photo-workshop"
+    },
+    {
+      "id": "guide-general",
+      "title": "关于东区阅览室恢复开放的公告",
+      "content": "东区阅览室将于2026年12月26日恢复开放。开放时间为每日8:00至21:00。",
+      "tag": "图书馆",
+      "published_at": "2026-12-23",
+      "source": "图书馆服务台"
+    }
+  ]
+}

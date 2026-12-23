@@ -1,0 +1,80 @@
+# 文件与检查原始记录
+
+## 相对父提交的变更文件
+```text
+.github/workflows/ci.yml
+README.md
+examples/application_guide/notices.json
+scripts/smoke_campus_application_guide.py
+server/main.py
+server/tests/test_notice_application_guide.py
+smart_campus_assistant/notice_digest/__init__.py
+smart_campus_assistant/notice_digest/__main__.py
+smart_campus_assistant/notice_digest/application_guide.py
+smart_campus_assistant/notice_digest/test_application_guide.py
+```
+
+## 新增行 URL 检查命令
+```text
+git diff --unified=0 291575c HEAD -- . ':!review-evidence/application-guide-round2' | rg '^\+[^+].*https?://'
+```
+输出：
+```text
++curl http://127.0.0.1:8000/api/notices/notice-2026-12-22-001/guide
++      "content": "冬季学习奖助面向符合条件的在校学生。\n申请材料：\n1. 奖助申请表\n2. 在读证明\n办理步骤：\n1. 登录学生资助平台填写奖助申请表。\n2. 上传在读证明并提交申请。\n3. 携原件到资助窗口核验。\n办理入口：https://example.invalid/forms/student-support\n办理地点：学生服务大厅二层资助窗口。\n申请截止时间为2026年12月29日17:00。",
++      "url": "https://example.invalid/notices/student-support"
++      "url": "https://example.invalid/notices/photo-workshop"
++        "https://example.invalid/forms/student-support",
++        "https://example.invalid/notices/student-support" not in complete["办理入口"],
++            "办理入口：https://example.invalid/apply。\n"
++        url="https://example.invalid/notices/guide-api",
++        ("link", "https://example.invalid/apply"),
++        "办理入口：https://apply.example.invalid/scholarship?round=1。\r\n"
++        "参考链接：https://example.invalid/reference。\r\n"
++        url="https://example.invalid/notices/scholarship",
++        ("link", "https://apply.example.invalid/scholarship?round=1")
++            "申请入口：https://apply.example.invalid/forms。",
++            ["https://apply.example.invalid/forms"],
++            "报名链接：https://apply.example.invalid/register。",
++            ["https://apply.example.invalid/register"],
++        "历史报名链接：https://example.invalid/old。",
++        "无需登录 https://example.invalid/unused 办理。",
++        "活动地点：图书馆一楼。\n参考链接：https://example.invalid/library。",
++        "申请要求参考：https://example.invalid/reference。\n"
++        "申请结果公示：https://example.invalid/results。",
++        "本年度申请工作已经结束。活动回顾：https://example.invalid/report。\n"
++        "学生可申请校内岗位。新闻报道：https://example.invalid/news。",
++        url="https://example.invalid/notices/ordinary",
++    assert "http://" not in rendered
++    assert "https://" not in rendered
+```
+
+## gitleaks 完整扫描
+```text
+/usr/bin/gitleaks detect --source . --no-banner --redact --report-format json --report-path /tmp/campus-application-guide-gitleaks.json
+exit_code=1 (发现 1 条历史遗留误报；详见 gitleaks-report.json)
+```
+命中：`web-h5/src/main.ts:64` 的 `plannerStorageKey`，提交 `8d50cf76e0ebf9b2d4910fa5743350c9d1025aaf`；该文件不在 `291575c..HEAD` 变更列表中。
+## 本次新增行专项扫描
+
+```text
+
+git diff --unified=0 291575c HEAD -- . ':!review-evidence/application-guide-round2' | awk '/^\\+\\+\\+/{next} /^\\+/{sub(/^\\+/, ""); print}' | /usr/bin/gitleaks detect --no-banner --redact --pipe --report-format json --report-path /tmp/campus-application-guide-gitleaks-diff.json
+exit_code=0; report=[]
+```
+## 差异与可逆性检查
+
+```text
+
+git diff --check 291575c HEAD
+exit_code=0
+git apply --unidiff-zero --check --reverse review-evidence/application-guide-round2/parent-diff.patch
+exit_code=0
+```
+
+## 输入文件哈希
+```text
+90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e  examples/application_guide/notices.json
+before=90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e
+after=90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e
+```

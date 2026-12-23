@@ -1,0 +1,124 @@
+{
+  "verified_at": "2026-12-23T05:29:03+00:00",
+  "workflow_yaml_command_count": 35,
+  "workflow_success_count": 35,
+  "workflow_recorded_attempt_count": 36,
+  "workflow_failed_attempts_preserved": [
+    {
+      "id": "web-04",
+      "started_at": "2026-12-23T05:08:47+00:00",
+      "exit_code": 1
+    }
+  ],
+  "commands_working_directories_and_step_environments_match_yaml": true,
+  "all_output_sha256_values_match": true,
+  "test_filter_or_optimization_environment_overrides": [],
+  "existing_test_files_unchanged": 58,
+  "test_configuration_files_unchanged": [
+    "pytest.ini",
+    "server/tests/conftest.py",
+    "web-h5/playwright.config.ts",
+    "web-h5/package.json",
+    "package.json"
+  ],
+  "cli_success_count": 4,
+  "cli_input_unchanged_sha256": "90a863ebf63087809c0b51cc339336ca5be066b007cc2f05a7808c517a4eca1e",
+  "url_and_personal_information_files_checked": 23,
+  "url_hosts": {
+    "127.0.0.1": 12,
+    "apply.example.invalid": 12,
+    "docs.pytest.org": 8,
+    "example.invalid": 71,
+    "mirrors.aliyun.com": 6
+  },
+  "urls_with_credentials_or_sensitive_query_keys": [],
+  "personal_information_pattern_matches": [],
+  "source_decorator_false_positives": [
+    {
+      "file": "review-evidence/application-guide-round3/README.md",
+      "line": 357,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1360,
+      "python_decorator": "@pytest.fixture"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1427,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1564,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1597,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1616,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1644,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1749,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/actual-diff.md",
+      "line": 1784,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1349,
+      "python_decorator": "@pytest.fixture"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1416,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1553,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1586,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1605,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1633,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1738,
+      "python_decorator": "@pytest.mark.parametrize"
+    },
+    {
+      "file": "review-evidence/application-guide-round3/feature-diff.patch",
+      "line": 1773,
+      "python_decorator": "@pytest.mark.parametrize"
+    }
+  ],
+  "personal_information_scope": "第三轮证据；邮箱、中国大陆手机号及身份证号格式；另人工核对示例通知均为合成数据。"
+}
