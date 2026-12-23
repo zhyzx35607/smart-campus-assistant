@@ -199,6 +199,17 @@
   flex-shrink: 0;
 }
 
+.announcement-empty {
+  padding: 28rpx 0 12rpx;
+  border-top: 1rpx solid #f1f5f9;
+  text-align: center;
+}
+
+.announcement-empty-text {
+  color: #64748b;
+  font-size: 24rpx;
+}
+
 /* 热议 */
 .hot-list {
   display: flex;

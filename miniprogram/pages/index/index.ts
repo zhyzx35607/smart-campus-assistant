@@ -60,6 +60,24 @@ interface UpcomingExam extends ExamItineraryItem {
   dateLabel: string
 }
 
+interface NoticeApiItem {
+  id: string
+  tag?: string
+  title: string
+  content: string
+  published_at: string
+}
+
+interface Announcement extends NoticeApiItem {
+  tag: string
+  tagClass: string
+}
+
+type NoticeRequestResult =
+  | { status: 'unconfigured', items: null }
+  | { status: 'error', items: null }
+  | { status: 'ok', items: NoticeApiItem[] }
+
 function campusApiBase(): string {
   const local: unknown = wx.getStorageSync('campusApiBase')
   const extension: unknown = wx.getExtConfigSync?.().campusApiBase
@@ -75,6 +93,20 @@ function currentStudentId(): string {
   } catch (e) {
     return 'demo-001'
   }
+}
+
+function localDateIso(): string {
+  const now = new Date()
+  const month = `${now.getMonth() + 1}`.padStart(2, '0')
+  const day = `${now.getDate()}`.padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
+function noticeTagClass(tag: string): string {
+  if (tag === '后勤') return 'tag-green'
+  if (tag === '图书馆' || tag === '学术') return 'tag-purple'
+  if (tag === '校园') return 'tag-orange'
+  return 'tag-blue'
 }
 
 function timetablePageUrl(route: 'class-timetable' | 'exam-itinerary'): string {
@@ -132,39 +164,33 @@ function requestUpcomingExams(studentId: string): Promise<ExamItineraryItem[] | 
   })
 }
 
+function requestNotices(targetDate: string): Promise<NoticeRequestResult> {
+  const base = campusApiBase()
+  if (!/^https?:\/\//i.test(base)) return Promise.resolve({ status: 'unconfigured', items: null })
+  return new Promise((resolve) => {
+    wx.request<{ date: string, items: NoticeApiItem[] }>({
+      url: `${base}/api/notices?date=${encodeURIComponent(targetDate)}`,
+      method: 'GET',
+      timeout: 8000,
+      success: ({ data, statusCode }) => {
+        resolve(statusCode >= 200 && statusCode < 300 && Array.isArray(data?.items)
+          ? { status: 'ok', items: data.items }
+          : { status: 'error', items: null })
+      },
+      fail: () => resolve({ status: 'error', items: null }),
+    })
+  })
+}
+
 Component({
   data: {
     greetingText: '您好！',
     dateInfo: '',
     upcomingExams: [] as UpcomingExam[],
     examStatus: '正在读取考试安排…',
+    announcements: [] as Announcement[],
+    noticeStatus: '正在读取今日校园公告…',
     hotSearches: ['CET-4报名入口', '图书馆闭馆调整', '春季运动会', '校园网提速方案'],
-    announcements: [
-      {
-        id: 1,
-        tag: '教务',
-        tagClass: 'tag-blue',
-        title: '关于2026年春季学期期中教学检查工作的通知',
-        desc: '请各学院于4月15日前提交相关自查报告...',
-        time: '10分钟前'
-      },
-      {
-        id: 2,
-        tag: '后勤',
-        tagClass: 'tag-green',
-        title: '星轨区学生公寓热水系统维护停水通告',
-        desc: '因管道升级，4月8日13:00-17:00将暂停热水供应...',
-        time: '1小时前'
-      },
-      {
-        id: 3,
-        tag: '学术',
-        tagClass: 'tag-purple',
-        title: '【弘深讲坛】第128期：生成式AI在科研中的前沿应用',
-        desc: '主讲人：李华教授（国家级领军人才） 时间：周四 19:00',
-        time: '3小时前'
-      }
-    ],
     hotTopics: [
       { id: 1, title: '2026届校招大厂投递指南', trend: 'up' },
       { id: 2, title: '食堂二楼新开的轻食窗口测评', trend: 'up' },
@@ -197,6 +223,7 @@ Component({
     show() {
       this.loadUserInfo()
       this.loadUpcomingExams()
+      this.loadNotices()
     }
   },
 
@@ -228,6 +255,27 @@ Component({
         upcomingExams: exams,
         examStatus: exams.length ? '' : '暂无待考安排，添加考试后可查看倒计时',
       })
+    },
+    async loadNotices() {
+      this.setData({ announcements: [], noticeStatus: '正在读取今日校园公告…' })
+      const result = await requestNotices(localDateIso())
+      if (result.status === 'unconfigured') {
+        this.setData({ noticeStatus: '连接校园服务后查看今日公告' })
+        return
+      }
+      if (result.status === 'error') {
+        this.setData({ noticeStatus: '暂时无法读取今日公告，请稍后重试' })
+        return
+      }
+      if (result.items.length === 0) {
+        this.setData({ noticeStatus: '今日暂无校园公告' })
+        return
+      }
+      const announcements: Announcement[] = result.items.map((item) => {
+        const tag = item.tag?.trim() || '校园'
+        return { ...item, tag, tagClass: noticeTagClass(tag) }
+      })
+      this.setData({ announcements, noticeStatus: '' })
     },
     // 更新日期时间信息
     updateDateInfo() {

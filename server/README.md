@@ -19,3 +19,12 @@ kept in memory for the lifespan of a process.
 Install `server/requirements.txt` for runtime or `server/requirements-dev.txt`
 for development. Run `python -m pytest -q server/tests` and
 `python -m ruff check server`.
+
+The `GET /api/notices` endpoint reads the shared `server/notices.json` source,
+which is migrated from the three announcements previously rendered as static
+content on the campus home page rather than maintained as a digest-only fixture.
+It accepts an optional `date=YYYY-MM-DD` and repeatable `keyword` query
+parameters; repeated keywords use OR matching against the notice title and
+content. Omitting `date` selects the server's current date. The command-line
+digest in `smart_campus_assistant.notice_digest` uses the same source and
+filtering functions.

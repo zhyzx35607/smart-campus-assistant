@@ -146,6 +146,42 @@ python3 scripts/smoke_assignment_planner.py
 
 浏览器演示可在本地直接使用，作业数据按学号保存在当前浏览器中。启动 API 并设置 `VITE_API_BASE_URL` 后，课程作业会写入本地 SQLite 数据库，便于验证前后端流程；清除站点数据或更换浏览器后，本地浏览器数据需要重新添加。
 
+## 使用校园通知今日简报
+
+通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag` 和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
+
+```json
+{
+  "notices": [
+    {
+      "id": "notice-2026-12-22-001",
+      "title": "关于2026年春季学期期中教学检查工作的通知",
+      "content": "请各学院于4月15日前提交相关自查报告。",
+      "published_at": "2026-12-22"
+    }
+  ]
+}
+```
+
+在仓库根目录运行下面的命令，可用共享来源中的日期 `2026-12-22` 生成简报。省略 `--file` 时 CLI 直接读取 `server/notices.json`；如需隔离验证，也可以用 `--file path/to/notices.json` 临时指定同样格式的 JSON 文件。`--keyword` 可重复指定，任一关键词出现在标题或正文中即可匹配；不指定关键词时会列出该日期的全部通知。
+
+```bash
+python3 -m smart_campus_assistant.notice_digest \
+  --date 2026-12-22 \
+  --keyword 教学 \
+  --keyword 热水
+```
+
+省略 `--date` 时默认使用运行命令当天的日期；需要查看其他日期时，可传入 `--date YYYY-MM-DD`。没有符合日期和关键词条件的通知时，CLI 会明确输出“没有符合条件的校园通知”。启动 API 后，正式 HTTP 入口 `GET /api/notices` 也复用同一来源和筛选逻辑，例如 `GET /api/notices?date=2026-12-22&keyword=教学&keyword=热水`；省略 `date` 时由服务端使用当天日期。
+
+小程序首页在配置 `campusApiBase` 后，会请求 `/api/notices?date=本地日期` 展示今日公告；未配置或请求失败时会显示对应状态，不再维护另一份静态公告列表。
+
+快速检查通知简报筛选测试可运行：
+
+```bash
+python3 -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
+```
+
 ## 使用考试复习计划
 
 考试复习计划需要连接校园 API。先按“可选 API 服务”中的命令启动 API，再在另一个终端启动设置了 `VITE_API_BASE_URL` 的 Web H5。离线演示无法保存考试复习计划。
