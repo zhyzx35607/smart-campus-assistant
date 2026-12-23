@@ -207,6 +207,8 @@ python -m pytest -q smart_campus_assistant/notice_digest
 python scripts/smoke_campus_deadline_tasks.py
 ```
 
+本功能的完整源码差异、既有测试完整性核对，以及正式 CLI 的命令、退出码和完整输出，见[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)。
+
 ## 使用考试复习计划
 
 考试复习计划需要连接校园 API。先按“可选 API 服务”中的命令启动 API，再在另一个终端启动设置了 `VITE_API_BASE_URL` 的 Web H5。离线演示无法保存考试复习计划。

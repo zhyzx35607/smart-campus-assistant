@@ -1,6 +1,5 @@
 import { defineConfig } from '@playwright/test'
 
-const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
 const utcHour = new Date().getUTCHours()
 const offset = (12 - utcHour + 24) % 24
 const timezoneOffset = offset > 14 ? offset - 24 : offset
@@ -21,6 +20,5 @@ export default defineConfig({
     browserName: 'chromium',
     headless: true,
     timezoneId,
-    ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),
   },
 })

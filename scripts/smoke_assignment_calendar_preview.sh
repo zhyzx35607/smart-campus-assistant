@@ -41,7 +41,7 @@ check_prepared_environment() {
   "$PYTHON" -c 'import fastapi, uvicorn'
   (
     cd "$WEB"
-    node --input-type=module -e 'import { access } from "node:fs/promises"; import { chromium } from "@playwright/test"; await access(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath())'
+    node --input-type=module -e 'import { access } from "node:fs/promises"; import { chromium } from "@playwright/test"; await access(chromium.executablePath())'
   )
 }
 
@@ -270,7 +270,7 @@ async function savePreviewScreenshot(preview, fileName) {
 
 try {
   await mkdir(outputDirectory, { recursive: true })
-  await access(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath())
+  await access(chromium.executablePath())
   const apiPort = await freePort()
   const webPort = await freePort()
   const apiUrl = `http://127.0.0.1:${apiPort}`
@@ -303,10 +303,7 @@ try {
   await waitForUrl(webUrl, vite, 'Vite application')
   await appendFile(commandLog, 'PRODUCTION_PREVIEW_READY_EXIT_CODE=0\n')
 
-  browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
-  })
+  browser = await chromium.launch({ headless: true })
   const browserVersion = browser.version()
   context = await browser.newContext({ acceptDownloads: true, timezoneId: browserTimezone })
   page = await context.newPage()

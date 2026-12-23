@@ -1,0 +1,86 @@
+diff --git a/README.md b/README.md
+index f437408..d6487e3 100644
+--- a/README.md
++++ b/README.md
+@@ -209,0 +210,2 @@ python scripts/smoke_campus_deadline_tasks.py
++本功能的完整源码差异、既有测试完整性核对，以及正式 CLI 的命令、退出码和完整输出，见[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)。
++
+diff --git a/scripts/smoke-coursework-deadlines.py b/scripts/smoke-coursework-deadlines.py
+index 7a07ef5..ab16916 100644
+--- a/scripts/smoke-coursework-deadlines.py
++++ b/scripts/smoke-coursework-deadlines.py
+@@ -232,4 +232 @@ try {
+-  browser = await chromium.launch({
+-    headless: true,
+-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+-  })
++  browser = await chromium.launch({ headless: true })
+@@ -660 +657 @@ def main() -> int:
+-        browser_store = environment.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
++        browser_store = WEB / ".playwright-cache"
+@@ -667 +664,2 @@ def main() -> int:
+-            "PLAYWRIGHT_BROWSERS_PATH": browser_store,
++            "TMPDIR": data_directory,
++            "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
+@@ -668,0 +667,11 @@ def main() -> int:
++        if not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
++            browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
++        ):
++            try:
++                subprocess.run(
++                    ["npx", "playwright", "install", "chromium"],
++                    cwd=WEB, env=command_environment, check=True, text=True,
++                )
++            except subprocess.CalledProcessError as error:
++                print(f"Playwright Chromium 安装失败，退出码 {error.returncode}。", file=sys.stderr)
++                return error.returncode or 1
+diff --git a/scripts/smoke-exam-itinerary.py b/scripts/smoke-exam-itinerary.py
+index f9884ba..c5552f6 100644
+--- a/scripts/smoke-exam-itinerary.py
++++ b/scripts/smoke-exam-itinerary.py
+@@ -59 +59 @@ def main():
+-        environment.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
++        environment["PLAYWRIGHT_BROWSERS_PATH"] = ".playwright-cache"
+diff --git a/scripts/smoke-study-sessions.py b/scripts/smoke-study-sessions.py
+index 2765a7f..4402077 100644
+--- a/scripts/smoke-study-sessions.py
++++ b/scripts/smoke-study-sessions.py
+@@ -74 +74 @@ def main() -> None:
+-        browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
++        browsers = WEB / ".playwright-cache"
+@@ -81 +81 @@ def main() -> None:
+-            "PLAYWRIGHT_BROWSERS_PATH": browsers,
++            "PLAYWRIGHT_BROWSERS_PATH": str(browsers),
+@@ -82,0 +83 @@ def main() -> None:
++        subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
+diff --git a/scripts/smoke_assignment_calendar_preview.sh b/scripts/smoke_assignment_calendar_preview.sh
+index ac7ee5b..d010f14 100755
+--- a/scripts/smoke_assignment_calendar_preview.sh
++++ b/scripts/smoke_assignment_calendar_preview.sh
+@@ -44 +44 @@ check_prepared_environment() {
+-    node --input-type=module -e 'import { access } from "node:fs/promises"; import { chromium } from "@playwright/test"; await access(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath())'
++    node --input-type=module -e 'import { access } from "node:fs/promises"; import { chromium } from "@playwright/test"; await access(chromium.executablePath())'
+@@ -273 +273 @@ try {
+-  await access(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || chromium.executablePath())
++  await access(chromium.executablePath())
+@@ -306,4 +306 @@ try {
+-  browser = await chromium.launch({
+-    headless: true,
+-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+-  })
++  browser = await chromium.launch({ headless: true })
+diff --git a/web-h5/package.json b/web-h5/package.json
+index 8ef64ce..719f862 100644
+--- a/web-h5/package.json
++++ b/web-h5/package.json
+@@ -13 +13 @@
+-    "smoke:exam-itinerary:playwright": "playwright test e2e/exam-itinerary.spec.ts",
++    "smoke:exam-itinerary:playwright": "PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-itinerary.spec.ts",
+diff --git a/web-h5/playwright.study-sessions.config.ts b/web-h5/playwright.study-sessions.config.ts
+index de1b402..2cf971f 100644
+--- a/web-h5/playwright.study-sessions.config.ts
++++ b/web-h5/playwright.study-sessions.config.ts
+@@ -3 +2,0 @@ import { defineConfig } from '@playwright/test'
+-const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+@@ -24 +22,0 @@ export default defineConfig({
+-    ...(chromiumExecutablePath ? { launchOptions: { executablePath: chromiumExecutablePath } } : {}),

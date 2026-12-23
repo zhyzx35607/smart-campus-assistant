@@ -1,0 +1,1285 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 90a1442..2079ed8 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -33,0 +34 @@ jobs:
++      - run: python -m pytest -q smart_campus_assistant/notice_digest/test_deadlines.py
+@@ -34,0 +36 @@ jobs:
++      - run: python scripts/smoke_campus_deadline_tasks.py
+diff --git a/README.md b/README.md
+index 0c9c127..d6487e3 100644
+--- a/README.md
++++ b/README.md
+@@ -151 +151 @@ python3 scripts/smoke_assignment_planner.py
+-通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag` 和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
++通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag`、`source`（来源办公室）、`url`（原文链接）和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
+@@ -184,0 +185,27 @@ python3 -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
++### 提取通知截止任务
++
++在正式简报入口加上 `--tasks`，可把筛选后的通知整理成截止任务清单；不传 `--tasks` 时，原有通知简报输出保持不变。仓库提供脱敏、虚构的校园通知示例 `examples/deadline_tasks/notices.json`，包含同一通知的报名、缴费、材料提交三个截止时间，只有日期而没有具体时间的通知、完全没有日期的通知、相对日期提醒，以及其他发布日期的通知。办公室名称均为脱敏示例，链接仅使用 `example.invalid`。
++
++```bash
++python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 --file examples/deadline_tasks/notices.json --format markdown
++```
++
++省略 `--date` 时仍默认筛选今天发布的通知；`--date` 筛选的是通知的 `published_at`，**不是截止日期**。例如示例中的住宿申请于 `2026-12-23` 截止，但发布于 `2026-12-22`，因此不会进入上面指定 `2026-12-23` 的清单。`--keyword` 可重复指定，按 OR（任一命中）匹配标题或正文，例如：
++
++```bash
++python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 \
++  --file examples/deadline_tasks/notices.json --format markdown \
++  --keyword 报名 --keyword 申请
++```
++
++清单保留通知标题、提取到的截止日期或时间、来源 `source`／原文链接 `url`（未提供时可凭输入文件及通知 `id` 回查）、原文片段和字符定位，便于逐项对照通知。没有明确日期的内容会提示自行核对；相对日期（如“明天”）不会被精确换算，没有给出具体时间也不会擅自补成某个时刻。缺少年份的明确月日按通知发布日期的同一年解释，例如示例的“12月30日”为 `2026-12-30`，不会根据运行日期猜测年份，也不会猜测跨年。涉及办理时限时，请始终回看原通知并向来源办公室核实。
++
++截止任务测试与正式命令行入口冒烟检查：
++
++```bash
++python -m pytest -q smart_campus_assistant/notice_digest
++python scripts/smoke_campus_deadline_tasks.py
++```
++
++本功能的完整源码差异、既有测试完整性核对，以及正式 CLI 的命令、退出码和完整输出，见[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)。
++
+diff --git a/examples/deadline_tasks/notices.json b/examples/deadline_tasks/notices.json
+new file mode 100644
+index 0000000..2daf5d5
+--- /dev/null
++++ b/examples/deadline_tasks/notices.json
+@@ -0,0 +1,40 @@
++{
++  "notices": [
++    {
++      "id": "deadline-multiple",
++      "title": "关于寒假实践工作坊报名、缴费及材料提交的通知",
++      "content": "请有意参加寒假实践工作坊的同学按以下时间办理：报名截止时间为2026年12月25日17:00；缴费截止时间为2026年12月26日12:00；材料提交截止日期为2026年12月28日。逾期办理请联系学生事务办公室核对。",
++      "published_at": "2026-12-23",
++      "source": "学生事务办公室",
++      "url": "https://example.invalid/notices/winter-workshop"
++    },
++    {
++      "id": "deadline-date-only",
++      "title": "关于提交课程实践场地申请表的通知",
++      "content": "需要使用课程实践场地的同学，请于12月30日前提交申请表。申请表交至教务服务办公室，具体受理安排以办公室通知为准。",
++      "published_at": "2026-12-23",
++      "source": "教务服务办公室"
++    },
++    {
++      "id": "deadline-no-date",
++      "title": "关于校园志愿服务材料整理的通知",
++      "content": "请参加校园志愿服务的同学整理活动记录及相关材料，提交期限另行通知。请留意学生事务办公室后续公告。",
++      "published_at": "2026-12-23",
++      "source": "学生事务办公室"
++    },
++    {
++      "id": "deadline-relative",
++      "title": "关于补充工作坊报名材料的提醒",
++      "content": "请已报名工作坊的同学于明天前补交材料，具体受理时间请向学生事务办公室核对。",
++      "published_at": "2026-12-23",
++      "source": "学生事务办公室"
++    },
++    {
++      "id": "deadline-other-published-date",
++      "title": "关于提交假期住宿申请材料的通知",
++      "content": "请于2026年12月23日17:00前提交假期住宿申请材料，提交前核对材料清单。",
++      "published_at": "2026-12-22",
++      "source": "住宿服务办公室"
++    }
++  ]
++}
+diff --git a/pytest.ini b/pytest.ini
+new file mode 100644
+index 0000000..a635c5c
+--- /dev/null
++++ b/pytest.ini
+@@ -0,0 +1,2 @@
++[pytest]
++pythonpath = .
+diff --git a/scripts/smoke_campus_deadline_tasks.py b/scripts/smoke_campus_deadline_tasks.py
+new file mode 100644
+index 0000000..28aed93
+--- /dev/null
++++ b/scripts/smoke_campus_deadline_tasks.py
+@@ -0,0 +1,350 @@
++#!/usr/bin/env python3
++"""通过正式 CLI 验证校园通知截止待办及其原文溯源。"""
++
++from __future__ import annotations
++
++import json
++import os
++import re
++import shlex
++import shutil
++import subprocess
++import sys
++import tempfile
++from datetime import date, timedelta
++from pathlib import Path
++
++
++ROOT = Path(__file__).resolve().parents[1]
++EXAMPLE = ROOT / "examples" / "deadline_tasks" / "notices.json"
++
++
++def require(condition: bool, message: str) -> None:
++    if not condition:
++        raise RuntimeError(message)
++
++
++def run_cli(source: Path, *arguments: str) -> str:
++    command = [
++        sys.executable,
++        "-m",
++        "smart_campus_assistant.notice_digest",
++        "--file",
++        str(source),
++        *arguments,
++    ]
++    process = subprocess.run(
++        command,
++        cwd=ROOT,
++        env={**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"},
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=20,
++        check=False,
++    )
++    require(
++        process.returncode == 0,
++        f"正式 CLI 运行失败：{shlex.join(command)}\n"
++        f"退出码：{process.returncode}\n{process.stdout}{process.stderr}",
++    )
++    return process.stdout
++
++
++def require_text(output: str, expected: str, label: str) -> None:
++    require(expected in output, f"{label}缺少预期内容：{expected}\n{output}")
++
++
++def require_absent(output: str, unexpected: str, label: str) -> None:
++    require(unexpected not in output, f"{label}包含不应出现的内容：{unexpected}\n{output}")
++
++
++def write_fixture(path: Path, notices: list[dict[str, str]]) -> None:
++    path.write_text(
++        json.dumps({"notices": notices}, ensure_ascii=False, indent=2) + "\n",
++        encoding="utf-8",
++    )
++
++
++def require_selected(
++    output: str,
++    notices: list[dict[str, str]],
++    selected_ids: set[str],
++    label: str,
++) -> None:
++    for notice in notices:
++        if notice["id"] in selected_ids:
++            require_text(output, notice["id"], label)
++            require_text(output, notice["title"], label)
++        else:
++            require_absent(output, notice["id"], label)
++            require_absent(output, notice["title"], label)
++
++
++def require_deadlines(output: str, label: str) -> None:
++    for expected in (
++        "2026-12-25 17:00",
++        "2026-12-26 12:00",
++        "2026-12-28（未注明具体时间）",
++        "2026-12-30（未注明具体时间）",
++    ):
++        require_text(output, expected, label)
++
++
++def require_provenance(
++    output: str,
++    notices: list[dict[str, str]],
++    selected_ids: set[str],
++    source: Path,
++    label: str,
++    *,
++    markdown: bool = False,
++) -> dict[str, list[dict[str, str]]]:
++    by_id = {notice["id"]: notice for notice in notices}
++    tasks_by_id: dict[str, list[dict[str, str]]] = {}
++    blocks = re.split(r"(?m)^(?:\d+\. 事项标题：|- \[ \] )", output)[1:]
++    require(bool(blocks), f"{label}没有独立待办。\n{output}")
++    for block in blocks:
++        if markdown:
++            block = re.sub(r"\\([\\`*_{}\[\]<>#!|])", r"\1", block)
++        matches = re.findall(
++            r"(?m)^[ \t]*(?:- )?(截止时间|来源|原文片段|定位)：(.*)$", block
++        )
++        fields = dict(matches)
++        require(
++            len(matches) == len(fields) == 4,
++            f"{label}待办未独立包含完整字段。\n{block}",
++        )
++        location = re.fullmatch(
++            r"通知 ID：([^；\n]+)；正文第 (\d+)-(\d+) 个字符（从 1 开始，含首尾）",
++            fields["定位"],
++        )
++        require(location is not None, f"{label}缺少可核验字符定位。\n{block}")
++        notice_id, start_text, end_text = location.groups()
++        require(notice_id in selected_ids, f"{label}定位到未选中的通知：{notice_id}")
++        notice = by_id[notice_id]
++        start, end = int(start_text), int(end_text)
++        require(
++            1 <= start <= end <= len(notice["content"]),
++            f"{label}字符定位超出原文范围：{fields['定位']}",
++        )
++        require(
++            fields["原文片段"] == notice["content"][start - 1 : end],
++            f"{label}原文片段与字符定位不一致。\n{block}",
++        )
++        provenance = "；".join(
++            notice[field] for field in ("source", "url") if notice.get(field)
++        ) or f"{source}（通知 ID：{notice_id}）"
++        require(
++            fields["来源"] == provenance,
++            f"{label}来源不匹配真实通知来源：{provenance}\n{block}",
++        )
++        require_text(block, notice["title"], f"{label}独立待办标题")
++        tasks_by_id.setdefault(notice_id, []).append(fields)
++    require(
++        set(tasks_by_id) == selected_ids,
++        f"{label}并未对每条选中通知提供可核验的原文定位。\n{output}",
++    )
++    return tasks_by_id
++
++
++def require_multiple_deadlines(tasks: list[dict[str, str]], label: str) -> None:
++    expected = {
++        "2026-12-25 17:00": "2026年12月25日17:00",
++        "2026-12-26 12:00": "2026年12月26日12:00",
++        "2026-12-28（未注明具体时间）": "2026年12月28日",
++    }
++    require(
++        len(tasks) == len(expected)
++        and {task["截止时间"] for task in tasks} == expected.keys()
++        and len({task["定位"] for task in tasks}) == len(expected),
++        f"{label}没有为三个截止时间提供独立待办和不同的原文定位。\n{tasks}",
++    )
++    for task in tasks:
++        require_text(task["原文片段"], expected[task["截止时间"]], f"{label}截止时间溯源")
++
++
++def main() -> None:
++    require(EXAMPLE.is_file(), f"缺少脱敏示例：{EXAMPLE}")
++    temporary_root = Path(os.environ.get("TMPDIR", tempfile.gettempdir()))
++    temporary_root.mkdir(parents=True, exist_ok=True)
++    with tempfile.TemporaryDirectory(
++        prefix="campus deadline tasks ", dir=temporary_root
++    ) as temporary:
++        source = Path(temporary) / "notice source with spaces.json"
++        shutil.copyfile(EXAMPLE, source)
++        notices = json.loads(source.read_text(encoding="utf-8"))["notices"]
++        require(
++            source.read_bytes() == EXAMPLE.read_bytes(),
++            "冒烟输入没有完整复制仓库脱敏示例。",
++        )
++        by_id = {notice["id"]: notice for notice in notices}
++        expected_ids = {
++            "deadline-multiple",
++            "deadline-date-only",
++            "deadline-no-date",
++            "deadline-relative",
++            "deadline-other-published-date",
++        }
++        require(expected_ids <= by_id.keys(), "脱敏示例缺少冒烟所需的通知 ID。")
++        selected_ids = expected_ids - {"deadline-other-published-date"}
++        selected_date = by_id["deadline-multiple"]["published_at"]
++
++        terminal_output = run_cli(
++            source, "--date", selected_date, "--tasks", "--format", "terminal"
++        )
++        require_selected(terminal_output, notices, selected_ids, "终端待办")
++        require_deadlines(terminal_output, "终端待办")
++        terminal_tasks = require_provenance(
++            terminal_output, notices, selected_ids, source, "终端待办"
++        )
++        require_multiple_deadlines(terminal_tasks["deadline-multiple"], "终端待办")
++        require(
++            run_cli(source, "--date", selected_date, "--tasks") == terminal_output,
++            "--tasks 默认格式与显式 terminal 输出不一致。",
++        )
++
++        markdown_output = run_cli(
++            source, "--date", selected_date, "--tasks", "--format", "markdown"
++        )
++        require_selected(markdown_output, notices, selected_ids, "Markdown 待办")
++        require_deadlines(markdown_output, "Markdown 待办")
++        markdown_tasks = require_provenance(
++            markdown_output, notices, selected_ids, source, "Markdown 待办", markdown=True
++        )
++        require_multiple_deadlines(markdown_tasks["deadline-multiple"], "Markdown 待办")
++        require(
++            len(re.findall(r"^- \[ \] ", markdown_output, flags=re.MULTILINE)) >= 6,
++            f"Markdown 未为多个截止日期及待确认项分别输出复选框。\n{markdown_output}",
++        )
++
++        keyword_output = run_cli(
++            source,
++            "--date",
++            selected_date,
++            "--keyword",
++            "课程实践场地申请表",
++            "--keyword",
++            "缴费截止时间",
++            "--keyword",
++            "假期住宿",
++            "--tasks",
++        )
++        require_selected(
++            keyword_output,
++            notices,
++            {"deadline-multiple", "deadline-date-only"},
++            "日期与重复关键词 OR 筛选",
++        )
++        require_deadlines(keyword_output, "日期与重复关键词 OR 筛选")
++
++        undated_output = run_cli(
++            source,
++            "--date",
++            selected_date,
++            "--keyword",
++            "校园志愿服务",
++            "--tasks",
++        )
++        require_selected(
++            undated_output, notices, {"deadline-no-date"}, "无明确日期通知"
++        )
++        require(
++            re.search(r"待确认|待核实|人工确认|未注明|未明确|无明确|无截止", undated_output)
++            is not None,
++            f"无明确日期时没有保留核对提示。\n{undated_output}",
++        )
++
++        relative_output = run_cli(
++            source,
++            "--date",
++            selected_date,
++            "--keyword",
++            "补充工作坊报名材料",
++            "--tasks",
++        )
++        require_selected(
++            relative_output, notices, {"deadline-relative"}, "相对日期通知"
++        )
++        require(
++            re.search(r"待确认|待核实|人工确认|未注明|未明确|无明确|无截止", relative_output)
++            is not None,
++            f"相对日期未提示人工核对。\n{relative_output}",
++        )
++        require_absent(relative_output, "2026-12-24", "相对日期不应精确换算")
++
++        for output_format in ("terminal", "markdown"):
++            for arguments in (
++                ("--date", selected_date, "--keyword", "不存在的截止待办关键词"),
++                ("--date", "2098-01-02"),
++            ):
++                empty_output = run_cli(
++                    source, "--tasks", "--format", output_format, *arguments
++                )
++                require_text(empty_output, arguments[1], "空结果日期")
++                require(
++                    re.search(r"没有|无符合", empty_output) is not None,
++                    f"空结果未输出中文说明。\n{empty_output}",
++                )
++                require_selected(empty_output, notices, set(), "空结果")
++                require_absent(empty_output, "- [ ] ", "空结果")
++
++        old_output = run_cli(source, "--date", selected_date)
++        require_selected(old_output, notices, selected_ids, "默认旧通知简报")
++        require_text(old_output, f"校园通知（{selected_date}）", "默认旧通知简报")
++        for notice in notices:
++            if notice["id"] in selected_ids:
++                require_text(old_output, notice["content"], "默认旧通知完整原文")
++        require_absent(old_output, "- [ ] ", "默认旧通知简报")
++        require_absent(old_output, "原文定位", "默认旧通知简报")
++
++        today = date.today()
++        today_source = Path(temporary) / "today notice source.json"
++        today_notice = {
++            **by_id["deadline-date-only"],
++            "id": "deadline-dynamic-today",
++            "title": "动态当天报名材料提交提醒",
++            "published_at": today.isoformat(),
++            "content": "请于2099年12月31日17:00前提交动态当天报名材料。",
++        }
++        today_notice.pop("source", None)
++        today_notice.pop("url", None)
++        yesterday_notice = {
++            **today_notice,
++            "id": "deadline-dynamic-yesterday",
++            "title": "动态昨日应排除通知",
++            "published_at": (today - timedelta(days=1)).isoformat(),
++        }
++        tomorrow_notice = {
++            **today_notice,
++            "id": "deadline-dynamic-tomorrow",
++            "title": "动态明日应排除通知",
++            "published_at": (today + timedelta(days=1)).isoformat(),
++        }
++        dynamic_notices = [yesterday_notice, today_notice, tomorrow_notice]
++        write_fixture(today_source, dynamic_notices)
++        today_output = run_cli(today_source, "--tasks")
++        require_selected(
++            today_output,
++            dynamic_notices,
++            {"deadline-dynamic-today"},
++            "省略 --date 的真实当天筛选",
++        )
++        require_text(today_output, today.isoformat(), "省略 --date 的真实当天筛选")
++        require_text(today_output, "2099-12-31 17:00", "省略 --date 的真实当天截止待办")
++        require_provenance(
++            today_output,
++            dynamic_notices,
++            {"deadline-dynamic-today"},
++            today_source,
++            "带空格路径的输入文件来源回退",
++        )
++
++    print(
++        "校园截止待办 CLI 冒烟通过：真实终端/Markdown、多截止时间、原文溯源、"
++        "无日期/相对日期提示、日期+关键词 OR、空结果、默认当天及旧简报兼容。"
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/smart_campus_assistant/notice_digest/__init__.py b/smart_campus_assistant/notice_digest/__init__.py
+index 8dcc7da..42aaca7 100644
+--- a/smart_campus_assistant/notice_digest/__init__.py
++++ b/smart_campus_assistant/notice_digest/__init__.py
+@@ -3,0 +4 @@ from .digest import Notice, filter_notices, format_notices, load_notices, notice
++from .deadlines import extract_deadline_tasks, format_deadline_tasks
+@@ -5 +6,9 @@ from .digest import Notice, filter_notices, format_notices, load_notices, notice
+-__all__ = ["Notice", "filter_notices", "format_notices", "load_notices", "notice_to_dict"]
++__all__ = [
++    "Notice",
++    "extract_deadline_tasks",
++    "filter_notices",
++    "format_deadline_tasks",
++    "format_notices",
++    "load_notices",
++    "notice_to_dict",
++]
+diff --git a/smart_campus_assistant/notice_digest/__main__.py b/smart_campus_assistant/notice_digest/__main__.py
+index 35bf77b..ff1248e 100644
+--- a/smart_campus_assistant/notice_digest/__main__.py
++++ b/smart_campus_assistant/notice_digest/__main__.py
+@@ -10 +10,2 @@ from pathlib import Path
+-from .digest import filter_notices, format_notices, load_notices
++from .deadlines import extract_deadline_tasks, format_deadline_tasks
++from .digest import DEFAULT_NOTICE_PATH, filter_notices, format_notices, load_notices
+@@ -26,0 +28,11 @@ def main() -> None:
++    parser.add_argument(
++        "--tasks",
++        action="store_true",
++        help="从筛选后的校园通知中提取截止待办",
++    )
++    parser.add_argument(
++        "--format",
++        choices=("terminal", "markdown"),
++        default="terminal",
++        help="截止待办输出格式：terminal（终端，默认）或 markdown（Markdown）",
++    )
+@@ -48 +60,17 @@ def main() -> None:
+-    print(format_notices(selected, target_date))
++    if args.tasks:
++        source = args.file if args.file is not None else DEFAULT_NOTICE_PATH
++        try:
++            source_label = str(source.relative_to(Path.cwd()))
++        except ValueError:
++            source_label = str(source)
++        tasks = extract_deadline_tasks(selected)
++        print(
++            format_deadline_tasks(
++                tasks,
++                target_date,
++                source=source_label,
++                markdown=args.format == "markdown",
++            )
++        )
++    else:
++        print(format_notices(selected, target_date))
+diff --git a/smart_campus_assistant/notice_digest/deadlines.py b/smart_campus_assistant/notice_digest/deadlines.py
+new file mode 100644
+index 0000000..b32bf2b
+--- /dev/null
++++ b/smart_campus_assistant/notice_digest/deadlines.py
+@@ -0,0 +1,290 @@
++"""Extract explicit campus-notice deadlines without guessing relative dates."""
++
++from __future__ import annotations
++
++import re
++from collections.abc import Iterable
++from dataclasses import dataclass
++from datetime import date
++
++from .digest import Notice
++
++
++@dataclass(frozen=True)
++class DeadlineTask:
++    notice: Notice
++    title: str
++    deadline: str | None
++    excerpt: str
++    start: int
++    end: int
++
++
++@dataclass(frozen=True)
++class _DateMention:
++    start: int
++    end: int
++    value: str
++
++
++_DATE = re.compile(
++    r"(?<!\d)(?:(?:(?P<year>\d{4})\s*年\s*)?"
++    r"(?P<month>\d{1,2})\s*月\s*(?P<day>\d{1,2})\s*[日号]"
++    r"|(?P<iso_year>\d{4})-(?P<iso_month>\d{1,2})-(?P<iso_day>\d{1,2})(?!\d))"
++)
++_WEEKDAY = re.compile(r"\s*[（(](?:星期|周)[一二三四五六日天][）)]")
++_CLOCK = re.compile(
++    r"\s*T?\s*(?P<period>凌晨|早上|上午|中午|下午|傍晚|晚上)?\s*"
++    r"(?P<hour>\d{1,2})(?:\s*[:：]\s*(?P<minute>\d{1,2})"
++    r"|\s*[点时](?:\s*(?P<ch_minute>\d{1,2})\s*分?)?(?P<half>半)?)"
++    r"(?!\d)"
++)
++_TIME_RANGE = re.compile(r"\s*(?:至|到|[-~～—–])\s*")
++_CLAUSE = re.compile(r"[^，,。！？!?；;\n\r]+")
++_ACTION = re.compile(
++    r"报名|缴费|交费|提交|上交|报送|递交|交齐|交纳|缴纳|申请|申报|填报|填写|登记|"
++    r"确认|反馈|上传|补交|交回|选课|退课|领取|办理|注册|预约|投递|投票|退费|"
++    r"打印|下载|复核|复查|补报|回复|答复"
++)
++_DEADLINE = re.compile(r"截止|截至|最迟|到期|最后期限|限期|期限|届满")
++_EVENT = re.compile(
++    r"(?:活动|讲座|会议|比赛|考试|培训|面试|宣讲|答辩)(?:时间|日期|安排)?|"
++    r"开始|启动|开放|举行|举办|开展|召开|开课|开幕|开考|发布|公布|印发"
++)
++_START_AFTER = re.compile(
++    r"^\s*(?:起(?!止)|开始|启动|开放|举行|举办|开展|召开|开课|开幕|开考|"
++    r"发布|公布|印发|参加|(?:报名|缴费|申请)(?:开始|启动|开放))"
++)
++_START_BEFORE = re.compile(
++    r"(?:开始|启动|开放|发布|公布|印发)(?:时间|日期)?\s*[:：为是]?\s*$|[自从]\s*$"
++)
++_BOUND_AFTER = re.compile(r"^\s*(?:之前|以前|前|截止|截至|到期|为止|止|结束|关闭|后不再)")
++_RANGE = re.compile(r"[\s，,]*(?:起|开始)?[\s，,]*(?:至|到|[-~～—–])[\s，,]*")
++_JOIN = re.compile(r"(?:并|同时|另|且)(?:请|须|应)?(?:于|在)|(?:请|须|应)(?:于|在)")
++_ACTION_AFTER = re.compile(
++    r"^\s*(?:(?:请|须|应|需|完成|及时|尽快|务必|统一|集中|现场|在线|网上|进行)\s*){0,3}"
++    rf"(?:{_ACTION.pattern})"
++)
++
++
++def _clock_value(match: re.Match[str]) -> str | None:
++    hour = int(match.group("hour"))
++    minute = int(match.group("minute") or match.group("ch_minute") or 0)
++    if match.group("half"):
++        minute = 30
++    period = match.group("period")
++    if period and not 1 <= hour <= 12:
++        return None
++    if period in {"下午", "傍晚", "晚上"} and hour < 12:
++        hour += 12
++    elif period == "凌晨" and hour == 12:
++        hour = 0
++    elif period == "中午" and hour < 11:
++        hour += 12
++    if not 0 <= hour <= 23 or not 0 <= minute <= 59:
++        return None
++    return f"{hour:02d}:{minute:02d}"
++
++
++def _date_mentions(content: str, year: int) -> list[_DateMention]:
++    mentions: list[_DateMention] = []
++    for match in _DATE.finditer(content):
++        try:
++            parsed = date(
++                int(match.group("iso_year") or match.group("year") or year),
++                int(match.group("iso_month") or match.group("month")),
++                int(match.group("iso_day") or match.group("day")),
++            )
++        except ValueError:
++            continue
++        end = match.end()
++        weekday = _WEEKDAY.match(content, end)
++        if weekday:
++            end = weekday.end()
++        clock = _CLOCK.match(content, end)
++        clock_value = _clock_value(clock) if clock else None
++        if clock and not clock_value:
++            continue
++        if clock and clock_value:
++            end = clock.end()
++            connector = _TIME_RANGE.match(content, end)
++            last_clock = _CLOCK.match(content, connector.end()) if connector else None
++            last_value = _clock_value(last_clock) if last_clock else None
++            if last_clock and not last_value:
++                continue
++            if last_clock and last_value:
++                end = last_clock.end()
++                clock_value = last_value
++        value = parsed.isoformat()
++        if clock_value:
++            value += f" {clock_value}"
++        mentions.append(_DateMention(match.start(), end, value))
++    return mentions
++
++
++def _trim_span(content: str, start: int, end: int) -> tuple[int, int]:
++    while start < end and content[start].isspace():
++        start += 1
++    while start < end and content[end - 1].isspace():
++        end -= 1
++    return start, end
++
++
++def _split_between(content: str, left: _DateMention, right: _DateMention, start: int) -> int:
++    between = content[left.end : right.start]
++    joined = list(_JOIN.finditer(between))
++    if joined:
++        return left.end + joined[-1].start()
++    actions = list(_ACTION.finditer(between))
++    if actions:
++        last_action = actions[-1]
++        if _DEADLINE.search(between[last_action.end() :]):
++            return left.end + last_action.start()
++        if _ACTION.search(content[start : left.start]) and not re.match(r"\s*(?:之前|以前|前)", between):
++            return left.end + last_action.start()
++        return left.end + last_action.end()
++    deadline = _DEADLINE.search(between)
++    if deadline and not _BOUND_AFTER.match(between):
++        return left.end + deadline.start()
++    return right.start
++
++
++def _is_deadline(content: str, mention: _DateMention, start: int, end: int) -> bool:
++    before = content[start : mention.start]
++    after = content[mention.end : end].lstrip(" \t\r\n，,:：")
++    if _START_AFTER.match(after) or _START_BEFORE.search(before):
++        return False
++    if re.match(r"(?:已|共|累计|统计)", after) and re.search(r"截至", before):
++        return False
++    if _TIME_RANGE.match(after) and re.match(r"\d{1,2}\s*[日号]", after.lstrip("至到-~～—– ")):
++        return False
++    actions = list(_ACTION.finditer(before))
++    deadlines = list(_DEADLINE.finditer(before))
++    events = list(_EVENT.finditer(before))
++    action_position = actions[-1].start() if actions else -1
++    deadline_position = deadlines[-1].start() if deadlines else -1
++    event_position = events[-1].start() if events else -1
++    bound = bool(_BOUND_AFTER.match(after))
++    has_action = bool(actions or _ACTION.search(after))
++    following_action = bool(_ACTION_AFTER.match(after))
++    if event_position > max(action_position, deadline_position) and not (
++        (bound and has_action) or following_action
++    ):
++        return False
++    if deadlines or (bound and has_action):
++        return True
++    if _DEADLINE.match(after.lstrip()):
++        return True
++    return bool(actions and event_position < action_position) or following_action
++
++
++def _task_title(notice: Notice, excerpt: str) -> str:
++    label = " ".join(excerpt.split())
++    if len(label) > 48:
++        label = label[:48] + "…"
++    return f"{notice.title}｜{label}" if label and label != notice.title else notice.title
++
++
++def extract_deadline_tasks(notices: Iterable[Notice]) -> list[DeadlineTask]:
++    """Use explicit body dates; missing years use the publication year as written."""
++    tasks: list[DeadlineTask] = []
++    for notice in notices:
++        content = notice.content
++        mentions = _date_mentions(content, notice.published_at.year)
++        clauses = list(_CLAUSE.finditer(content))
++        notice_tasks: list[DeadlineTask] = []
++        for clause_index, clause in enumerate(clauses):
++            local = [mention for mention in mentions if clause.start() <= mention.start < clause.end()]
++            if not local:
++                continue
++            start, end = clause.span()
++            if clause_index and not _ACTION.search(clause.group()):
++                previous = clauses[clause_index - 1]
++                separator = content[previous.end() : start]
++                if not re.search(r"[。！？!?；;\n\r]", separator) and (
++                    _ACTION.search(previous.group()) or _DEADLINE.search(previous.group())
++                ):
++                    start = previous.start()
++            if clause_index + 1 < len(clauses) and not _ACTION.search(clause.group()):
++                following = clauses[clause_index + 1]
++                separator = content[end : following.start()]
++                if (
++                    not re.search(r"[。！？!?；;\n\r]", separator)
++                    and not _DATE.search(following.group())
++                    and _ACTION.search(following.group())
++                ):
++                    end = following.end()
++            boundaries = [start]
++            for left, right in zip(local, local[1:]):
++                boundaries.append(
++                    boundaries[-1]
++                    if _RANGE.fullmatch(content[left.end : right.start])
++                    else _split_between(content, left, right, boundaries[-1])
++                )
++            for mention_index, mention in enumerate(local):
++                if mention_index + 1 < len(local) and _RANGE.fullmatch(
++                    content[mention.end : local[mention_index + 1].start]
++                ):
++                    continue
++                task_start = boundaries[mention_index]
++                task_end = boundaries[mention_index + 1] if mention_index + 1 < len(local) else end
++                if not _is_deadline(content, mention, task_start, task_end):
++                    continue
++                task_start, task_end = _trim_span(content, task_start, task_end)
++                excerpt = content[task_start:task_end]
++                notice_tasks.append(
++                    DeadlineTask(notice, _task_title(notice, excerpt), mention.value, excerpt, task_start, task_end)
++                )
++        if not notice_tasks:
++            relevant = next(
++                (clause for clause in clauses if _ACTION.search(clause.group()) or _DEADLINE.search(clause.group())),
++                clauses[0] if clauses else None,
++            )
++            start, end = _trim_span(content, *(relevant.span() if relevant else (0, len(content))))
++            notice_tasks.append(DeadlineTask(notice, notice.title, None, content[start:end], start, end))
++        tasks.extend(notice_tasks)
++    return tasks
++
++
++def _markdown_text(value: str) -> str:
++    return re.sub(r"([\\`*_{}\[\]<>#!|])", r"\\\1", value).replace("\n", "\n    ")
++
++
++def format_deadline_tasks(
++    tasks: Iterable[DeadlineTask], target_date: date, *, source: str, markdown: bool = False
++) -> str:
++    """Render traceable tasks in Simplified Chinese, optionally as a checklist."""
++    selected = list(tasks)
++    if not selected:
++        return f"{target_date.isoformat()} 没有符合条件的校园通知。"
++    sections = [
++        f"{'# ' if markdown else ''}校园通知截止事项（{target_date.isoformat()}）",
++        "未注明年份的日期按通知发布年份识别，不推测跨年。",
++        "",
++    ]
++    for index, task in enumerate(selected, start=1):
++        provenance = "；".join(part for part in (task.notice.source, task.notice.url) if part)
++        if not provenance:
++            provenance = f"{source}（通知 ID：{task.notice.id}）"
++        deadline = task.deadline or "待确认（未识别到明确截止日期，请查看原文）"
++        if task.deadline and len(task.deadline) == 10:
++            deadline += "（未注明具体时间）"
++        location = f"通知 ID：{task.notice.id}；"
++        if task.end > task.start:
++            location += f"正文第 {task.start + 1}-{task.end} 个字符（从 1 开始，含首尾）"
++        else:
++            location += "正文为空，无字符范围"
++        values = [
++            ("截止时间", deadline),
++            ("来源", provenance),
++            ("原文片段", task.excerpt or "（正文为空）"),
++            ("定位", location),
++        ]
++        if markdown:
++            sections.append(f"- [ ] {_markdown_text(task.title)}")
++            sections.extend(f"  - {label}：{_markdown_text(value)}" for label, value in values)
++        else:
++            sections.append(f"{index}. 事项标题：{task.title}")
++            sections.extend(f"   {label}：{value}" for label, value in values)
++        sections.append("")
++    return "\n".join(sections).rstrip()
+diff --git a/smart_campus_assistant/notice_digest/digest.py b/smart_campus_assistant/notice_digest/digest.py
+index 56f20d3..7399d28 100644
+--- a/smart_campus_assistant/notice_digest/digest.py
++++ b/smart_campus_assistant/notice_digest/digest.py
+@@ -21,0 +22,2 @@ class Notice:
++    source: str = ""
++    url: str = ""
+@@ -51,0 +54,2 @@ def load_notices(path: str | Path | None = None) -> list[Notice]:
++        notice_source = item.get("source", "")
++        url = item.get("url", "")
+@@ -59,0 +64,4 @@ def load_notices(path: str | Path | None = None) -> list[Notice]:
++        if not isinstance(notice_source, str):
++            raise ValueError(f"{label}的 source 必须是字符串")
++        if not isinstance(url, str):
++            raise ValueError(f"{label}的 url 必须是字符串")
+@@ -61 +69,11 @@ def load_notices(path: str | Path | None = None) -> list[Notice]:
+-        notices.append(Notice(identifier, title, content, published_at, tag.strip()))
++        notices.append(
++            Notice(
++                identifier,
++                title,
++                content,
++                published_at,
++                tag=tag.strip(),
++                source=notice_source.strip(),
++                url=url.strip(),
++            )
++        )
+@@ -74,0 +93,4 @@ def notice_to_dict(notice: Notice) -> dict[str, str]:
++    if notice.source:
++        item["source"] = notice.source
++    if notice.url:
++        item["url"] = notice.url
+diff --git a/smart_campus_assistant/notice_digest/test_deadlines.py b/smart_campus_assistant/notice_digest/test_deadlines.py
+new file mode 100644
+index 0000000..d8087c0
+--- /dev/null
++++ b/smart_campus_assistant/notice_digest/test_deadlines.py
+@@ -0,0 +1,441 @@
++import json
++import os
++import re
++import subprocess
++import sys
++from datetime import date
++from pathlib import Path
++
++import pytest
++
++from smart_campus_assistant.notice_digest import (
++    Notice,
++    filter_notices,
++    format_notices,
++    load_notices,
++    notice_to_dict,
++)
++from smart_campus_assistant.notice_digest.deadlines import (
++    extract_deadline_tasks,
++    format_deadline_tasks,
++)
++
++
++TARGET_DATE = date(2026, 12, 23)
++PROJECT_ROOT = Path(__file__).resolve().parents[2]
++
++
++def _assert_original_excerpt(task):
++    assert isinstance(task.start, int)
++    assert isinstance(task.end, int)
++    assert 0 <= task.start < task.end <= len(task.notice.content)
++    assert task.excerpt == task.notice.content[task.start : task.end]
++    assert task.title.strip()
++
++
++def _write_notices(path, notices):
++    path.write_text(
++        json.dumps({"notices": notices}, ensure_ascii=False),
++        encoding="utf-8",
++    )
++    return path
++
++
++def _run_cli(*arguments):
++    environment = os.environ.copy()
++    environment["PYTHONDONTWRITEBYTECODE"] = "1"
++    result = subprocess.run(
++        [
++            sys.executable,
++            "-m",
++            "smart_campus_assistant.notice_digest",
++            *map(str, arguments),
++        ],
++        cwd=PROJECT_ROOT,
++        env=environment,
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=15,
++        check=False,
++    )
++    assert result.returncode == 0, result.stderr
++    return result.stdout
++
++
++@pytest.mark.parametrize(
++    ("content", "expected"),
++    [
++        ("申请截止时间为2027年1月3日17时30分。", "2027-01-03 17:30"),
++        ("请于2027年1月3日17:30前提交申请。", "2027-01-03 17:30"),
++        ("申请截止时间为2027-01-03 17:30。", "2027-01-03 17:30"),
++        ("申请截止时间为2027-01-03T17:30。", "2027-01-03 17:30"),
++        ("申请截止日期为2027年1月3日。", "2027-01-03"),
++        ("申请截止日期为2027-01-03。", "2027-01-03"),
++    ],
++)
++def test_extract_deadline_normalizes_dates_and_optional_time(content, expected):
++    notice = Notice("deadline", "材料申请", content, TARGET_DATE)
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    assert tasks[0].notice == notice
++    assert tasks[0].deadline == expected
++    _assert_original_excerpt(tasks[0])
++
++
++def test_multiple_independent_deadlines_keep_separate_original_evidence():
++    notice = Notice(
++        "multiple",
++        "学期手续安排",
++        "请先核对材料。\n"
++        "奖学金申请须于2026年12月25日17:30前提交。\n"
++        "宿舍申请截止时间为2026-12-26 18:05。\n"
++        "学费缴纳截止日期为2026年12月27日。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert [task.deadline for task in tasks] == [
++        "2026-12-25 17:30",
++        "2026-12-26 18:05",
++        "2026-12-27",
++    ]
++    assert len({(task.start, task.end) for task in tasks}) == 3
++    for task, marker in zip(
++        tasks,
++        ("2026年12月25日17:30", "2026-12-26 18:05", "2026年12月27日"),
++    ):
++        assert task.notice == notice
++        assert marker in task.excerpt
++        _assert_original_excerpt(task)
++
++
++def test_excerpt_offsets_count_original_characters_without_stripping_body():
++    notice = Notice(
++        "unicode-evidence",
++        "提交申请",
++        "【说明】先阅读通知😊。\n　请于2027年1月3日17时30分前提交材料。  \n请勿重复提交。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    task = tasks[0]
++    assert task.deadline == "2027-01-03 17:30"
++    assert task.start > 0
++    assert "2027年1月3日17时30分" in task.excerpt
++    _assert_original_excerpt(task)
++    assert task.start == notice.content.index(task.excerpt)
++
++
++def test_notice_without_a_deadline_is_retained_with_a_confirmation_hint():
++    notice = Notice("undated", "材料准备提醒", "请提前准备申请材料并留意后续通知。", TARGET_DATE)
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    assert tasks[0].notice == notice
++    assert tasks[0].deadline is None
++    _assert_original_excerpt(tasks[0])
++    rendered = format_deadline_tasks(tasks, TARGET_DATE, source="notices.json")
++    assert notice.title in rendered
++    assert any(
++        hint in rendered
++        for hint in ("待确认", "待核实", "人工确认", "未注明", "未明确", "无明确", "无截止")
++    )
++
++
++def test_activity_dates_do_not_become_deadlines():
++    notice = Notice(
++        "activity",
++        "校园开放日",
++        "活动于2026年12月24日举行，展览时间为2026年12月25日至2026年12月29日。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    assert tasks[0].deadline is None
++    _assert_original_excerpt(tasks[0])
++
++
++def test_activity_date_before_explicit_deadline_is_not_selected():
++    notice = Notice(
++        "activity-and-registration",
++        "讲座报名",
++        "活动于2026年12月28日举行，报名截止时间为2026年12月25日18:00。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert [task.deadline for task in tasks] == ["2026-12-25 18:00"]
++    _assert_original_excerpt(tasks[0])
++
++
++def test_registration_range_uses_only_the_end_date():
++    notice = Notice(
++        "registration-window",
++        "课程报名",
++        "报名时间为2026年12月24日至2026年12月29日。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert [task.deadline for task in tasks] == ["2026-12-29"]
++    _assert_original_excerpt(tasks[0])
++
++
++def test_missing_year_does_not_guess_a_deadline_across_the_new_year():
++    notice = Notice(
++        "year-ambiguous",
++        "新学期申请",
++        "请于1月5日17:00前提交材料，具体年份请以补充通知为准。",
++        TARGET_DATE,
++    )
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    assert tasks[0].deadline in (None, "2026-01-05 17:00")
++    _assert_original_excerpt(tasks[0])
++
++
++@pytest.mark.parametrize(
++    "content",
++    [
++        "请于2026年2月30日17:00前提交材料。",
++        "报名截止日期为2026-13-25。",
++        "申请截止时间为2026-12-25 25:10。",
++    ],
++)
++def test_invalid_deadline_does_not_crash_or_invent_a_valid_date(content):
++    notice = Notice("invalid", "待核实的申请时间", content, TARGET_DATE)
++
++    tasks = extract_deadline_tasks([notice])
++
++    assert len(tasks) == 1
++    assert tasks[0].deadline is None
++    _assert_original_excerpt(tasks[0])
++    rendered = format_deadline_tasks(tasks, TARGET_DATE, source="invalid.json")
++    assert notice.title in rendered
++    assert any(
++        hint in rendered
++        for hint in ("待确认", "待核实", "人工确认", "无效", "未明确", "无明确", "无截止")
++    )
++
++
++def test_task_filtering_preserves_publication_date_and_or_keywords():
++    notices = [
++        Notice("title-match", "课程作业", "请于2026-12-26前提交。", TARGET_DATE),
++        Notice("body-match", "学生事务", "奖学金申请截止2026-12-27。", TARGET_DATE),
++        Notice("unmatched", "图书馆开放", "请于2026-12-28前归还图书。", TARGET_DATE),
++        Notice("old-match", "课程作业", "奖学金申请截止2026-12-26。", date(2026, 12, 22)),
++        Notice("new-match", "课程作业", "请于2026-12-26前提交。", date(2026, 12, 24)),
++    ]
++
++    selected = filter_notices(notices, [" 课程 ", "奖学金", " "], TARGET_DATE)
++    tasks = extract_deadline_tasks(selected)
++
++    assert [notice.id for notice in selected] == ["title-match", "body-match"]
++    assert [task.notice.id for task in tasks] == ["title-match", "body-match"]
++    assert [task.deadline for task in tasks] == ["2026-12-26", "2026-12-27"]
++
++
++@pytest.mark.parametrize("markdown", [False, True])
++def test_empty_filter_result_has_an_explicit_message(markdown):
++    notice = Notice("other", "课程作业", "请于2026-12-26前提交。", date(2026, 12, 22))
++    selected = filter_notices([notice], ["课程"], TARGET_DATE)
++
++    tasks = extract_deadline_tasks(selected)
++    rendered = format_deadline_tasks(tasks, TARGET_DATE, source="empty.json", markdown=markdown)
++
++    assert tasks == []
++    assert TARGET_DATE.isoformat() in rendered
++    assert "没有" in rendered or "无符合" in rendered
++    assert notice.id not in rendered
++
++
++@pytest.fixture
++def cli_notice_source(tmp_path):
++    return _write_notices(
++        tmp_path / "campus-notices.json",
++        [
++            {
++                "id": "cli-coursework",
++                "title": "课程材料申请",
++                "content": "申请截止时间为2026年12月25日17:30。",
++                "published_at": TARGET_DATE.isoformat(),
++                "source": "教务处",
++                "url": "https://example.edu.cn/notices/coursework",
++            },
++            {
++                "id": "cli-scholarship",
++                "title": "学生事务通知",
++                "content": "奖学金申请截止日期为2026-12-26。",
++                "published_at": TARGET_DATE.isoformat(),
++            },
++            {
++                "id": "cli-unmatched",
++                "title": "图书馆开放",
++                "content": "借阅申请截止日期为2026-12-27。",
++                "published_at": TARGET_DATE.isoformat(),
++            },
++            {
++                "id": "cli-other-date",
++                "title": "其他日期课程通知",
++                "content": "申请截止日期为2026-12-28。",
++                "published_at": "2026-12-22",
++            },
++        ],
++    )
++
++
++def test_load_notices_retains_optional_source_and_url(cli_notice_source):
++    notices = load_notices(cli_notice_source)
++
++    assert notices[0].source == "教务处"
++    assert notices[0].url == "https://example.edu.cn/notices/coursework"
++    assert not notices[1].source
++    assert not notices[1].url
++
++
++def test_legacy_notice_schema_and_serialization_stay_unchanged(tmp_path):
++    legacy = {
++        "id": "legacy",
++        "title": "旧通知",
++        "content": "请查阅原通知。",
++        "published_at": TARGET_DATE.isoformat(),
++        "tag": "教务",
++    }
++    source = _write_notices(tmp_path / "legacy.json", [legacy])
++
++    notices = load_notices(source)
++
++    assert notices == [Notice("legacy", "旧通知", "请查阅原通知。", TARGET_DATE, "教务")]
++    assert notices[0].source == ""
++    assert notices[0].url == ""
++    assert notice_to_dict(notices[0]) == legacy
++
++
++def test_blank_optional_sources_do_not_invent_a_publisher_or_url(tmp_path):
++    source = _write_notices(
++        tmp_path / "blank-source.json",
++        [
++            {
++                "id": "blank-source",
++                "title": "普通活动通知",
++                "content": "校园开放日于2026年12月25日举行。",
++                "published_at": TARGET_DATE.isoformat(),
++                "source": "  \t",
++                "url": "\n  ",
++            }
++        ],
++    )
++
++    notice = load_notices(source)[0]
++    tasks = extract_deadline_tasks([notice])
++    rendered = format_deadline_tasks(tasks, TARGET_DATE, source=str(source))
++
++    assert notice.source == ""
++    assert notice.url == ""
++    assert "source" not in notice_to_dict(notice)
++    assert "url" not in notice_to_dict(notice)
++    assert len(tasks) == 1
++    assert tasks[0].deadline is None
++    assert source.name in rendered
++    assert "None" not in rendered
++    assert "http://" not in rendered
++    assert "https://" not in rendered
++
++
++@pytest.mark.parametrize("field", ["source", "url"])
++@pytest.mark.parametrize("value", [None, 42, False, [], {}])
++def test_optional_source_fields_reject_non_strings(tmp_path, field, value):
++    item = {
++        "id": "invalid-source",
++        "title": "来源格式错误",
++        "content": "请查阅通知。",
++        "published_at": TARGET_DATE.isoformat(),
++        field: value,
++    }
++    source = _write_notices(tmp_path / "invalid-source.json", [item])
++
++    with pytest.raises(ValueError, match=field):
++        load_notices(source)
++
++
++@pytest.mark.parametrize("output_format", ["terminal", "markdown"])
++def test_real_cli_tasks_filter_keywords_and_locate_original_source(cli_notice_source, output_format):
++    output = _run_cli(
++        "--tasks",
++        "--format",
++        output_format,
++        "--file",
++        cli_notice_source,
++        "--date",
++        TARGET_DATE.isoformat(),
++        "--keyword",
++        "课程",
++        "--keyword",
++        "奖学金",
++    )
++
++    assert "2026-12-25 17:30" in output
++    assert "2026-12-26" in output
++    assert "cli-coursework" in output
++    assert "cli-scholarship" in output
++    assert "cli-unmatched" not in output
++    assert "cli-other-date" not in output
++    assert "图书馆开放" not in output
++    assert "其他日期课程通知" not in output
++    assert cli_notice_source.name in output
++    assert "教务处" in output
++    assert "https://example.edu.cn/notices/coursework" in output
++    assert "申请截止时间为2026年12月25日17:30" in output
++    if output_format == "markdown":
++        assert re.search(r"(?m)^(?:#{1,6}\s|\|.*\|$|- \[[ x]\]\s)", output)
++
++
++def test_real_cli_tasks_default_to_terminal_format(cli_notice_source):
++    arguments = ["--tasks", "--file", cli_notice_source, "--date", TARGET_DATE.isoformat()]
++
++    assert _run_cli(*arguments) == _run_cli(*arguments, "--format", "terminal")
++
++
++def test_real_cli_without_tasks_preserves_existing_digest(cli_notice_source):
++    output = _run_cli(
++        "--file",
++        cli_notice_source,
++        "--date",
++        TARGET_DATE.isoformat(),
++        "--keyword",
++        "课程",
++        "--keyword",
++        "奖学金",
++    )
++    selected = filter_notices(load_notices(cli_notice_source), ["课程", "奖学金"], TARGET_DATE)
++
++    assert output == format_notices(selected, TARGET_DATE) + "\n"
++
++
++def test_real_cli_empty_task_filter_explains_the_result(cli_notice_source):
++    output = _run_cli(
++        "--tasks",
++        "--file",
++        cli_notice_source,
++        "--date",
++        TARGET_DATE.isoformat(),
++        "--keyword",
++        "不可能命中的关键词",
++    )
++
++    assert TARGET_DATE.isoformat() in output
++    assert "没有" in output or "无符合" in output
++    assert "cli-coursework" not in output
