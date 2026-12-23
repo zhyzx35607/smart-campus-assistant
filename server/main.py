@@ -13,7 +13,13 @@ from pydantic import ValidationError
 from smart_campus_assistant import study_sessions
 from smart_campus_assistant.exam_countdown import upcoming_exams
 from smart_campus_assistant.exam_schedule import filter_by_date
-from smart_campus_assistant.notice_digest import filter_notices, load_notices, notice_to_dict
+from smart_campus_assistant.notice_digest import (
+    application_guide_to_dict,
+    extract_application_guide,
+    filter_notices,
+    load_notices,
+    notice_to_dict,
+)
 
 from . import (
     assignment_focus,
@@ -119,6 +125,13 @@ def create_app(db_path=None, provider=None, clock=None):
             "date": target_date.isoformat(),
             "items": [notice_to_dict(notice) for notice in selected],
         }
+
+    @application.get("/api/notices/{notice_id}/guide")
+    def notice_application_guide(notice_id: str):
+        notice = next((notice for notice in load_notices() if notice.id == notice_id), None)
+        if notice is None:
+            raise HTTPException(404, detail="未找到该校园通知。")
+        return application_guide_to_dict(extract_application_guide(notice))
 
     @application.get("/api/campus-events")
     def campus_event_list(
