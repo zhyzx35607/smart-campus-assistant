@@ -1,0 +1,9 @@
+{
+  "PATH": "/data/factory-tmp/auto-20261223-campus-application-guide/venv/bin:/usr/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/codex-path:/root/.codex/tmp/arg0-linux/codex-arg0mVJc6V:/root/.cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin",
+  "VIRTUAL_ENV": "/data/factory-tmp/auto-20261223-campus-application-guide/venv",
+  "CAMPUS_PYTHON_EXECUTABLE": "/data/factory-tmp/auto-20261223-campus-application-guide/venv/bin/python",
+  "CI": "true",
+  "NO_COLOR": "1",
+  "CAMPUS_API_PORT": "53785",
+  "CAMPUS_WEB_PORT": "44791"
+}

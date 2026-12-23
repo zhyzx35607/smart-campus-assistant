@@ -1,0 +1,361 @@
+{
+  "baseline": "291575c",
+  "checked_existing_test_files": 58,
+  "changed_existing_test_files": 0,
+  "test_configuration_unchanged": true,
+  "explicit_digest_deadlines_diff": {
+    "command": "git diff --exit-code 291575c HEAD -- smart_campus_assistant/notice_digest/test_digest.py smart_campus_assistant/notice_digest/test_deadlines.py",
+    "exit_code": 0,
+    "output": ""
+  },
+  "files": [
+    {
+      "file": "server/tests/test_api.py",
+      "baseline_blob": "f0983b4bd2d5bc83b7cd6801269332f573eb4962",
+      "current_blob": "f0983b4bd2d5bc83b7cd6801269332f573eb4962",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_assignment_board.py",
+      "baseline_blob": "a0932a0a59de968c4a568d790236decb482f0f99",
+      "current_blob": "a0932a0a59de968c4a568d790236decb482f0f99",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_assignment_focus.py",
+      "baseline_blob": "70d7c190b4e22a221767e1a63f0a11057b9287a2",
+      "current_blob": "70d7c190b4e22a221767e1a63f0a11057b9287a2",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_assistant_course_search.py",
+      "baseline_blob": "c4bb7d6cfa703de69c850e1159c2d8dd2e0888f1",
+      "current_blob": "c4bb7d6cfa703de69c850e1159c2d8dd2e0888f1",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_assistant_timetable.py",
+      "baseline_blob": "4d90a4f3471af79158b2639ae53767cdd560dacd",
+      "current_blob": "4d90a4f3471af79158b2639ae53767cdd560dacd",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_campus_event_calendar.py",
+      "baseline_blob": "ef34f99467408b19a3a6208855dca8ebd87fca20",
+      "current_blob": "ef34f99467408b19a3a6208855dca8ebd87fca20",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_course_calendar.py",
+      "baseline_blob": "0d67898e6343bcc3e88f00ab02065e0e75e531c8",
+      "current_blob": "0d67898e6343bcc3e88f00ab02065e0e75e531c8",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_course_notes.py",
+      "baseline_blob": "9e070eedd4e3af94c5234ce50cb1cd184b7e2758",
+      "current_blob": "9e070eedd4e3af94c5234ce50cb1cd184b7e2758",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_coursework_deadlines.py",
+      "baseline_blob": "fa6d413441285b61e67c5288ed6079adc150990a",
+      "current_blob": "fa6d413441285b61e67c5288ed6079adc150990a",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_exam_itinerary.py",
+      "baseline_blob": "6c4995d795d53a99e86488f6f6d410e7fd982488",
+      "current_blob": "6c4995d795d53a99e86488f6f6d410e7fd982488",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_exam_schedule_date_filter.py",
+      "baseline_blob": "f4c455f680781b8ad63b317b1edbf1034aa79d4c",
+      "current_blob": "f4c455f680781b8ad63b317b1edbf1034aa79d4c",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_exam_study_plans.py",
+      "baseline_blob": "244bec7ccef3073f06cdd2adbd3b5d5935131f00",
+      "current_blob": "244bec7ccef3073f06cdd2adbd3b5d5935131f00",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_knowledge.py",
+      "baseline_blob": "5841fe3250990cbfcde5e0626f6215ee189f1108",
+      "current_blob": "5841fe3250990cbfcde5e0626f6215ee189f1108",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_lost_found.py",
+      "baseline_blob": "34735f5d2a047f4e31ed80dfa677fd5002911f31",
+      "current_blob": "34735f5d2a047f4e31ed80dfa677fd5002911f31",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_notices.py",
+      "baseline_blob": "fda0a88581125012d224e16370cda701274e319f",
+      "current_blob": "fda0a88581125012d224e16370cda701274e319f",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_room_finder_api.py",
+      "baseline_blob": "4d2df64c378522f3cf4d7cc10de8af9eac4cfc81",
+      "current_blob": "4d2df64c378522f3cf4d7cc10de8af9eac4cfc81",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_study_gap_plans.py",
+      "baseline_blob": "aa3635c3c0b675d4f9340cfd760f5f6a020127ee",
+      "current_blob": "aa3635c3c0b675d4f9340cfd760f5f6a020127ee",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_study_groups.py",
+      "baseline_blob": "2690b2ddc4b82c521a265ad7bc0003ca0aae0c2c",
+      "current_blob": "2690b2ddc4b82c521a265ad7bc0003ca0aae0c2c",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_study_sessions.py",
+      "baseline_blob": "025bd0b358ef0d5e9a6a77b8672cf24ae1c611dd",
+      "current_blob": "025bd0b358ef0d5e9a6a77b8672cf24ae1c611dd",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_timetable_conflicts.py",
+      "baseline_blob": "8bec4533e75e1d2298f95cf01813895db889dc7f",
+      "current_blob": "8bec4533e75e1d2298f95cf01813895db889dc7f",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_timetable_conflicts_api.py",
+      "baseline_blob": "6ae955558a80110f812e20912a583c9efffd8eba",
+      "current_blob": "6ae955558a80110f812e20912a583c9efffd8eba",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_timetable_ics_export.py",
+      "baseline_blob": "7abe534b2c71dd589a81acda89384cb17209038c",
+      "current_blob": "7abe534b2c71dd589a81acda89384cb17209038c",
+      "unchanged": true
+    },
+    {
+      "file": "server/tests/test_tools.py",
+      "baseline_blob": "acdd9d1e9489fb5b89fc2e2fb254d1a7a0d3fd00",
+      "current_blob": "acdd9d1e9489fb5b89fc2e2fb254d1a7a0d3fd00",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/assignment_planner/test_assignment_planner.py",
+      "baseline_blob": "46dab4fdbe102dc293a282a17103e72b2a031da5",
+      "current_blob": "46dab4fdbe102dc293a282a17103e72b2a031da5",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/class_calendar/test_calendar.py",
+      "baseline_blob": "1e85d58a7325335034de68fb3671d6ca1e610bed",
+      "current_blob": "1e85d58a7325335034de68fb3671d6ca1e610bed",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/class_timetable/test_timetable.py",
+      "baseline_blob": "42c21fe74d211e5b0b5ef6e8a0db911b2245d428",
+      "current_blob": "42c21fe74d211e5b0b5ef6e8a0db911b2245d428",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/course_calendar_export/test_export.py",
+      "baseline_blob": "4d6395f2c0d3ddd68c5346253a1bbe4ebdda9a8a",
+      "current_blob": "4d6395f2c0d3ddd68c5346253a1bbe4ebdda9a8a",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/exam_countdown/test_countdown.py",
+      "baseline_blob": "bba08fa2eb6dd76c636c6a1cd4d9ab2db0db6363",
+      "current_blob": "bba08fa2eb6dd76c636c6a1cd4d9ab2db0db6363",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/exam_itinerary/test_itinerary.py",
+      "baseline_blob": "85cb6a43d7de55991ddd7d5bc6d38d34b20d89a2",
+      "current_blob": "85cb6a43d7de55991ddd7d5bc6d38d34b20d89a2",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/notice_digest/test_deadlines.py",
+      "baseline_blob": "d8087c0f1008da897f33eb018d70485f08d06c0d",
+      "current_blob": "d8087c0f1008da897f33eb018d70485f08d06c0d",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/notice_digest/test_digest.py",
+      "baseline_blob": "dfdc514f363646ab57c91b9fa8eb4e0f941b99b3",
+      "current_blob": "dfdc514f363646ab57c91b9fa8eb4e0f941b99b3",
+      "unchanged": true
+    },
+    {
+      "file": "smart_campus_assistant/study_gap_planner/test_planner.py",
+      "baseline_blob": "cccef829b40a48b9dcf3f59db4fcc06540dde0f5",
+      "current_blob": "cccef829b40a48b9dcf3f59db4fcc06540dde0f5",
+      "unchanged": true
+    },
+    {
+      "file": "tests/test_room_finder.py",
+      "baseline_blob": "2fb212af2c12fe68dfb4ce3add509ea82cb6550e",
+      "current_blob": "2fb212af2c12fe68dfb4ce3add509ea82cb6550e",
+      "unchanged": true
+    },
+    {
+      "file": "tests/test_textbook_exchange.py",
+      "baseline_blob": "fbc25c9c98866f5e07d0881bd56d84a779a0865e",
+      "current_blob": "fbc25c9c98866f5e07d0881bd56d84a779a0865e",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/campus-events.spec.ts",
+      "baseline_blob": "3316fac398f37aa2934f337a1054d4fa09efbbda",
+      "current_blob": "3316fac398f37aa2934f337a1054d4fa09efbbda",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/class-timetable.spec.ts",
+      "baseline_blob": "c84d024e7fffce2af5a4a10fc64c62ed90965b05",
+      "current_blob": "c84d024e7fffce2af5a4a10fc64c62ed90965b05",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/course-calendar-export.spec.ts",
+      "baseline_blob": "c08f2fa7c2f6e2e39f8b2877e2f0484b3b2d12c6",
+      "current_blob": "c08f2fa7c2f6e2e39f8b2877e2f0484b3b2d12c6",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/course-files.spec.ts",
+      "baseline_blob": "983901512ac3806761ee7a082863ef95584d7ed7",
+      "current_blob": "983901512ac3806761ee7a082863ef95584d7ed7",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/course-notes.spec.ts",
+      "baseline_blob": "4de63a0e975797dbc49709b0fdef3b88ba366694",
+      "current_blob": "4de63a0e975797dbc49709b0fdef3b88ba366694",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/coursework-deadlines.spec.ts",
+      "baseline_blob": "ab7453203d28cf0e8a49eeb70d55b48104553354",
+      "current_blob": "ab7453203d28cf0e8a49eeb70d55b48104553354",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/exam-itinerary-offline.spec.ts",
+      "baseline_blob": "30d69862f5d1b04924088702e9be316ab8f2fa09",
+      "current_blob": "30d69862f5d1b04924088702e9be316ab8f2fa09",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/exam-itinerary.spec.ts",
+      "baseline_blob": "956d917627b90b6d329d382f794c2c1583fd5032",
+      "current_blob": "956d917627b90b6d329d382f794c2c1583fd5032",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/exam-study-planner.spec.ts",
+      "baseline_blob": "8f7e67eb9263cf23aeda8fab8fa8999b2c9450ed",
+      "current_blob": "8f7e67eb9263cf23aeda8fab8fa8999b2c9450ed",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/grade-planner.spec.ts",
+      "baseline_blob": "441b10d398a3c7e3b9a0d85dd834f608c5f2f7f3",
+      "current_blob": "441b10d398a3c7e3b9a0d85dd834f608c5f2f7f3",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/study-gap-copy.spec.ts",
+      "baseline_blob": "0d1953c0410dd7041be8e7527bfe5f07d309dd03",
+      "current_blob": "0d1953c0410dd7041be8e7527bfe5f07d309dd03",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/study-gap-planner.spec.ts",
+      "baseline_blob": "67422584c470c11e439989d841671480a49a3be3",
+      "current_blob": "67422584c470c11e439989d841671480a49a3be3",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/study-sessions.spec.ts",
+      "baseline_blob": "8ff1c7fc0649ff3d3f0de772758150c3dab07e27",
+      "current_blob": "8ff1c7fc0649ff3d3f0de772758150c3dab07e27",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/e2e/timetable-conflicts.spec.ts",
+      "baseline_blob": "fb8ff043e19aec896f5155e9800391280cf0badb",
+      "current_blob": "fb8ff043e19aec896f5155e9800391280cf0badb",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/assignment_planner.test.ts",
+      "baseline_blob": "1f83e9653e173abf2e7717e37aaa5e67ebdfbe2d",
+      "current_blob": "1f83e9653e173abf2e7717e37aaa5e67ebdfbe2d",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/course_calendar_export.test.ts",
+      "baseline_blob": "b58b99c3d972743587bf94b43fad3b4d3fc8dc25",
+      "current_blob": "b58b99c3d972743587bf94b43fad3b4d3fc8dc25",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/coursework_deadlines_api.test.ts",
+      "baseline_blob": "7e0ddfc502e3b2992c575bfe7944d4bea2462618",
+      "current_blob": "7e0ddfc502e3b2992c575bfe7944d4bea2462618",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/demo.test.ts",
+      "baseline_blob": "232e73f925e07ecdd2a4596773b64481ab98dd7e",
+      "current_blob": "232e73f925e07ecdd2a4596773b64481ab98dd7e",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/exam_itinerary.test.ts",
+      "baseline_blob": "8f9a849438647345ba1429ed5729399e5e97881c",
+      "current_blob": "8f9a849438647345ba1429ed5729399e5e97881c",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/grade_planner.test.ts",
+      "baseline_blob": "4b3ffd47c4e573d5a4ec2cd8480eb37f29d7c7d2",
+      "current_blob": "4b3ffd47c4e573d5a4ec2cd8480eb37f29d7c7d2",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/planner_app.test.ts",
+      "baseline_blob": "c781a546e2f5413af2ebb6dd403921f9ea23e44f",
+      "current_blob": "c781a546e2f5413af2ebb6dd403921f9ea23e44f",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/semester_calendar.test.ts",
+      "baseline_blob": "1616b615e49da1a497163db5bdde3f6432f521a3",
+      "current_blob": "1616b615e49da1a497163db5bdde3f6432f521a3",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/study_time_slots.test.ts",
+      "baseline_blob": "e08dcea622396942b70539727d62e066f4eac7d5",
+      "current_blob": "e08dcea622396942b70539727d62e066f4eac7d5",
+      "unchanged": true
+    },
+    {
+      "file": "web-h5/src/timetable_planner.test.ts",
+      "baseline_blob": "61d3e71ef6ce483b7db0c03eafef9d06f4f50f76",
+      "current_blob": "61d3e71ef6ce483b7db0c03eafef9d06f4f50f76",
+      "unchanged": true
+    }
+  ]
+}

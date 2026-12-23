@@ -1,0 +1,2 @@
+5:25AM INF scan completed in 245ms
+5:25AM INF no leaks found

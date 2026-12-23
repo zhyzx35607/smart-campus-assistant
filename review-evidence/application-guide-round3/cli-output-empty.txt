@@ -1,0 +1,3 @@
+$ python -m smart_campus_assistant.notice_digest --guide --date 2026-12-23 --file examples/application_guide/notices.json --keyword '新生' --format terminal
+2026-12-23 没有符合条件的校园通知。
+exit_code: 0

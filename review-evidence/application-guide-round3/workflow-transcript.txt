@@ -1,0 +1,754 @@
+
+=== backend-01 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T04:48:14+00:00
+environment: {}
+$ python -m pip install -r server/requirements-dev.txt
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Requirement already satisfied: fastapi==0.115.14 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 1)) (0.115.14)
+Requirement already satisfied: uvicorn==0.34.3 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 2)) (0.34.3)
+Requirement already satisfied: httpx==0.28.1 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 3)) (0.28.1)
+Requirement already satisfied: pytest==8.4.2 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements-dev.txt (line 2)) (8.4.2)
+Requirement already satisfied: ruff==0.12.12 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements-dev.txt (line 3)) (0.12.12)
+Requirement already satisfied: starlette<0.47.0,>=0.40.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.46.2)
+Requirement already satisfied: pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (2.14.4)
+Requirement already satisfied: typing-extensions>=4.8.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (4.16.0)
+Requirement already satisfied: click>=7.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from uvicorn==0.34.3->-r server/requirements.txt (line 2)) (8.5.1)
+Requirement already satisfied: h11>=0.8 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from uvicorn==0.34.3->-r server/requirements.txt (line 2)) (0.16.0)
+Requirement already satisfied: anyio in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (4.16.0)
+Requirement already satisfied: certifi in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (2026.11.20)
+Requirement already satisfied: httpcore==1.* in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (1.0.9)
+Requirement already satisfied: idna in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (3.22)
+Requirement already satisfied: iniconfig>=1 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pytest==8.4.2->-r server/requirements-dev.txt (line 2)) (2.3.1)
+Requirement already satisfied: packaging>=20 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pytest==8.4.2->-r server/requirements-dev.txt (line 2)) (26.4)
+Requirement already satisfied: pluggy<2,>=1.5 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pytest==8.4.2->-r server/requirements-dev.txt (line 2)) (1.7.0)
+Requirement already satisfied: pygments>=2.7.2 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pytest==8.4.2->-r server/requirements-dev.txt (line 2)) (2.21.0)
+Requirement already satisfied: annotated-types>=0.6.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.8.0)
+Requirement already satisfied: pydantic-core==2.50.5 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (2.50.5)
+Requirement already satisfied: typing-inspection>=0.4.4 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.4.5)
+
+exit_code: 0
+finished_at: 2026-12-23T04:48:24+00:00
+
+=== backend-02 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T04:48:24+00:00
+environment: {}
+$ python -m ruff check server smart_campus_assistant/study_groups smart_campus_assistant/class_timetable smart_campus_assistant/exam_study_planner smart_campus_assistant/coursework_deadlines smart_campus_assistant/exam_itinerary smart_campus_assistant/exam_schedule smart_campus_assistant/course_calendar_export smart_campus_assistant/room_finder smart_campus_assistant/study_gap_planner smart_campus_assistant/assignment_planner smart_campus_assistant/assignment_board smart_campus_assistant/course_notes smart_campus_assistant/notice_digest
+All checks passed!
+
+exit_code: 0
+finished_at: 2026-12-23T04:48:24+00:00
+
+=== backend-03 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T04:56:50+00:00
+environment: {}
+$ python -m pytest -q server/tests
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+........................................................................ [ 99%]
+.                                                                        [100%]
+=============================== warnings summary ===============================
+../../factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+server/tests/test_tools.py::test_room_booking_and_versioned_cancel
+server/tests/test_tools.py::test_room_booking_and_versioned_cancel
+server/tests/test_tools.py::test_room_booking_is_atomic_under_concurrency
+server/tests/test_tools.py::test_room_booking_is_atomic_under_concurrency
+server/tests/test_tools.py::test_room_booking_is_atomic_under_concurrency
+server/tests/test_tools.py::test_room_booking_is_atomic_under_concurrency
+  /data/factory-workspaces/auto-20261223-campus-application-guide/server/services.py:149: DeprecationWarning: The default date adapter is deprecated as of Python 3.12; see the sqlite3 documentation for suggested replacement recipes
+    row = db.execute(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+217 passed, 7 warnings in 397.17s (0:06:37)
+
+exit_code: 0
+finished_at: 2026-12-23T05:03:43+00:00
+
+=== backend-04 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:03:43+00:00
+environment: {}
+$ python -m pytest -q server/tests/test_study_gap_plans.py
+....                                                                     [100%]
+=============================== warnings summary ===============================
+../../factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 12.18s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:14+00:00
+
+=== backend-05 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:14+00:00
+environment: {}
+$ python -m pytest -q tests/test_textbook_exchange.py
+....                                                                     [100%]
+=============================== warnings summary ===============================
+../../factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 17.40s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:36+00:00
+
+=== backend-06 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:36+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/class_timetable/test_timetable.py
+......                                                                   [100%]
+6 passed in 0.12s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:39+00:00
+
+=== backend-07 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:39+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/exam_itinerary/test_itinerary.py
+..                                                                       [100%]
+2 passed in 0.30s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:43+00:00
+
+=== backend-08 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:43+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/exam_countdown
+...                                                                      [100%]
+3 passed in 0.14s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:47+00:00
+
+=== backend-09 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:47+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/course_calendar_export/test_export.py
+.....                                                                    [100%]
+5 passed in 0.37s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:51+00:00
+
+=== backend-10 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:51+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
+...                                                                      [100%]
+3 passed in 0.29s
+
+exit_code: 0
+finished_at: 2026-12-23T05:04:57+00:00
+
+=== backend-11 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:04:57+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/notice_digest/test_deadlines.py
+.....................................                                    [100%]
+37 passed in 3.50s
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:04+00:00
+
+=== backend-12 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:04+00:00
+environment: {}
+$ python -m pytest -q smart_campus_assistant/notice_digest/test_application_guide.py
+........................................                                 [100%]
+40 passed in 0.51s
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:07+00:00
+
+=== backend-13 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:07+00:00
+environment: {}
+$ python scripts/smoke_campus_notice_digest.py
+校园通知 CLI 冒烟通过：多关键词 OR、今日筛选、非今日排除及无结果提示。
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:08+00:00
+
+=== backend-14 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:08+00:00
+environment: {}
+$ python scripts/smoke_campus_deadline_tasks.py
+校园截止待办 CLI 冒烟通过：真实终端/Markdown、多截止时间、原文溯源、无日期/相对日期提示、日期+关键词 OR、空结果、默认当天及旧简报兼容。
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:13+00:00
+
+=== backend-15 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:13+00:00
+environment: {}
+$ python scripts/smoke_campus_application_guide.py
+校园通知办事指南 CLI 冒烟通过：双格式、完整与缺项指南、原文字符定位及输入文件完整性。
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:14+00:00
+
+=== backend-16 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:14+00:00
+environment: {}
+$ python -m pytest -q tests/test_room_finder.py
+....                                                                     [100%]
+=============================== warnings summary ===============================
+../../factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+4 passed, 1 warning in 5.91s
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:27+00:00
+
+=== backend-17 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:27+00:00
+environment: {}
+$ python3 scripts/smoke-room-finder.py
+真实 FastAPI 进程已加载示例数据：本人课程冲突排除、校区和教室类型筛选、地点及时段展示均通过。
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:41+00:00
+
+=== backend-18 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:41+00:00
+environment: {}
+$ python scripts/smoke_timetable_conflicts.py
+真实课表冒烟通过：周课表顺序、冲突明细、无冲突及无课程提示均符合预期。
+
+exit_code: 0
+finished_at: 2026-12-23T05:05:48+00:00
+
+=== backend-19 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:05:48+00:00
+environment: {}
+$ python scripts/smoke_campus_event_calendar.py
+校园活动日期筛选、收藏、重启后持久化及取消收藏验证通过。
+
+exit_code: 0
+finished_at: 2026-12-23T05:06:07+00:00
+
+=== miniprogram-01 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:06:07+00:00
+environment: {}
+$ npm ci
+
+added 2 packages, and audited 3 packages in 13s
+
+found 0 vulnerabilities
+
+exit_code: 0
+finished_at: 2026-12-23T05:06:21+00:00
+
+=== miniprogram-02 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:06:21+00:00
+environment: {}
+$ npm run typecheck
+
+> smart-campus-assistant@2.0.0 typecheck
+> tsc --noEmit
+
+
+exit_code: 0
+finished_at: 2026-12-23T05:06:42+00:00
+
+=== web-01 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:06:42+00:00
+environment: {}
+$ python -m pip install -r server/requirements.txt
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Requirement already satisfied: fastapi==0.115.14 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 1)) (0.115.14)
+Requirement already satisfied: uvicorn==0.34.3 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 2)) (0.34.3)
+Requirement already satisfied: httpx==0.28.1 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r server/requirements.txt (line 3)) (0.28.1)
+Requirement already satisfied: starlette<0.47.0,>=0.40.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.46.2)
+Requirement already satisfied: pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (2.14.4)
+Requirement already satisfied: typing-extensions>=4.8.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from fastapi==0.115.14->-r server/requirements.txt (line 1)) (4.16.0)
+Requirement already satisfied: click>=7.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from uvicorn==0.34.3->-r server/requirements.txt (line 2)) (8.5.1)
+Requirement already satisfied: h11>=0.8 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from uvicorn==0.34.3->-r server/requirements.txt (line 2)) (0.16.0)
+Requirement already satisfied: anyio in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (4.16.0)
+Requirement already satisfied: certifi in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (2026.11.20)
+Requirement already satisfied: httpcore==1.* in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (1.0.9)
+Requirement already satisfied: idna in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from httpx==0.28.1->-r server/requirements.txt (line 3)) (3.22)
+Requirement already satisfied: annotated-types>=0.6.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.8.0)
+Requirement already satisfied: pydantic-core==2.50.5 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (2.50.5)
+Requirement already satisfied: typing-inspection>=0.4.4 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.14->-r server/requirements.txt (line 1)) (0.4.5)
+
+exit_code: 0
+finished_at: 2026-12-23T05:06:51+00:00
+
+=== web-02 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:06:51+00:00
+environment: {}
+$ python -m pip install -r scripts/requirements-course-calendar-smoke.txt
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Requirement already satisfied: icalendar==6.3.2 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r scripts/requirements-course-calendar-smoke.txt (line 1)) (6.3.2)
+Requirement already satisfied: playwright==1.56.0 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from -r scripts/requirements-course-calendar-smoke.txt (line 2)) (1.56.0)
+Requirement already satisfied: python-dateutil in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from icalendar==6.3.2->-r scripts/requirements-course-calendar-smoke.txt (line 1)) (4.0.0)
+Requirement already satisfied: tzdata in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from icalendar==6.3.2->-r scripts/requirements-course-calendar-smoke.txt (line 1)) (2026.6)
+Requirement already satisfied: pyee<14,>=13 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from playwright==1.56.0->-r scripts/requirements-course-calendar-smoke.txt (line 2)) (13.0.1)
+Requirement already satisfied: greenlet<4.0.0,>=3.1.1 in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from playwright==1.56.0->-r scripts/requirements-course-calendar-smoke.txt (line 2)) (3.5.6)
+Requirement already satisfied: typing-extensions in /data/factory-tmp/auto-20261223-campus-application-guide/venv/lib/python3.12/site-packages (from pyee<14,>=13->playwright==1.56.0->-r scripts/requirements-course-calendar-smoke.txt (line 2)) (4.16.0)
+
+exit_code: 0
+finished_at: 2026-12-23T05:07:03+00:00
+
+=== web-03 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:07:03+00:00
+environment: {}
+$ npm ci
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 86 packages, and audited 87 packages in 2m
+
+21 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (1 low, 1 moderate, 2 high, 2 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+exit_code: 0
+finished_at: 2026-12-23T05:08:47+00:00
+
+=== web-04 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:08:47+00:00
+environment: {}
+$ npm test
+
+> nebula-campus-web@2.0.0 test
+> vitest run --exclude 'e2e/**'
+
+
+ RUN  v4.0.18 /data/factory-workspaces/auto-20261223-campus-application-guide/web-h5
+
+ ✓ src/grade_planner.test.ts (2 tests) 78ms
+ ✓ src/assignment_planner.test.ts (6 tests) 480ms
+     ✓ loads the fictional coursework example file  379ms
+ ✓ src/demo.test.ts (38 tests) 464ms
+ ✓ src/study_time_slots.test.ts (5 tests) 298ms
+ ✓ src/timetable_planner.test.ts (4 tests) 2383ms
+     ✓ exports class and study events at the correct timezone-adjusted instants  1581ms
+ ❯ src/semester_calendar.test.ts (11 tests | 1 failed) 10481ms
+     ✓ maps CSV columns and expands selected teaching weeks within term boundaries 277ms
+     × exports course details at the selected timezone with UTC-aware timestamps 5695ms
+     ✓ exports every study-gap plan with stable UIDs and escaped task text  1374ms
+     ✓ preserves offsets between sparsely sampled study-plan years  1109ms
+     ✓ exports study plans in years before 0100 with four-digit timezone dates 129ms
+     ✓ folds long UTF-8 study-gap task lines and supports an empty calendar  1282ms
+     ✓ rejects invalid study-gap dates, times, and timezones 4ms
+     ✓ expands an even-week course only on even teaching weeks 2ms
+     ✓ requires an explicit selection for blank teaching weeks 1ms
+     ✓ parses explicit weekly, odd/even, and specified-week selections 266ms
+     ✓ imports the original semester sample with named weekdays and odd/even weeks  311ms
+ ✓ src/exam_itinerary.test.ts (2 tests) 89ms
+ ✓ src/course_calendar_export.test.ts (2 tests) 2082ms
+     ✓ 以 GET 请求发送学生和周次参数，并返回 ICS 文本  1984ms
+ ✓ src/coursework_deadlines_api.test.ts (1 test) 993ms
+     ✓ 截止时间恰好等于当前时刻时归入已逾期  990ms
+ ❯ src/planner_app.test.ts (2 tests | 2 failed) 24294ms
+     × imports the sample, adds a 90-minute suggestion and downloads a week calendar 11690ms
+     × previews, edits, cancels and saves selected plans in the next week 12507ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/planner_app.test.ts > planner app flow > imports the sample, adds a 90-minute suggestion and downloads a week calendar
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/planner_app.test.ts:21:3
+     19|   })
+     20|
+     21|   it('imports the sample, adds a 90-minute suggestion and downloads a …
+       |   ^
+     22|     const upload = new File([sampleCsv], 'sample_timetable.csv', { typ…
+     23|     Object.defineProperty(upload, 'text', { value: vi.fn(async () => s…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/planner_app.test.ts > planner app flow > previews, edits, cancels and saves selected plans in the next week
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/planner_app.test.ts:74:3
+     72|   })
+     73|
+     74|   it('previews, edits, cancels and saves selected plans in the next we…
+       |   ^
+     75|     const sourcePlans = [
+     76|       {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/semester_calendar.test.ts > semester class calendar > exports course details at the selected timezone with UTC-aware timestamps
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/semester_calendar.test.ts:26:3
+     24|   })
+     25|
+     26|   it('exports course details at the selected timezone with UTC-aware t…
+       |   ^
+     27|     const [event] = expandSemester([{
+     28|       id: 'meeting-1', course: 'Biology', weekday: 1, start: '09:00', …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 8 passed (10)
+      Tests  3 failed | 70 passed (73)
+   Start at  05:09:15
+   Duration  122.48s (transform 65.84s, setup 0ms, import 97.72s, tests 41.64s, environment 96.32s)
+
+
+exit_code: 1
+finished_at: 2026-12-23T05:11:24+00:00
+
+=== web-04 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:15:36+00:00
+environment: {}
+$ npm test
+
+> nebula-campus-web@2.0.0 test
+> vitest run --exclude 'e2e/**'
+
+
+ RUN  v4.0.18 /data/factory-workspaces/auto-20261223-campus-application-guide/web-h5
+
+ ✓ src/demo.test.ts (38 tests) 110ms
+ ✓ src/timetable_planner.test.ts (4 tests) 222ms
+ ✓ src/assignment_planner.test.ts (6 tests) 95ms
+ ✓ src/study_time_slots.test.ts (5 tests) 21ms
+ ✓ src/grade_planner.test.ts (2 tests) 74ms
+ ✓ src/semester_calendar.test.ts (11 tests) 2182ms
+     ✓ exports every study-gap plan with stable UIDs and escaped task text  687ms
+     ✓ folds long UTF-8 study-gap task lines and supports an empty calendar  622ms
+ ✓ src/course_calendar_export.test.ts (2 tests) 1619ms
+     ✓ 以 GET 请求发送学生和周次参数，并返回 ICS 文本  1604ms
+ ✓ src/coursework_deadlines_api.test.ts (1 test) 108ms
+ ✓ src/exam_itinerary.test.ts (2 tests) 4ms
+ ✓ src/planner_app.test.ts (2 tests) 4000ms
+     ✓ imports the sample, adds a 90-minute suggestion and downloads a week calendar  1600ms
+     ✓ previews, edits, cancels and saves selected plans in the next week  2398ms
+
+ Test Files  10 passed (10)
+      Tests  73 passed (73)
+   Start at  05:15:39
+   Duration  17.77s (transform 14.97s, setup 0ms, import 19.73s, tests 8.43s, environment 11.62s)
+
+
+exit_code: 0
+finished_at: 2026-12-23T05:15:57+00:00
+
+=== web-05 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:15:57+00:00
+environment: {}
+$ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npx playwright install chromium
+
+exit_code: 0
+finished_at: 2026-12-23T05:16:08+00:00
+
+=== web-06 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:16:08+00:00
+environment: {}
+$ PLAYWRIGHT_BROWSERS_PATH=.playwright-cache npm run test:browser -- e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/campus-events.spec.ts e2e/timetable-conflicts.spec.ts e2e/class-timetable.spec.ts
+
+> nebula-campus-web@2.0.0 test:browser
+> playwright test e2e/study-gap-planner.spec.ts e2e/course-files.spec.ts e2e/course-notes.spec.ts e2e/grade-planner.spec.ts e2e/exam-study-planner.spec.ts e2e/campus-events.spec.ts e2e/timetable-conflicts.spec.ts e2e/class-timetable.spec.ts
+
+[1A[2K[WebServer] INFO:     Started server process [2104807]
+[WebServer] INFO:     Waiting for application startup.
+
+[1A[2K[WebServer] INFO:     Application startup complete.
+
+[1A[2K[WebServer] INFO:     Uvicorn running on http://127.0.0.1:53785 (Press CTRL+C to quit)
+
+[1A[2K[WebServer] (node:2105252) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 9 tests using 1 worker
+
+[1A[2K(node:2105485) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K(node:2105485) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K[1/9] e2e/campus-events.spec.ts:3:1 › 学生按日期查看校园活动并收藏、取消收藏
+[1A[2K[2/9] e2e/class-timetable.spec.ts:15:1 › imports the sample timetable, reloads it, and downloads its semester calendar
+[1A[2K[3/9] e2e/course-files.spec.ts:49:1 › 真实本地课程资料重启后保留并可从课程和作业打开
+[1A[2K[4/9] e2e/course-notes.spec.ts:3:1 › 真实课表课程可创建、编辑、筛选和重新打开课堂笔记
+[1A[2K[5/9] e2e/exam-study-planner.spec.ts:68:1 › 学生创建、完成并重排考试复习计划
+[1A[2K[6/9] e2e/grade-planner.spec.ts:3:1 › 真实课程成绩目标可试算、保存恢复并区分未出分和零分
+[1A[2K[7/9] e2e/study-gap-planner.spec.ts:3:1 › 学生查看课表空档、保存自习并在编辑时收到课程冲突提示
+[1A[2K[8/9] e2e/study-gap-planner.spec.ts:77:1 › 自习日历导出显示浏览器时区并校验日期范围
+[1A[2K[9/9] e2e/timetable-conflicts.spec.ts:5:1 › 真实课表显示冲突双方、日期、地点和重叠时段，刷新后显示无冲突状态
+[1A[2Ke2e/timetable-conflicts.spec.ts:5:1 › 真实课表显示冲突双方、日期、地点和重叠时段，刷新后显示无冲突状态
+
+
+[1A[2K
+
+[1A[2K
+
+[1A[2K  9 passed (1.3m)
+
+exit_code: 0
+finished_at: 2026-12-23T05:17:32+00:00
+
+=== web-07 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:17:32+00:00
+environment: {}
+$ npm run build
+
+> nebula-campus-web@2.0.0 build
+> tsc --noEmit && vite build
+
+vite v7.3.1 building client environment for production...
+transforming...
+✓ 31 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.53 kB │ gzip:  0.36 kB
+dist/assets/index-Cwu_qjlN.css   59.60 kB │ gzip: 10.40 kB
+dist/assets/index-CruRKCk7.js   260.42 kB │ gzip: 78.71 kB
+✓ built in 2.93s
+
+exit_code: 0
+finished_at: 2026-12-23T05:17:48+00:00
+
+=== web-08 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:17:48+00:00
+environment: {"ASSIGNMENT_CALENDAR_PREVIEW_OUTPUT": "/data/factory-tmp/auto-20261223-campus-application-guide/round3/assignment-calendar-preview-evidence", "ASSIGNMENT_CALENDAR_PREVIEW_REUSE_PREPARED": "1", "PLAYWRIGHT_BROWSERS_PATH": "/data/factory-workspaces/auto-20261223-campus-application-guide/web-h5/.playwright-cache"}
+$ bash scripts/smoke_assignment_calendar_preview.sh
+事项日历预览冒烟产物：/data/factory-tmp/auto-20261223-campus-application-guide/round3/assignment-calendar-preview-evidence
+复用 CI 已安装依赖与正式构建，执行完整性预检……
+COMMAND=preflight installed dependencies, Chromium, and web-h5/dist/index.html
+EXIT_CODE=0
+真实 Chromium 141.0.7390.37 验证通过：导入、列表批量入口、单项入口、选择调整、取消/缺日期阻断、时区核对、下载和 ICS 解析。
+COMMAND=bash scripts/smoke_assignment_calendar_preview.sh
+EXIT_CODE=0
+
+exit_code: 0
+finished_at: 2026-12-23T05:18:10+00:00
+
+=== web-09 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:18:10+00:00
+environment: {"PLAYWRIGHT_BROWSERS_PATH": "/data/factory-workspaces/auto-20261223-campus-application-guide/web-h5/.playwright-cache"}
+$ python scripts/smoke_course_calendar_export.py
+[1A[2K[WebServer] INFO:     Started server process [2113504]
+
+[1A[2K[WebServer] INFO:     Waiting for application startup.
+
+[1A[2K[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:50119 (Press CTRL+C to quit)
+
+[1A[2K[WebServer] (node:2113900) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 2 tests using 1 worker
+
+[1A[2K(node:2114524) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K(node:2114524) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K[1/2] e2e/class-timetable.spec.ts:15:1 › imports the sample timetable, reloads it, and downloads its semester calendar
+[1A[2K[2/2] e2e/course-calendar-export.spec.ts:5:1 › 学生可从真实个人课表导出学期日历
+[1A[2K  2 passed (48.7s)
+真实课表接口返回学期、课程和调课记录，下载 ICS 的 39 场课程、单双周、指定周次、跨月日期、时段、地点、时区和 30 分钟提醒均符合预期。
+
+exit_code: 0
+finished_at: 2026-12-23T05:19:11+00:00
+
+=== web-10 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:19:11+00:00
+environment: {"PLAYWRIGHT_BROWSERS_PATH": "/data/factory-workspaces/auto-20261223-campus-application-guide/web-h5/.playwright-cache"}
+$ python scripts/smoke_timetable_calendar_export.py
+冒烟证据目录：/data/factory-tmp/auto-20261223-campus-application-guide/timetable-calendar-smoke
+真实 H5 本地课表日历导出冒烟通过：5 门课程、58 个事件、Asia/Shanghai 时区及导出前后 localStorage 均符合预期。
+ICS 文件：/data/factory-tmp/auto-20261223-campus-application-guide/timetable-calendar-smoke/local-semester.ics
+
+exit_code: 0
+finished_at: 2026-12-23T05:19:22+00:00
+
+=== web-11 | .github/workflows/ci.yml | cwd=. ===
+started_at: 2026-12-23T05:19:22+00:00
+environment: {"PLAYWRIGHT_BROWSERS_PATH": "/data/factory-workspaces/auto-20261223-campus-application-guide/web-h5/.playwright-cache", "CAMPUS_STUDY_CALENDAR_SMOKE_EVIDENCE_DIR": "/data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence"}
+$ python scripts/smoke_campus_study_calendar.py
+2026-12-23 05:19:22,493 INFO 冒烟证据目录 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence
+2026-12-23 05:19:22,787 INFO 独立数据库 /data/factory-tmp/auto-20261223-campus-application-guide/campus-study-calendar-db-qaa30d9l/campus.sqlite3
+2026-12-23 05:19:25,001 INFO FastAPI 已就绪 http://127.0.0.1:57843/api/health
+2026-12-23 05:19:27,389 INFO Vite 已就绪 http://127.0.0.1:50221
+2026-12-23 05:19:29,818 INFO 已启动真实 Chromium 141.0.7390.37，浏览器时区 Asia/Shanghai
+2026-12-23 05:19:29,874 INFO 接口原始记录 []
+2026-12-23 05:19:30,282 INFO 浏览器 console.debug [vite] connecting...
+2026-12-23 05:19:30,291 INFO 浏览器 console.debug [vite] connected.
+2026-12-23 05:19:32,600 INFO 已通过真实页面打开 2026-12-21 当周课表与自习计划
+2026-12-23 05:19:33,079 INFO 已保存截图 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/01-before-save.png
+2026-12-23 05:19:33,773 INFO UI 已保存计划 id=1 {"task": "复习数据素养，整理课堂笔记", "date": "2026-12-21", "start": "11:00", "end": "12:00"}
+2026-12-23 05:19:34,297 INFO UI 已保存计划 id=2 {"task": "完成算法习题，整理错题", "date": "2026-12-23", "start": "16:00", "end": "17:30"}
+2026-12-23 05:19:34,904 INFO UI 已保存计划 id=3 {"task": "准备周末读书会材料", "date": "2026-12-24", "start": "18:00", "end": "19:00"}
+2026-12-23 05:19:35,209 INFO 已保存截图 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/02-three-plans-saved.png
+2026-12-23 05:19:35,593 INFO 已通过真实页面打开 2026-12-21 当周课表与自习计划
+2026-12-23 05:19:35,670 INFO 页面重新加载后，两条安排与原始 ID 均保留
+2026-12-23 05:19:35,690 INFO 接口原始记录 [{"conflicts": [], "created_at": "2026-12-23T05:19:33.504Z", "date": "2026-12-21", "end": "12:00", "id": 1, "start": "11:00", "student_id": "demo-001", "task": "复习数据素养，整理课堂笔记", "updated_at": "2026-12-23T05:19:33.504Z"}, {"conflicts": [], "created_at": "2026-12-23T05:19:34.184Z", "date": "2026-12-23", "end": "17:30", "id": 2, "start": "16:00", "student_id": "demo-001", "task": "完成算法习题，整理错题", "updated_at": "2026-12-23T05:19:34.184Z"}, {"conflicts": [], "created_at": "2026-12-23T05:19:34.634Z", "date": "2026-12-24", "end": "19:00", "id": 3, "start": "18:00", "student_id": "demo-001", "task": "准备周末读书会材料", "updated_at": "2026-12-23T05:19:34.634Z"}]
+2026-12-23 05:19:36,010 INFO 浏览器已真实下载 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/study-plans.ics，828 字节
+2026-12-23 05:19:36,013 INFO icalendar 解析通过 study-plans.ics {"study-gap-plan-1@smart-campus-assistant": ["复习数据素养，整理课堂笔记", "2026-12-21 11:00", "2026-12-21 12:00"], "study-gap-plan-2@smart-campus-assistant": ["完成算法习题，整理错题", "2026-12-23 16:00", "2026-12-23 17:30"]}
+2026-12-23 05:19:36,470 INFO 已保存截图 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/03-calendar-downloaded.png
+2026-12-23 05:19:36,992 INFO 浏览器已真实下载 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/study-plans-repeat.ics，828 字节
+2026-12-23 05:19:36,994 INFO icalendar 解析通过 study-plans-repeat.ics {"study-gap-plan-1@smart-campus-assistant": ["复习数据素养，整理课堂笔记", "2026-12-21 11:00", "2026-12-21 12:00"], "study-gap-plan-2@smart-campus-assistant": ["完成算法习题，整理错题", "2026-12-23 16:00", "2026-12-23 17:30"]}
+2026-12-23 05:19:38,109 INFO 已保存截图 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence/04-empty-range.png
+2026-12-23 05:19:38,110 INFO 空日期范围显示中文提示，浏览器下载次数为 0
+2026-12-23 05:19:38,120 INFO 接口原始记录 [{"conflicts": [], "created_at": "2026-12-23T05:19:33.504Z", "date": "2026-12-21", "end": "12:00", "id": 1, "start": "11:00", "student_id": "demo-001", "task": "复习数据素养，整理课堂笔记", "updated_at": "2026-12-23T05:19:33.504Z"}, {"conflicts": [], "created_at": "2026-12-23T05:19:34.184Z", "date": "2026-12-23", "end": "17:30", "id": 2, "start": "16:00", "student_id": "demo-001", "task": "完成算法习题，整理错题", "updated_at": "2026-12-23T05:19:34.184Z"}, {"conflicts": [], "created_at": "2026-12-23T05:19:34.634Z", "date": "2026-12-24", "end": "19:00", "id": 3, "start": "18:00", "student_id": "demo-001", "task": "准备周末读书会材料", "updated_at": "2026-12-23T05:19:34.634Z"}]
+2026-12-23 05:19:38,120 INFO 两次下载与空范围导出后，接口原始记录完全相同
+2026-12-23 05:19:38,120 INFO console.error、pageerror、请求失败及 HTTP 5xx 监听均无错误
+2026-12-23 05:19:38,317 INFO 已停止 Vite，退出码 -15
+2026-12-23 05:19:38,517 INFO 已停止 FastAPI，退出码 -15
+2026-12-23 05:19:38,517 INFO 已清理烟测服务，将删除独立数据库目录 /data/factory-tmp/auto-20261223-campus-application-guide/campus-study-calendar-db-qaa30d9l
+2026-12-23 05:19:38,518 INFO 真实浏览器冒烟通过，涵盖三条 UI 保存、日期范围筛选、重载持久化、ICS 解析与稳定 UID、空范围提示及原记录一致性
+2026-12-23 05:19:38,518 INFO 截图、两个 ICS 文件及执行/API/Vite 日志保存在 /data/factory-tmp/auto-20261223-campus-application-guide/round3/campus-study-calendar-evidence
+
+exit_code: 0
+finished_at: 2026-12-23T05:19:38+00:00
+
+=== web-12 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:19:38+00:00
+environment: {}
+$ npm run smoke:exam-itinerary
+
+> nebula-campus-web@2.0.0 smoke:exam-itinerary
+> python3 ../scripts/smoke-exam-itinerary.py
+
+
+> nebula-campus-web@2.0.0 smoke:exam-itinerary:playwright
+> PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright install chromium && PLAYWRIGHT_BROWSERS_PATH=.playwright-cache playwright test e2e/exam-itinerary.spec.ts
+
+[1A[2K[WebServer] INFO:     Started server process [2120699]
+
+[1A[2K[WebServer] INFO:     Waiting for application startup.
+
+[1A[2K[WebServer] INFO:     Application startup complete.
+
+[1A[2K[WebServer] INFO:     Uvicorn running on http://127.0.0.1:40283 (Press CTRL+C to quit)
+
+[1A[2K[WebServer] (node:2120887) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 1 test using 1 worker
+
+[1A[2K(node:2121024) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K(node:2121024) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K[1/1] e2e/exam-itinerary.spec.ts:48:1 › 真实后端保存考试，并更新首页倒计时与个人日历
+[1A[2K  1 passed (12.1s)
+真实应用新增、编辑、删除、按日期查看、刷新后倒计时、个人日历及 API 重启持久化验证通过。
+
+exit_code: 0
+finished_at: 2026-12-23T05:19:58+00:00
+
+=== web-13 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:19:58+00:00
+environment: {}
+$ npm run smoke:coursework-deadlines
+
+> nebula-campus-web@2.0.0 smoke:coursework-deadlines
+> python3 ../scripts/smoke-coursework-deadlines.py
+
+阶段 1/8：FastAPI 已启动。
+阶段 2/8：学生端已启动。
+阶段 3/8：个人课程已加载。
+阶段 4/8：今天、未来七天和两门课程的逾期作业已录入。
+阶段 5/8：首页分组与筛选、个人日历作业标题和截止时间一致性及详情已通过。
+阶段 6/8：提交链接、作业编辑与删除已通过。
+阶段 7.1/8：返回首页，准备切换作业完成状态。
+阶段 7.2/8：首次首页完成状态更新通过，准备验证刷新。
+阶段 7.3/8：刷新后状态保留通过，准备重启 FastAPI。
+阶段 7.4/8：FastAPI 重启并恢复就绪。
+阶段 7.5/8：重启后编辑/删除/完成数据均从后端恢复，准备验证重新打开与逾期状态。
+阶段 7/8：完成状态、刷新、后端重启、重新打开及逾期状态恢复已通过。
+阶段 8/9：首页真实近期作业排序、两项跨日期清单、取消重加与完成状态已通过，准备重启验证个人清单持久化。
+阶段 8.2/9：重启 FastAPI 后今日清单仍保留一项已完成和一项未完成作业。
+阶段 9/9：准备按课程下载日历并核对 ICS 内容。
+阶段 9/9：后端重启后，浏览器通过导出 API 按课程下载 ICS；返回内容、提醒、事件标题、课程描述、截止时间及 UTC 时区转换均通过。
+作业看板验收：按截止日期筛选当天作业、添加和勾选步骤，并确认 50% 进度同步显示在首页与课程详情。
+两门课程的截止分组、日期筛选、作业步骤进度、首页与课程详情同步、今日学习清单、链接、编辑删除、完成重开、重启持久化及 ICS 导出均通过。
+课程作业真实应用冒烟验证通过。
+
+exit_code: 0
+finished_at: 2026-12-23T05:21:07+00:00
+
+=== web-14 | .github/workflows/ci.yml | cwd=web-h5 ===
+started_at: 2026-12-23T05:21:07+00:00
+environment: {}
+$ npm run smoke:study-sessions
+
+> nebula-campus-web@2.0.0 smoke:study-sessions
+> python3 ../scripts/smoke-study-sessions.py
+
+
+> nebula-campus-web@2.0.0 test:browser
+> playwright test --config=playwright.study-sessions.config.ts e2e/study-sessions.spec.ts
+
+
+Running 2 tests using 1 worker
+
+[1A[2K(node:2126452) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K(node:2126452) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K[1/2] e2e/study-sessions.spec.ts:14:1 › 从已有课表考试创建复习阶段、按日期浏览并勾选完成
+[1A[2K[2/2] e2e/study-sessions.spec.ts:60:1 › API 重启后首页仍显示已完成的考试复习任务
+[1A[2K  1 skipped
+  1 passed (4.4s)
+
+> nebula-campus-web@2.0.0 test:browser
+> playwright test --config=playwright.study-sessions.config.ts e2e/study-sessions.spec.ts
+
+
+Running 2 tests using 1 worker
+
+[1A[2K(node:2127171) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K(node:2127171) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1A[2K[1/2] e2e/study-sessions.spec.ts:14:1 › 从已有课表考试创建复习阶段、按日期浏览并勾选完成
+[1A[2K[2/2] e2e/study-sessions.spec.ts:60:1 › API 重启后首页仍显示已完成的考试复习任务
+[1A[2K  1 skipped
+  1 passed (4.5s)
+真实首页复习安排创建、勾选及 API 重启持久化验证通过。
+
+exit_code: 0
+finished_at: 2026-12-23T05:21:53+00:00
