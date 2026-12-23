@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from smart_campus_assistant import study_sessions
 from smart_campus_assistant.exam_countdown import upcoming_exams
 from smart_campus_assistant.exam_schedule import filter_by_date
+from smart_campus_assistant.notice_digest import filter_notices, load_notices, notice_to_dict
 
 from . import (
     assignment_focus,
@@ -106,6 +107,18 @@ def create_app(db_path=None, provider=None, clock=None):
         with store.connection() as db:
             db.execute("SELECT COUNT(*) FROM policies").fetchone()
         return {"status": "ok"}
+
+    @application.get("/api/notices")
+    def notice_list(
+        on_date: Annotated[date | None, Query(alias="date")] = None,
+        keyword: list[str] | None = Query(default=None),
+    ):
+        target_date = on_date or date.today()
+        selected = filter_notices(load_notices(), keyword or (), target_date)
+        return {
+            "date": target_date.isoformat(),
+            "items": [notice_to_dict(notice) for notice in selected],
+        }
 
     @application.get("/api/campus-events")
     def campus_event_list(

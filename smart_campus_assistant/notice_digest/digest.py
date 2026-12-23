@@ -1,4 +1,4 @@
-"""Load and filter campus notices from a JSON file."""
+"""Load and filter campus notices from the shared campus source."""
 
 from __future__ import annotations
 
@@ -9,12 +9,16 @@ from datetime import date
 from pathlib import Path
 
 
+DEFAULT_NOTICE_PATH = Path(__file__).resolve().parents[2] / "server" / "notices.json"
+
+
 @dataclass(frozen=True)
 class Notice:
     id: str
     title: str
     content: str
     published_at: date
+    tag: str = ""
 
 
 def _parse_date(value: object, label: str) -> date:
@@ -29,9 +33,10 @@ def _parse_date(value: object, label: str) -> date:
     return parsed
 
 
-def load_notices(path: str | Path) -> list[Notice]:
-    """Load notices from the documented top-level ``notices`` JSON array."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+def load_notices(path: str | Path | None = None) -> list[Notice]:
+    """Load notices from the shared top-level ``notices`` JSON array."""
+    source = Path(path) if path is not None else DEFAULT_NOTICE_PATH
+    data = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(data, Mapping) or not isinstance(data.get("notices"), list):
         raise ValueError("JSON 顶层必须包含 notices 通知数组")
 
@@ -43,15 +48,31 @@ def load_notices(path: str | Path) -> list[Notice]:
         identifier = item.get("id")
         title = item.get("title")
         content = item.get("content")
+        tag = item.get("tag", "")
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError(f"{label}缺少有效的 id")
         if not isinstance(title, str) or not title.strip():
             raise ValueError(f"{label}缺少有效的 title")
         if not isinstance(content, str):
             raise ValueError(f"{label}缺少有效的 content")
+        if not isinstance(tag, str):
+            raise ValueError(f"{label}的 tag 必须是字符串")
         published_at = _parse_date(item.get("published_at"), f"{label}的 published_at")
-        notices.append(Notice(identifier, title, content, published_at))
+        notices.append(Notice(identifier, title, content, published_at, tag.strip()))
     return notices
+
+
+def notice_to_dict(notice: Notice) -> dict[str, str]:
+    """Serialize a notice for the campus API."""
+    item = {
+        "id": notice.id,
+        "title": notice.title,
+        "content": notice.content,
+        "published_at": notice.published_at.isoformat(),
+    }
+    if notice.tag:
+        item["tag"] = notice.tag
+    return item
 
 
 def filter_notices(

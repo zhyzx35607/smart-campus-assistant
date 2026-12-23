@@ -92,15 +92,18 @@
       </view>
       <text class="section-more">查看全部 ›</text>
     </view>
-    <view class="announcements">
+    <view class="announcements" wx:if="{{announcements.length > 0}}">
       <view class="announcement-item" wx:for="{{announcements}}" wx:key="id">
         <text class="tag {{item.tagClass}}">{{item.tag}}</text>
         <view class="announcement-content">
           <text class="announcement-title">{{item.title}}</text>
-          <text class="announcement-desc">{{item.desc}}</text>
+          <text class="announcement-desc">{{item.content}}</text>
         </view>
-        <text class="announcement-time">{{item.time}}</text>
+        <text class="announcement-time">{{item.published_at}}</text>
       </view>
+    </view>
+    <view class="announcement-empty" wx:else>
+      <text class="announcement-empty-text">{{noticeStatus}}</text>
     </view>
   </view>
 

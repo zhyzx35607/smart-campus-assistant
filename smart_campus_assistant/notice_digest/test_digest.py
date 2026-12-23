@@ -47,6 +47,7 @@ def test_filter_notices_without_keywords_returns_all_notices_on_date():
     notices = [
         Notice("today", "活动", "报名开始", date(2026, 12, 22)),
         Notice("other-day", "活动", "报名结束", date(2026, 12, 21)),
+        Notice("tomorrow", "活动", "报名继续", date(2026, 12, 23)),
     ]
 
     assert [notice.id for notice in filter_notices(notices, target_date=date(2026, 12, 22))] == ["today"]

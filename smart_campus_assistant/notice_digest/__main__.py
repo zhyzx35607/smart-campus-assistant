@@ -12,7 +12,11 @@ from .digest import filter_notices, format_notices, load_notices
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="按日期和关键词筛选校园通知")
-    parser.add_argument("--file", required=True, type=Path, help="通知 JSON 文件")
+    parser.add_argument(
+        "--file",
+        type=Path,
+        help="可选的通知 JSON 文件；省略时读取仓库共享通知来源",
+    )
     parser.add_argument(
         "--keyword",
         action="append",
@@ -34,9 +38,9 @@ def main() -> None:
                 raise ValueError("--date 必须使用 YYYY-MM-DD 格式")
         notices = load_notices(args.file)
     except OSError as error:
-        parser.error(f"无法读取通知文件：{error}")
+        parser.error(f"无法读取通知来源：{error}")
     except json.JSONDecodeError as error:
-        parser.error(f"通知文件不是有效 JSON：{error}")
+        parser.error(f"通知来源不是有效 JSON：{error}")
     except ValueError as error:
         parser.error(str(error))
 
