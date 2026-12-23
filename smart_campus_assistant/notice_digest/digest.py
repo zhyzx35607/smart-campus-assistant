@@ -19,6 +19,8 @@ class Notice:
     content: str
     published_at: date
     tag: str = ""
+    source: str = ""
+    url: str = ""
 
 
 def _parse_date(value: object, label: str) -> date:
@@ -49,6 +51,8 @@ def load_notices(path: str | Path | None = None) -> list[Notice]:
         title = item.get("title")
         content = item.get("content")
         tag = item.get("tag", "")
+        notice_source = item.get("source", "")
+        url = item.get("url", "")
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError(f"{label}缺少有效的 id")
         if not isinstance(title, str) or not title.strip():
@@ -57,8 +61,22 @@ def load_notices(path: str | Path | None = None) -> list[Notice]:
             raise ValueError(f"{label}缺少有效的 content")
         if not isinstance(tag, str):
             raise ValueError(f"{label}的 tag 必须是字符串")
+        if not isinstance(notice_source, str):
+            raise ValueError(f"{label}的 source 必须是字符串")
+        if not isinstance(url, str):
+            raise ValueError(f"{label}的 url 必须是字符串")
         published_at = _parse_date(item.get("published_at"), f"{label}的 published_at")
-        notices.append(Notice(identifier, title, content, published_at, tag.strip()))
+        notices.append(
+            Notice(
+                identifier,
+                title,
+                content,
+                published_at,
+                tag=tag.strip(),
+                source=notice_source.strip(),
+                url=url.strip(),
+            )
+        )
     return notices
 
 
@@ -72,6 +90,10 @@ def notice_to_dict(notice: Notice) -> dict[str, str]:
     }
     if notice.tag:
         item["tag"] = notice.tag
+    if notice.source:
+        item["source"] = notice.source
+    if notice.url:
+        item["url"] = notice.url
     return item
 
 

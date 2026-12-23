@@ -56,7 +56,7 @@ def main():
         environment["CAMPUS_DB_PATH"] = str(Path(temporary) / "campus.sqlite3")
         environment["CAMPUS_API_PORT"] = str(api_port)
         environment["CAMPUS_WEB_PORT"] = str(web_port)
-        environment["PLAYWRIGHT_BROWSERS_PATH"] = ".playwright-cache"
+        environment.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
         subprocess.run(
             ["npm", "run", "smoke:exam-itinerary:playwright"],
             cwd=WEB,

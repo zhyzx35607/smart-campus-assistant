@@ -71,16 +71,15 @@ def main() -> None:
         api_port, web_port = free_port(), free_port()
         api_url = f"http://127.0.0.1:{api_port}"
         web_url = f"http://127.0.0.1:{web_port}"
-        browsers = WEB / ".playwright-cache"
+        browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
         environment = {
             **os.environ,
             "CAMPUS_DB_PATH": str(temporary_path / "campus.sqlite3"),
             "CAMPUS_CORS_ORIGINS": web_url,
             "VITE_API_BASE_URL": api_url,
             "STUDY_SESSIONS_WEB_URL": web_url,
-            "PLAYWRIGHT_BROWSERS_PATH": str(browsers),
+            "PLAYWRIGHT_BROWSERS_PATH": browsers,
         }
-        subprocess.run(["npx", "playwright", "install", "chromium"], cwd=WEB, env=environment, check=True)
 
         api_log, web_log = temporary_path / "api.log", temporary_path / "web.log"
         api_command = [

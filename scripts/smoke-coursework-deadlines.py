@@ -229,7 +229,10 @@ try {
   await waitForUrl(webUrl, vite, 'Vite')
   console.log('阶段 2/8：学生端已启动。')
 
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+  })
   context = await browser.newContext({ timezoneId: browserTimezone })
   await context.route('https://example.edu/**', route => route.fulfill({
     status: 200,
@@ -654,27 +657,15 @@ def main() -> int:
     web_port = free_port()
     environment = os.environ.copy()
     with tempfile.TemporaryDirectory(prefix="coursework-deadlines-smoke-") as data_directory:
-        browser_store = WEB / ".playwright-cache"
+        browser_store = environment.get("PLAYWRIGHT_BROWSERS_PATH", str(WEB / ".playwright-cache"))
         command_environment = {
             **environment,
             "SMOKE_ROOT": str(ROOT),
             "SMOKE_WEB": str(WEB),
             "SMOKE_PYTHON": sys.executable,
             "SMOKE_ARTIFACT_DIRECTORY": environment.get("COURSEWORK_SMOKE_ARTIFACT_DIR", ""),
-            "TMPDIR": data_directory,
-            "PLAYWRIGHT_BROWSERS_PATH": str(browser_store),
+            "PLAYWRIGHT_BROWSERS_PATH": browser_store,
         }
-        if not list(browser_store.glob("chromium-*/chrome-linux/chrome")) and not list(
-            browser_store.glob("chromium_headless_shell-*/chrome-linux/headless_shell")
-        ):
-            try:
-                subprocess.run(
-                    ["npx", "playwright", "install", "chromium"],
-                    cwd=WEB, env=command_environment, check=True, text=True,
-                )
-            except subprocess.CalledProcessError as error:
-                print(f"Playwright Chromium 安装失败，退出码 {error.returncode}。", file=sys.stderr)
-                return error.returncode or 1
         command = [
             "node", "--input-type=module", "-e", NODE_SMOKE,
             f"http://127.0.0.1:{api_port}", f"http://127.0.0.1:{web_port}/",
