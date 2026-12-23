@@ -7,7 +7,8 @@ import json
 from datetime import date
 from pathlib import Path
 
-from .digest import filter_notices, format_notices, load_notices
+from .deadlines import extract_deadline_tasks, format_deadline_tasks
+from .digest import DEFAULT_NOTICE_PATH, filter_notices, format_notices, load_notices
 
 
 def main() -> None:
@@ -24,6 +25,17 @@ def main() -> None:
         help="标题或正文包含的关键词；可重复指定，多个关键词按 OR 匹配",
     )
     parser.add_argument("--date", help="通知发布日期（YYYY-MM-DD），默认今天")
+    parser.add_argument(
+        "--tasks",
+        action="store_true",
+        help="从筛选后的校园通知中提取截止待办",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("terminal", "markdown"),
+        default="terminal",
+        help="截止待办输出格式：terminal（终端，默认）或 markdown（Markdown）",
+    )
     args = parser.parse_args()
 
     try:
@@ -45,7 +57,23 @@ def main() -> None:
         parser.error(str(error))
 
     selected = filter_notices(notices, args.keyword, target_date)
-    print(format_notices(selected, target_date))
+    if args.tasks:
+        source = args.file if args.file is not None else DEFAULT_NOTICE_PATH
+        try:
+            source_label = str(source.relative_to(Path.cwd()))
+        except ValueError:
+            source_label = str(source)
+        tasks = extract_deadline_tasks(selected)
+        print(
+            format_deadline_tasks(
+                tasks,
+                target_date,
+                source=source_label,
+                markdown=args.format == "markdown",
+            )
+        )
+    else:
+        print(format_notices(selected, target_date))
 
 
 if __name__ == "__main__":

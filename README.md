@@ -148,7 +148,7 @@ python3 scripts/smoke_assignment_planner.py
 
 ## 使用校园通知今日简报
 
-通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag` 和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
+通知简报复用校园服务的共享通知来源 `server/notices.json`，该文件由首页原有的三条静态公告迁移而来，不是简报专用的独立数据入口。系统按发布日期筛选当天通知，并可按标题或正文中的关键词进一步筛选。通知数据顶层为 `notices` 数组，每条通知包含非空字符串 `id`、非空字符串 `title`、字符串 `content`、可选的字符串 `tag`、`source`（来源办公室）、`url`（原文链接）和 `YYYY-MM-DD` 格式的 `published_at`；仓库中的三条演示公告统一使用 `2026-12-22` 作为演示发布日期。
 
 ```json
 {
@@ -181,6 +181,33 @@ python3 -m smart_campus_assistant.notice_digest \
 ```bash
 python3 -m pytest -q smart_campus_assistant/notice_digest/test_digest.py
 ```
+
+### 提取通知截止任务
+
+在正式简报入口加上 `--tasks`，可把筛选后的通知整理成截止任务清单；不传 `--tasks` 时，原有通知简报输出保持不变。仓库提供脱敏、虚构的校园通知示例 `examples/deadline_tasks/notices.json`，包含同一通知的报名、缴费、材料提交三个截止时间，只有日期而没有具体时间的通知、完全没有日期的通知、相对日期提醒，以及其他发布日期的通知。办公室名称均为脱敏示例，链接仅使用 `example.invalid`。
+
+```bash
+python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 --file examples/deadline_tasks/notices.json --format markdown
+```
+
+省略 `--date` 时仍默认筛选今天发布的通知；`--date` 筛选的是通知的 `published_at`，**不是截止日期**。例如示例中的住宿申请于 `2026-12-23` 截止，但发布于 `2026-12-22`，因此不会进入上面指定 `2026-12-23` 的清单。`--keyword` 可重复指定，按 OR（任一命中）匹配标题或正文，例如：
+
+```bash
+python -m smart_campus_assistant.notice_digest --tasks --date 2026-12-23 \
+  --file examples/deadline_tasks/notices.json --format markdown \
+  --keyword 报名 --keyword 申请
+```
+
+清单保留通知标题、提取到的截止日期或时间、来源 `source`／原文链接 `url`（未提供时可凭输入文件及通知 `id` 回查）、原文片段和字符定位，便于逐项对照通知。没有明确日期的内容会提示自行核对；相对日期（如“明天”）不会被精确换算，没有给出具体时间也不会擅自补成某个时刻。缺少年份的明确月日按通知发布日期的同一年解释，例如示例的“12月30日”为 `2026-12-30`，不会根据运行日期猜测年份，也不会猜测跨年。涉及办理时限时，请始终回看原通知并向来源办公室核实。
+
+截止任务测试与正式命令行入口冒烟检查：
+
+```bash
+python -m pytest -q smart_campus_assistant/notice_digest
+python scripts/smoke_campus_deadline_tasks.py
+```
+
+本功能的完整源码差异、既有测试完整性核对，以及正式 CLI 的命令、退出码和完整输出，见[第二轮审阅证据](review-evidence/deadline-tasks-round2/README.md)。
 
 ## 使用考试复习计划
 
